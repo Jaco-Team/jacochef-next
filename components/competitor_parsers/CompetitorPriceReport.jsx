@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import dayjs from "dayjs";
 import CompetitorPriceHistory from "./CompetitorPriceHistory";
 import {
+  JacoAutocomplete,
   JacoButton,
   JacoDatePicker,
   JacoModal,
@@ -11,7 +12,6 @@ import {
   JacoSelect,
   JacoSurface,
 } from "@/design-system/shared/ui";
-import { MyAutoCompleteWithAll } from "@/ui/Forms";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import {
   Accordion,
@@ -31,6 +31,8 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+
+const ALL_CATEGORIES = { id: "__ALL__", name: "Все категории" };
 
 const decisionLabel = (decision) => {
   if (decision === "match") return "AI: возможное совпадение";
@@ -248,17 +250,27 @@ export default function CompetitorPriceReport({ api, onError }) {
           }}
         />
       </Box>
-      <MyAutoCompleteWithAll
-        label="Категория"
-        options={categories}
-        value={category}
-        withAll
-        withAllSelected
-        withAllLabel="Все категории"
-        disabled={!cityId || loading}
-        onChange={setCategory}
-        sx={{ flex: 1, minWidth: { md: 180 } }}
-      />
+      <Box sx={{ flex: 1, minWidth: { md: 180 } }}>
+        <JacoAutocomplete
+          multiple
+          disableCloseOnSelect
+          limitTags={1}
+          label="Категория"
+          options={[ALL_CATEGORIES, ...categories]}
+          value={category.length ? category : [ALL_CATEGORIES]}
+          disabled={!cityId || loading}
+          onChange={(_, selected, reason, details) => {
+            if (reason === "clear" || details?.option?.id === ALL_CATEGORIES.id) {
+              setCategory([]);
+              return;
+            }
+            setCategory(selected.filter((option) => option.id !== ALL_CATEGORIES.id));
+          }}
+          getOptionKey={(option) => option.id}
+          isOptionEqualToValue={(option, selected) => option.id === selected.id}
+          autocompleteSx={{ width: "100%" }}
+        />
+      </Box>
       <JacoSearchField
         minLength={1}
         label="Поиск товара"
