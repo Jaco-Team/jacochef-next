@@ -22,9 +22,10 @@ import {
 } from "@mui/material";
 
 import MyModal from "@/ui/MyModal";
+import CompetitorRunComparison from "./CompetitorRunComparison";
 import { formatValue, getStatusLabel } from "./utils";
 
-export default function CompetitorParserItemsModal({ modal, onClose, onSelectDate }) {
+export default function CompetitorParserItemsModal({ modal, onClose, onSelectDate, api }) {
   return (
     <MyModal
       open={modal.open}
@@ -66,6 +67,12 @@ export default function CompetitorParserItemsModal({ modal, onClose, onSelectDat
       }
     >
       <DialogContent sx={{ pt: 1 }}>
+        {modal.open && modal.source?.code && (
+          <CompetitorRunComparison
+            api={api}
+            sourceCode={modal.source.code}
+          />
+        )}
         {modal.history?.length > 0 && !modal.loading && (
           <Select
             size="small"
@@ -92,8 +99,7 @@ export default function CompetitorParserItemsModal({ modal, onClose, onSelectDat
           >
             {
               {
-                available:
-                  "Сравниваются товары с однозначным ID или ссылкой. Добавления и удаления здесь не определяются.",
+                available: "Сравниваются товары с однозначным ID или ссылкой.",
                 no_previous: "Сравнение недоступно: предыдущего снимка нет.",
                 current_error: "Сравнение недоступно: текущий сбор содержит ошибки.",
                 previous_error: "Сравнение недоступно: предыдущий сбор содержит ошибки.",
@@ -101,6 +107,18 @@ export default function CompetitorParserItemsModal({ modal, onClose, onSelectDat
             }
           </Typography>
         )}
+        {!modal.loading &&
+          modal.comparisonStatus === "available" &&
+          modal.presenceStatus !== "available" && (
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ mb: 1 }}
+            >
+              Добавления и отсутствие товаров не определяются: идентификаторы источника не
+              подтверждены или неоднозначны.
+            </Typography>
+          )}
         {modal.loading ? (
           <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
             <CircularProgress />
@@ -168,6 +186,14 @@ export default function CompetitorParserItemsModal({ modal, onClose, onSelectDat
                         )}
                       </TableCell>
                       <TableCell sx={{ minWidth: 220 }}>
+                        {item.added_in_snapshot && (
+                          <Typography
+                            variant="body2"
+                            color="success.main"
+                          >
+                            Появился в снимке
+                          </Typography>
+                        )}
                         {Object.entries(item.changes || {}).map(([field, change]) => (
                           <Typography
                             key={field}
@@ -193,6 +219,47 @@ export default function CompetitorParserItemsModal({ modal, onClose, onSelectDat
               </TableBody>
             </Table>
           </TableContainer>
+        )}
+        {!modal.loading && modal.presenceStatus === "available" && modal.missingCount > 0 && (
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="subtitle2">
+              Отсутствуют в текущем снимке: {modal.missingCount}
+            </Typography>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+            >
+              Это сравнение снимков; оно не подтверждает окончательное удаление товара.
+              {modal.missingCount > modal.missingItems.length &&
+                ` Показано: ${modal.missingItems.length}.`}
+            </Typography>
+            <TableContainer sx={{ maxHeight: 240, mt: 1 }}>
+              <Table
+                size="small"
+                stickyHeader
+                aria-label="Отсутствующие товары"
+              >
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Товар</TableCell>
+                    <TableCell>Категория</TableCell>
+                    <TableCell>Цена в предыдущем снимке</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {modal.missingItems.map((item) => (
+                    <TableRow key={item.source_item_id}>
+                      <TableCell>{formatValue(item.dish_name)}</TableCell>
+                      <TableCell>{formatValue(item.category)}</TableCell>
+                      <TableCell>
+                        {formatValue(item.final_price ?? item.price)} {item.currency || ""}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Box>
         )}
       </DialogContent>
       <DialogActions>

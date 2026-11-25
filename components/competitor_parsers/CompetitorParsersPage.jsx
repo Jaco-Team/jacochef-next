@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import {
+  Alert,
   Backdrop,
   Box,
   Button,
@@ -43,6 +44,7 @@ export default function CompetitorParsersPage() {
   const { isAlert, showAlert, closeAlert, alertStatus, alertMessage } = useMyAlert();
   const [tab, setTab] = useState("sources");
   const [summary, setSummary] = useState([]);
+  const [summaryExcluded, setSummaryExcluded] = useState([]);
   const [summaryLoading, setSummaryLoading] = useState(false);
 
   const module = useCompetitorParsersStore((s) => s.module);
@@ -95,6 +97,7 @@ export default function CompetitorParsersPage() {
       const res = await api_laravel("get_summary", {});
       if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки сводки");
       setSummary(res.categories || []);
+      setSummaryExcluded(res.excluded_sources || []);
     } catch (error) {
       showAlert?.(error?.message || "Ошибка загрузки сводки");
     } finally {
@@ -240,6 +243,9 @@ export default function CompetitorParsersPage() {
         items: res?.items || [],
         previousSnapshotDate: res?.previous_snapshot_date || null,
         comparisonStatus: res?.comparison_status || null,
+        presenceStatus: res?.presence_status || null,
+        missingItems: res?.missing_items || [],
+        missingCount: res?.missing_count || 0,
         history: history?.st ? history.runs || [] : [],
       });
     } catch (error) {
@@ -264,6 +270,7 @@ export default function CompetitorParsersPage() {
         text={alertMessage}
       />
       <CompetitorParserItemsModal
+        api={api_laravel}
         modal={itemsModal}
         onClose={closeItemsModal}
         onSelectDate={(date) => openItemsModal(itemsModal.source, date)}
@@ -310,6 +317,26 @@ export default function CompetitorParsersPage() {
                 при совпадении названия; города и валюты разделены, источники без города не
                 объединяются. Даты снимков могут отличаться.
               </Typography>
+              {!summaryLoading && summaryExcluded.length > 0 && (
+                <Alert
+                  severity="warning"
+                  sx={{ mb: 2 }}
+                >
+                  <Typography variant="body2">Источники не включены в сводку:</Typography>
+                  {summaryExcluded.map((source) => (
+                    <Typography
+                      key={source.source_code}
+                      variant="body2"
+                    >
+                      {source.name} ({source.city || "город не указан"}):{" "}
+                      {source.status === "latest_error"
+                        ? `последний сбор с ошибкой${source.error_date ? ` — ${source.error_date}` : ""}`
+                        : "нет сохранённого снимка"}
+                      {source.snapshot_date ? `; последний снимок ${source.snapshot_date}` : ""}
+                    </Typography>
+                  ))}
+                </Alert>
+              )}
               {summaryLoading ? (
                 <CircularProgress />
               ) : (
