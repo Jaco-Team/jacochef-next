@@ -1,0 +1,519 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import dayjs from "dayjs";
+import CompetitorPriceHistory from "./CompetitorPriceHistory";
+import {
+  JacoButton,
+  JacoDatePicker,
+  JacoModal,
+  JacoSearchField,
+  JacoSelect,
+  JacoSurface,
+} from "@/design-system/shared/ui";
+import { MyAutoCompleteWithAll } from "@/ui/Forms";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Box,
+  Button,
+  CircularProgress,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TableSortLabel,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
+
+export default function CompetitorPriceReport({ api, onError }) {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("md"));
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [cities, setCities] = useState([]);
+  const [cityId, setCityId] = useState("");
+  const [snapshotDate, setSnapshotDate] = useState(null);
+  const [selectedRow, setSelectedRow] = useState(null);
+  const [historyOffer, setHistoryOffer] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [rows, setRows] = useState([]);
+  const [category, setCategory] = useState([]);
+  const [sort, setSort] = useState({ field: "name", direction: "asc" });
+  const [search, setSearch] = useState("");
+  const categories = useMemo(
+    () =>
+      [...new Set(rows.map((row) => row.item.category).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, "ru"))
+        .map((name) => ({ id: name, name })),
+    [rows],
+  );
+  const visibleRows = useMemo(() => {
+    const value = (row) =>
+      ({
+        name: row.item.name,
+        category: row.item.category,
+        weight: row.item.weight,
+        jaco_price: row.jaco_price,
+        min: row.min,
+        average: row.average,
+        max: row.max,
+        delta: row.jaco_price != null && row.average != null ? row.jaco_price - row.average : null,
+        count: row.count,
+      })[sort.field];
+    const allSelected =
+      category.length === categories.length &&
+      categories.every((option) => category.some((selected) => selected.id === option.id));
+    return rows
+      .filter(
+        (row) =>
+          (!category.length ||
+            allSelected ||
+            category.some((option) => option.id === row.item.category)) &&
+          (!search ||
+            row.item.name.toLocaleLowerCase("ru").includes(search.toLocaleLowerCase("ru"))),
+      )
+      .sort((a, b) => {
+        const left = value(a);
+        const right = value(b);
+        if (left == null || left === "") return right == null || right === "" ? 0 : 1;
+        if (right == null || right === "") return -1;
+        const numeric = [
+          "weight",
+          "jaco_price",
+          "min",
+          "average",
+          "max",
+          "delta",
+          "count",
+        ].includes(sort.field);
+        const result = numeric
+          ? Number(left) - Number(right)
+          : String(left).localeCompare(String(right), "ru");
+        return (
+          (sort.direction === "asc" ? result : -result) ||
+          a.item.name.localeCompare(b.item.name, "ru")
+        );
+      });
+  }, [rows, categories, category, search, sort]);
+  const sortBy = (field) =>
+    setSort((current) => ({
+      field,
+      direction: current.field === field && current.direction === "asc" ? "desc" : "asc",
+    }));
+  const heading = (field, label) => (
+    <TableSortLabel
+      active={sort.field === field}
+      direction={sort.field === field ? sort.direction : "asc"}
+      onClick={() => sortBy(field)}
+    >
+      {label}
+    </TableSortLabel>
+  );
+  const [loading, setLoading] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [proposals, setProposals] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    api("get_jaco_catalog", {})
+      .then((res) => {
+        if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки городов");
+        if (active) {
+          setCities(res.cities || []);
+          if (res.default_city_id) selectCity(String(res.default_city_id));
+        }
+      })
+      .catch((error) => {
+        if (active) onError(error.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectCity = (value) => {
+    setCityId(value);
+    setCategory([]);
+    setSearch("");
+  };
+
+  useEffect(() => {
+    if (!cityId) return;
+    let active = true;
+    setRows([]);
+    setSelectedRow(null);
+    setHistoryOffer(null);
+    setLoading(true);
+    api("get_price_comparison", { city_id: cityId, snapshot_date: snapshotDate || undefined })
+      .then((res) => {
+        if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки отчёта");
+        if (active) setRows(res.items || []);
+      })
+      .catch((error) => {
+        if (active) onError(error.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [cityId, snapshotDate, refreshKey]);
+
+  const loadProposals = async () => {
+    setReviewBusy(true);
+    try {
+      const res = await api("get_match_review", { city_id: cityId });
+      if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки предложений");
+      setProposals(res.proposals || []);
+      setReviewOpen(true);
+    } catch (error) {
+      onError(error.message);
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const review = async (proposalId, decision) => {
+    setReviewBusy(true);
+    try {
+      const res = await api("review_match", { proposal_id: proposalId, decision });
+      if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка сохранения решения");
+      setProposals((current) => current.filter((item) => item.id !== proposalId));
+      setRefreshKey((key) => key + 1);
+    } catch (error) {
+      onError(error.message);
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const filters = (
+    <Box
+      sx={{
+        display: "flex",
+        gap: 1.5,
+        flexDirection: { xs: "column", md: "row" },
+        alignItems: { xs: "stretch", md: "center" },
+        width: "100%",
+      }}
+    >
+      <JacoSelect
+        label="Город"
+        options={cities}
+        value={cityId}
+        disabled={loading || reviewBusy}
+        allowNone={false}
+        onChange={(event) => selectCity(event.target.value)}
+        sx={{ flex: 1, minWidth: { md: 150 } }}
+      />
+      <Box sx={{ flex: 1, minWidth: { md: 170 } }}>
+        <JacoDatePicker
+          label="Дата цен конкурентов"
+          value={snapshotDate}
+          maxDate={dayjs()}
+          clearable
+          disabled={!cityId || loading}
+          onChange={(value) => {
+            if (!value || value.isValid())
+              setSnapshotDate(value ? value.format("YYYY-MM-DD") : null);
+          }}
+        />
+      </Box>
+      <MyAutoCompleteWithAll
+        label="Категория"
+        options={categories}
+        value={category}
+        withAll
+        withAllSelected
+        withAllLabel="Все категории"
+        disabled={!cityId || loading}
+        onChange={setCategory}
+        sx={{ flex: 1, minWidth: { md: 180 } }}
+      />
+      <JacoSearchField
+        minLength={1}
+        label="Поиск товара"
+        value={search}
+        onValueChange={setSearch}
+        disabled={!cityId || loading}
+        sx={{ flex: 1, minWidth: { md: 180 } }}
+      />
+    </Box>
+  );
+
+  return (
+    <JacoSurface sx={{ p: 2.5 }}>
+      <Typography
+        variant="body2"
+        color="text.secondary"
+        sx={{ mb: 2 }}
+      >
+        Цены конкурентов — из последних снимков на выбранную дату (если дата не указана — из
+        последних доступных). Цена JACO и сопоставления — текущие. Среднее рассчитано по доступным
+        товарам в рублях.
+      </Typography>
+      <Box
+        sx={{
+          display: "flex",
+          gap: 1.5,
+          alignItems: { xs: "stretch", md: "center" },
+          flexDirection: { xs: "column", md: "row" },
+          mb: 2,
+        }}
+      >
+        {isMobile ? (
+          <Accordion
+            expanded={filtersOpen}
+            onChange={(_, expanded) => setFiltersOpen(expanded)}
+            disableGutters
+          >
+            <AccordionSummary
+              expandIcon={<ExpandMoreIcon />}
+              aria-controls="competitor-filters-content"
+              id="competitor-filters-header"
+              sx={{ px: 2 }}
+            >
+              <Typography>Фильтры</Typography>
+            </AccordionSummary>
+            <AccordionDetails sx={{ px: 2, pb: 2, pt: 1 }}>{filters}</AccordionDetails>
+          </Accordion>
+        ) : (
+          <Box sx={{ flex: 1 }}>{filters}</Box>
+        )}
+        <JacoButton
+          disabled={!cityId || reviewBusy}
+          onClick={loadProposals}
+        >
+          Проверить сопоставления
+        </JacoButton>
+      </Box>
+      <JacoModal
+        open={Boolean(selectedRow)}
+        onClose={() => {
+          setSelectedRow(null);
+          setHistoryOffer(null);
+        }}
+        title={selectedRow?.item.name || "Предложения конкурентов"}
+        maxWidth="md"
+      >
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          sx={{ mb: 2 }}
+        >
+          Подтверждённые текущие сопоставления. Дата указана для каждого снимка; цена JACO —
+          текущая.
+        </Typography>
+        {!selectedRow?.offers?.length ? (
+          <Typography>Нет доступных предложений для выбранной даты</Typography>
+        ) : (
+          <TableContainer>
+            <Table
+              size="small"
+              aria-label="Предложения конкурентов"
+            >
+              <TableHead>
+                <TableRow>
+                  <TableCell>Конкурент</TableCell>
+                  <TableCell>Товар конкурента</TableCell>
+                  <TableCell align="right">Цена, ₽</TableCell>
+                  <TableCell>Дата снимка</TableCell>
+                  <TableCell>История</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {selectedRow.offers.map((offer, index) => (
+                  <TableRow key={`${offer.source}-${index}`}>
+                    <TableCell>{offer.source || "—"}</TableCell>
+                    <TableCell>{offer.name || "—"}</TableCell>
+                    <TableCell align="right">{offer.price}</TableCell>
+                    <TableCell>{offer.snapshot_date || "—"}</TableCell>
+                    <TableCell>
+                      {offer.source_code && offer.source_item_id ? (
+                        <Button onClick={() => setHistoryOffer(offer)}>История цен</Button>
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+        {historyOffer && (
+          <CompetitorPriceHistory
+            api={api}
+            offer={historyOffer}
+          />
+        )}
+      </JacoModal>
+      <JacoModal
+        open={reviewOpen}
+        onClose={() => setReviewOpen(false)}
+        title="Проверка сопоставлений"
+        maxWidth="lg"
+      >
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          sx={{ mb: 2 }}
+        >
+          Проверьте состав и размер. Показаны последние 200 предложений; подтверждение доступно
+          только для актуальных снимков без ошибок.
+        </Typography>
+        {reviewBusy ? (
+          <CircularProgress />
+        ) : proposals.length === 0 ? (
+          <Typography>Нет предложений для проверки</Typography>
+        ) : (
+          proposals.map((proposal) => (
+            <Box
+              key={proposal.id}
+              sx={{ borderBottom: 1, borderColor: "divider", py: 2 }}
+            >
+              <Typography>
+                <strong>JACO:</strong> {proposal.jaco_item?.name || "Товар недоступен"} (
+                {proposal.jaco_item?.weight || "—"})
+              </Typography>
+              <Typography variant="body2">
+                Состав JACO: {proposal.jaco_item?.composition || "не указан"}
+              </Typography>
+              <Typography>
+                <strong>{proposal.source_name}:</strong>{" "}
+                {proposal.competitor_item?.dish_name || "Снимок недоступен"} (
+                {proposal.competitor_item?.weight || "—"})
+              </Typography>
+              <Typography variant="body2">
+                {proposal.competitor_item?.composition || "Состав не указан"}
+              </Typography>
+              <Typography
+                variant="body2"
+                color="text.secondary"
+              >
+                AI: {proposal.decision === "match" ? "возможное совпадение" : "не уверен"}.{" "}
+                {proposal.reason} · {proposal.snapshot_date}
+              </Typography>
+              {!proposal.is_current && (
+                <Typography
+                  variant="body2"
+                  color="warning.main"
+                >
+                  Данные устарели или недоступны для подтверждения.
+                </Typography>
+              )}
+              <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
+                <JacoButton
+                  disabled={
+                    !proposal.is_current || !proposal.jaco_item || !proposal.competitor_item
+                  }
+                  onClick={() => review(proposal.id, "confirm")}
+                >
+                  Подтвердить
+                </JacoButton>
+                <JacoButton
+                  variant="outlined"
+                  onClick={() => review(proposal.id, "reject")}
+                >
+                  Отклонить
+                </JacoButton>
+              </Box>
+            </Box>
+          ))
+        )}
+      </JacoModal>
+      {loading ? (
+        <Box>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <TableContainer sx={{ maxHeight: "50dvh" }}>
+          <Table
+            size="small"
+            stickyHeader
+          >
+            <TableHead>
+              <TableRow>
+                <TableCell>{heading("name", "Товар JACO")}</TableCell>
+                <TableCell>{heading("category", "Категория")}</TableCell>
+                <TableCell>{heading("weight", "Вес")}</TableCell>
+                <TableCell align="right">{heading("jaco_price", "JACO, ₽")}</TableCell>
+                <TableCell align="right">{heading("min", "Мин., ₽")}</TableCell>
+                <TableCell align="right">{heading("average", "Средняя, ₽")}</TableCell>
+                <TableCell align="right">{heading("max", "Макс., ₽")}</TableCell>
+                <TableCell>{heading("delta", "Сравнение")}</TableCell>
+                <TableCell>{heading("count", "Предложения")}</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {visibleRows.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={9}>
+                    {cityId ? "Нет товаров по выбранным условиям" : "Выберите город"}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                visibleRows.map((row) => {
+                  const delta =
+                    row.jaco_price != null && row.average != null
+                      ? row.jaco_price - row.average
+                      : null;
+                  return (
+                    <TableRow key={row.item.id}>
+                      <TableCell>
+                        <Button
+                          variant="text"
+                          onClick={() => {
+                            setHistoryOffer(null);
+                            setSelectedRow(row);
+                          }}
+                          sx={{ p: 0, minWidth: 0, textAlign: "left", textTransform: "none" }}
+                        >
+                          {row.item.name}
+                        </Button>
+                      </TableCell>
+                      <TableCell>{row.item.category || "—"}</TableCell>
+                      <TableCell>{row.item.weight || "—"}</TableCell>
+                      <TableCell align="right">{row.jaco_price ?? "—"}</TableCell>
+                      <TableCell align="right">{row.min ?? "—"}</TableCell>
+                      <TableCell align="right">{row.average ?? "—"}</TableCell>
+                      <TableCell align="right">{row.max ?? "—"}</TableCell>
+                      <TableCell>
+                        {delta == null ? (
+                          "Нет данных"
+                        ) : (
+                          <Typography
+                            variant="body2"
+                            color={
+                              delta > 0
+                                ? "error.main"
+                                : delta < 0
+                                  ? "success.main"
+                                  : "text.secondary"
+                            }
+                          >
+                            {delta > 0 ? "+" : ""}
+                            {Number(delta.toFixed(2))} ₽ к средней
+                          </Typography>
+                        )}
+                      </TableCell>
+                      <TableCell>{row.offers.length || "—"}</TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+    </JacoSurface>
+  );
+}

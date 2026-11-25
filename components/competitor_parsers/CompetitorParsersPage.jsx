@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import {
@@ -25,6 +25,7 @@ import {
 } from "@mui/material";
 import Grid from "@mui/material/Grid";
 
+import { JacoSegmentedTabs } from "@/design-system/shared/ui";
 import useApi from "@/src/hooks/useApi";
 import useMyAlert from "@/src/hooks/useMyAlert";
 import handleUserAccess from "@/src/helpers/access/handleUserAccess";
@@ -32,6 +33,7 @@ import MyAlert from "@/ui/MyAlert";
 import { MyTextInput } from "@/ui/Forms";
 
 import CompetitorParserItemsModal from "./CompetitorParserItemsModal";
+import CompetitorPriceReport from "./CompetitorPriceReport";
 import { competitorStatusColorMap, useCompetitorParsersStore } from "./useCompetitorParsersStore";
 import { formatValue, getStatusLabel } from "./utils";
 import ExcelIcon from "@/ui/ExcelIcon";
@@ -39,6 +41,9 @@ import { useConfirm } from "@/src/hooks/useConfirm";
 
 export default function CompetitorParsersPage() {
   const { isAlert, showAlert, closeAlert, alertStatus, alertMessage } = useMyAlert();
+  const [tab, setTab] = useState("sources");
+  const [summary, setSummary] = useState([]);
+  const [summaryLoading, setSummaryLoading] = useState(false);
 
   const module = useCompetitorParsersStore((s) => s.module);
   const moduleName = useCompetitorParsersStore((s) => s.moduleName);
@@ -83,6 +88,19 @@ export default function CompetitorParsersPage() {
   useEffect(() => {
     loadAll();
   }, [refreshToken]);
+
+  const loadSummary = async () => {
+    setSummaryLoading(true);
+    try {
+      const res = await api_laravel("get_summary", {});
+      if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки сводки");
+      setSummary(res.categories || []);
+    } catch (error) {
+      showAlert?.(error?.message || "Ошибка загрузки сводки");
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
 
   const canAccess = useCallback(
     (key) => {
@@ -191,26 +209,27 @@ export default function CompetitorParsersPage() {
     });
   }, [setItemsModal]);
 
-  const openItemsModal = async (source) => {
+  const openItemsModal = async (source, selectedDate = null) => {
     setItemsModal({
       open: true,
       loading: true,
       source,
       run: source?.last_run || null,
       items: [],
+      previousSnapshotDate: null,
+      comparisonStatus: null,
     });
 
     try {
       const payload = {
         source_code: source.code,
         limit: 500,
+        snapshot_date: selectedDate || source?.last_run?.snapshot_date,
       };
-
-      if (source?.last_run?.snapshot_date) {
-        payload.snapshot_date = source.last_run.snapshot_date;
-      }
-
-      const res = await api_laravel("get_last_run_items", payload);
+      const [res, history] = await Promise.all([
+        api_laravel("get_last_run_items", payload),
+        api_laravel("get_runs", { source_code: source.code, limit: 100 }),
+      ]);
       if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки товаров");
 
       setItemsModal({
@@ -219,6 +238,9 @@ export default function CompetitorParsersPage() {
         source: res?.source || source,
         run: res?.run || source?.last_run || null,
         items: res?.items || [],
+        previousSnapshotDate: res?.previous_snapshot_date || null,
+        comparisonStatus: res?.comparison_status || null,
+        history: history?.st ? history.runs || [] : [],
       });
     } catch (error) {
       setItemsModal({ loading: false });
@@ -244,6 +266,7 @@ export default function CompetitorParsersPage() {
       <CompetitorParserItemsModal
         modal={itemsModal}
         onClose={closeItemsModal}
+        onSelectDate={(date) => openItemsModal(itemsModal.source, date)}
       />
       <Grid
         spacing={3}
@@ -254,241 +277,327 @@ export default function CompetitorParsersPage() {
         </Grid>
 
         <Grid size={12}>
-          <Paper sx={{ p: 2.5 }}>
-            <Stack
-              direction={{ xs: "column", md: "row" }}
-              sx={{
-                justifyContent: "space-between",
-                alignItems: { xs: "stretch", md: "center" },
-                gap: 2,
-                mb: 2,
-              }}
-            >
-              <Box>
-                <Typography variant="h6">Источники</Typography>
-                <Typography
-                  variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
-                >
-                  Последний статус запуска и просмотр товаров по запросу.
-                </Typography>
-              </Box>
-
+          <JacoSegmentedTabs
+            size="compact"
+            value={tab}
+            onChange={(_, value) => {
+              setTab(value);
+              if (value === "summary") loadSummary();
+            }}
+            items={[
+              { id: "sources", label: "Сайты" },
+              { id: "comparison", label: "Сравнение цен" },
+              { id: "summary", label: "Категории" },
+            ]}
+          />
+        </Grid>
+        {tab === "comparison" && (
+          <Grid size={12}>
+            <CompetitorPriceReport
+              api={api_laravel}
+              onError={showAlert}
+            />
+          </Grid>
+        )}
+        {tab === "summary" && (
+          <Grid size={12}>
+            <Paper sx={{ p: 2.5 }}>
+              <Typography
+                variant="body2"
+                sx={{ mb: 2 }}
+              >
+                Средняя цена товаров в последнем сохранённом снимке. Категории объединяются только
+                при совпадении названия; города и валюты разделены, источники без города не
+                объединяются. Даты снимков могут отличаться.
+              </Typography>
+              {summaryLoading ? (
+                <CircularProgress />
+              ) : (
+                <TableContainer>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Город</TableCell>
+                        <TableCell>Категория</TableCell>
+                        <TableCell>Валюта</TableCell>
+                        <TableCell>Средняя по товарам</TableCell>
+                        <TableCell>Товаров</TableCell>
+                        <TableCell>По конкурентам</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {summary.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={6}>Нет данных</TableCell>
+                        </TableRow>
+                      ) : (
+                        summary.map((row) => (
+                          <TableRow key={JSON.stringify([row.city, row.category, row.currency])}>
+                            <TableCell>{formatValue(row.city)}</TableCell>
+                            <TableCell>{row.category}</TableCell>
+                            <TableCell>{row.currency}</TableCell>
+                            <TableCell>{row.average}</TableCell>
+                            <TableCell>{row.count}</TableCell>
+                            <TableCell>
+                              {row.sources.map((source) => (
+                                <Typography
+                                  key={source.source_code}
+                                  variant="body2"
+                                >
+                                  {source.name}: {source.average} ({source.count};{" "}
+                                  {source.snapshot_date}
+                                  {source.error_count > 0 ? `; ошибок: ${source.error_count}` : ""})
+                                </Typography>
+                              ))}
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </Paper>
+          </Grid>
+        )}
+        {tab === "sources" && (
+          <Grid size={12}>
+            <Paper sx={{ p: 2.5 }}>
               <Stack
-                direction="row"
+                direction={{ xs: "column", md: "row" }}
                 sx={{
-                  gap: 1,
-                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  alignItems: { xs: "stretch", md: "center" },
+                  gap: 2,
+                  mb: 2,
                 }}
               >
-                <Button
-                  variant="outlined"
-                  onClick={() =>
-                    setFilters({
-                      enabled_only: true,
-                      search: "",
-                    })
-                  }
-                >
-                  Сбросить
-                </Button>
+                <Box>
+                  <Typography variant="h6">Источники</Typography>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                    }}
+                  >
+                    Последний статус запуска и просмотр товаров по запросу.
+                  </Typography>
+                </Box>
 
-                <Button
-                  variant="contained"
-                  onClick={refreshAll}
+                <Stack
+                  direction="row"
+                  sx={{
+                    gap: 1,
+                    flexWrap: "wrap",
+                  }}
                 >
-                  Обновить
-                </Button>
-                <Button
-                  variant="contained"
-                  color="success"
-                  size="small"
-                  onClick={exportAll}
-                >
-                  <Tooltip title="Экспорт всех данных в Excel">
-                    <ExcelIcon
-                      fontSize="small"
-                      iconColor="#1D6F42"
-                      bgColor="#fff"
-                    />
-                  </Tooltip>
-                </Button>
+                  <Button
+                    variant="outlined"
+                    onClick={() =>
+                      setFilters({
+                        enabled_only: true,
+                        search: "",
+                      })
+                    }
+                  >
+                    Сбросить
+                  </Button>
+
+                  <Button
+                    variant="contained"
+                    onClick={refreshAll}
+                  >
+                    Обновить
+                  </Button>
+                  <Button
+                    variant="contained"
+                    color="success"
+                    size="small"
+                    onClick={exportAll}
+                  >
+                    <Tooltip title="Экспорт всех данных в Excel">
+                      <ExcelIcon
+                        fontSize="small"
+                        iconColor="#1D6F42"
+                        bgColor="#fff"
+                      />
+                    </Tooltip>
+                  </Button>
+                </Stack>
               </Stack>
-            </Stack>
 
-            <Grid
-              container
-              spacing={2}
-              sx={{ mb: 2 }}
-            >
-              <Grid size={{ xs: 12, md: 3 }}>
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={Boolean(filters.enabled_only)}
-                      onChange={(event) => setFilters({ enabled_only: event.target.checked })}
-                    />
-                  }
-                  label="Только активные"
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12, md: 9 }}>
-                <MyTextInput
-                  type="search"
-                  label="Поиск"
-                  placeholder="Поиск по названию"
-                  value={filters.search}
-                  func={(event) => setFilters({ search: event.target.value })}
-                />
-              </Grid>
-            </Grid>
-
-            <TableContainer sx={{ overflow: "auto", maxHeight: "65dvh" }}>
-              <Table
-                stickyHeader
-                size="small"
+              <Grid
+                container
+                spacing={2}
+                sx={{ mb: 2 }}
               >
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Название</TableCell>
-                    <TableCell>Конкурент</TableCell>
-                    <TableCell>Город</TableCell>
-                    <TableCell>Парсер</TableCell>
-                    <TableCell>Активен</TableCell>
-                    <TableCell>Статус</TableCell>
-                    <TableCell>Товаров</TableCell>
-                    <TableCell>Ошибок</TableCell>
-                    <TableCell>Снимок</TableCell>
-                    <TableCell>Ссылка</TableCell>
-                    <TableCell>Заметки</TableCell>
-                    <TableCell align="right">Действия</TableCell>
-                  </TableRow>
-                </TableHead>
+                <Grid size={{ xs: 12, md: 3 }}>
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={Boolean(filters.enabled_only)}
+                        onChange={(event) => setFilters({ enabled_only: event.target.checked })}
+                      />
+                    }
+                    label="Только активные"
+                  />
+                </Grid>
 
-                <TableBody>
-                  {filteredSources.length === 0 ? (
+                <Grid size={{ xs: 12, md: 9 }}>
+                  <MyTextInput
+                    type="search"
+                    label="Поиск"
+                    placeholder="Поиск по названию"
+                    value={filters.search}
+                    func={(event) => setFilters({ search: event.target.value })}
+                  />
+                </Grid>
+              </Grid>
+
+              <TableContainer sx={{ overflow: "auto", maxHeight: "65dvh" }}>
+                <Table
+                  stickyHeader
+                  size="small"
+                >
+                  <TableHead>
                     <TableRow>
-                      <TableCell colSpan={12}>
-                        <Typography variant="body2">Нет данных</Typography>
-                      </TableCell>
+                      <TableCell>Название</TableCell>
+                      <TableCell>Конкурент</TableCell>
+                      <TableCell>Город</TableCell>
+                      <TableCell>Парсер</TableCell>
+                      <TableCell>Активен</TableCell>
+                      <TableCell>Статус</TableCell>
+                      <TableCell>Товаров</TableCell>
+                      <TableCell>Ошибок</TableCell>
+                      <TableCell>Снимок</TableCell>
+                      <TableCell>Ссылка</TableCell>
+                      <TableCell>Заметки</TableCell>
+                      <TableCell align="right">Действия</TableCell>
                     </TableRow>
-                  ) : (
-                    filteredSources.map((source) => {
-                      const lastRun = source.last_run;
-                      const status = lastRun?.status || null;
-                      const statusColor = competitorStatusColorMap[status] || "default";
+                  </TableHead>
 
-                      return (
-                        <TableRow key={source.id}>
-                          <TableCell>
-                            <Stack spacing={0.5}>
+                  <TableBody>
+                    {filteredSources.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={12}>
+                          <Typography variant="body2">Нет данных</Typography>
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      filteredSources.map((source) => {
+                        const lastRun = source.last_run;
+                        const status = lastRun?.status || null;
+                        const statusColor = competitorStatusColorMap[status] || "default";
+
+                        return (
+                          <TableRow key={source.id}>
+                            <TableCell>
+                              <Stack spacing={0.5}>
+                                <Typography
+                                  sx={{
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {source.name}
+                                </Typography>
+                                <Typography
+                                  variant="caption"
+                                  sx={{
+                                    color: "text.secondary",
+                                  }}
+                                >
+                                  {source.code}
+                                </Typography>
+                              </Stack>
+                            </TableCell>
+                            <TableCell>{formatValue(source.competitor)}</TableCell>
+                            <TableCell>{formatValue(source.city)}</TableCell>
+                            <TableCell>{formatValue(source.parser)}</TableCell>
+                            <TableCell>{source.is_enabled ? "Да" : "Нет"}</TableCell>
+                            <TableCell>
+                              <Chip
+                                size="small"
+                                color={statusColor}
+                                label={getStatusLabel(status)}
+                              />
+                            </TableCell>
+                            <TableCell>{lastRun?.item_count ?? "—"}</TableCell>
+                            <TableCell>{lastRun?.error_count ?? "—"}</TableCell>
+                            <TableCell>{formatValue(lastRun?.snapshot_date)}</TableCell>
+                            <TableCell>
+                              {source.base_url ? (
+                                <IconButton
+                                  component={Link}
+                                  href={source.base_url}
+                                  target="_blank"
+                                  color="primary"
+                                  size="small"
+                                >
+                                  <OpenInNewIcon fontSize="small" />
+                                </IconButton>
+                              ) : (
+                                "—"
+                              )}
+                            </TableCell>
+                            <TableCell>
                               <Typography
-                                sx={{
-                                  fontWeight: 700,
-                                }}
-                              >
-                                {source.name}
-                              </Typography>
-                              <Typography
-                                variant="caption"
+                                variant="body2"
                                 sx={{
                                   color: "text.secondary",
+                                  maxWidth: 220,
                                 }}
                               >
-                                {source.code}
+                                {formatValue(source.notes)}
                               </Typography>
-                            </Stack>
-                          </TableCell>
-                          <TableCell>{formatValue(source.competitor)}</TableCell>
-                          <TableCell>{formatValue(source.city)}</TableCell>
-                          <TableCell>{formatValue(source.parser)}</TableCell>
-                          <TableCell>{source.is_enabled ? "Да" : "Нет"}</TableCell>
-                          <TableCell>
-                            <Chip
-                              size="small"
-                              color={statusColor}
-                              label={getStatusLabel(status)}
-                            />
-                          </TableCell>
-                          <TableCell>{lastRun?.item_count ?? "—"}</TableCell>
-                          <TableCell>{lastRun?.error_count ?? "—"}</TableCell>
-                          <TableCell>{formatValue(lastRun?.snapshot_date)}</TableCell>
-                          <TableCell>
-                            {source.base_url ? (
-                              <IconButton
-                                component={Link}
-                                href={source.base_url}
-                                target="_blank"
-                                color="primary"
-                                size="small"
+                            </TableCell>
+                            <TableCell align="right">
+                              <Stack
+                                direction={{ xs: "column", md: "row" }}
+                                sx={{
+                                  justifyContent: "flex-end",
+                                  gap: 1,
+                                }}
                               >
-                                <OpenInNewIcon fontSize="small" />
-                              </IconButton>
-                            ) : (
-                              "—"
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <Typography
-                              variant="body2"
-                              sx={{
-                                color: "text.secondary",
-                                maxWidth: 220,
-                              }}
-                            >
-                              {formatValue(source.notes)}
-                            </Typography>
-                          </TableCell>
-                          <TableCell align="right">
-                            <Stack
-                              direction={{ xs: "column", md: "row" }}
-                              sx={{
-                                justifyContent: "flex-end",
-                                gap: 1,
-                              }}
-                            >
-                              <Button
-                                size="small"
-                                variant="text"
-                                onClick={() => openItemsModal(source)}
-                                disabled={!canViewItems || !lastRun?.snapshot_date}
-                              >
-                                Товары
-                              </Button>
+                                <Button
+                                  size="small"
+                                  variant="text"
+                                  onClick={() => openItemsModal(source)}
+                                  disabled={!canViewItems || !lastRun?.snapshot_date}
+                                >
+                                  Товары
+                                </Button>
 
-                              <Button
-                                size="small"
-                                variant="outlined"
-                                onClick={withConfirm(
-                                  () => runSource(source.code),
-                                  "Вы уверены, что хотите запустить парсер? Это может занять некоторое время.",
-                                )}
-                                disabled={!canRun}
-                              >
-                                Запустить
-                              </Button>
+                                <Button
+                                  size="small"
+                                  variant="outlined"
+                                  onClick={withConfirm(
+                                    () => runSource(source.code),
+                                    "Вы уверены, что хотите запустить парсер? Это может занять некоторое время.",
+                                  )}
+                                  disabled={!canRun}
+                                >
+                                  Запустить
+                                </Button>
 
-                              <IconButton
-                                size="small"
-                                onClick={() => exportSource(source)}
-                                disabled={!canExport || !lastRun?.snapshot_date}
-                              >
-                                <ExcelIcon fontSize="small" />
-                              </IconButton>
-                            </Stack>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </Paper>
-        </Grid>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => exportSource(source)}
+                                  disabled={!canExport || !lastRun?.snapshot_date}
+                                >
+                                  <ExcelIcon fontSize="small" />
+                                </IconButton>
+                              </Stack>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Paper>
+          </Grid>
+        )}
       </Grid>
     </>
   );
