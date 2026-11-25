@@ -32,6 +32,12 @@ import {
   useTheme,
 } from "@mui/material";
 
+const decisionLabel = (decision) => {
+  if (decision === "match") return "AI: возможное совпадение";
+  if (decision === "different") return "AI считает товары разными — проверьте вручную";
+  return "AI: не уверен";
+};
+
 export default function CompetitorPriceReport({ api, onError }) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
@@ -43,6 +49,7 @@ export default function CompetitorPriceReport({ api, onError }) {
   const [historyOffer, setHistoryOffer] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [rows, setRows] = useState([]);
+  const [sourceSnapshots, setSourceSnapshots] = useState([]);
   const [category, setCategory] = useState([]);
   const [sort, setSort] = useState({ field: "name", direction: "asc" });
   const [search, setSearch] = useState("");
@@ -119,6 +126,10 @@ export default function CompetitorPriceReport({ api, onError }) {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [proposals, setProposals] = useState([]);
+  const [reviewItem, setReviewItem] = useState(null);
+  const visibleProposals = reviewItem
+    ? proposals.filter((proposal) => String(proposal.jaco_item?.id) === String(reviewItem.id))
+    : proposals;
 
   useEffect(() => {
     let active = true;
@@ -148,13 +159,17 @@ export default function CompetitorPriceReport({ api, onError }) {
     if (!cityId) return;
     let active = true;
     setRows([]);
+    setSourceSnapshots([]);
     setSelectedRow(null);
     setHistoryOffer(null);
     setLoading(true);
     api("get_price_comparison", { city_id: cityId, snapshot_date: snapshotDate || undefined })
       .then((res) => {
         if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки отчёта");
-        if (active) setRows(res.items || []);
+        if (active) {
+          setRows(res.items || []);
+          setSourceSnapshots(res.source_snapshots || []);
+        }
       })
       .catch((error) => {
         if (active) onError(error.message);
@@ -167,12 +182,15 @@ export default function CompetitorPriceReport({ api, onError }) {
     };
   }, [cityId, snapshotDate, refreshKey]);
 
-  const loadProposals = async () => {
+  const loadProposals = async (item = null) => {
     setReviewBusy(true);
     try {
       const res = await api("get_match_review", { city_id: cityId });
       if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки предложений");
       setProposals(res.proposals || []);
+      setReviewItem(item);
+      setSelectedRow(null);
+      setHistoryOffer(null);
       setReviewOpen(true);
     } catch (error) {
       onError(error.message);
@@ -290,7 +308,7 @@ export default function CompetitorPriceReport({ api, onError }) {
         )}
         <JacoButton
           disabled={!cityId || reviewBusy}
-          onClick={loadProposals}
+          onClick={() => loadProposals()}
         >
           Проверить сопоставления
         </JacoButton>
@@ -313,7 +331,52 @@ export default function CompetitorPriceReport({ api, onError }) {
           текущая.
         </Typography>
         {!selectedRow?.offers?.length ? (
-          <Typography>Нет доступных предложений для выбранной даты</Typography>
+          <Box>
+            <Typography>
+              Нет подтверждённых цен для этого товара. Сопоставление может отсутствовать, устареть
+              или не иметь цены в доступном снимке на выбранную дату.
+            </Typography>
+            {sourceSnapshots.length === 0 ? (
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ mt: 1 }}
+              >
+                Для выбранного города нет источников, поддерживающих сопоставление товаров.
+              </Typography>
+            ) : (
+              <Box sx={{ mt: 1 }}>
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                >
+                  Состояние источников:
+                </Typography>
+                {sourceSnapshots.map((source, index) => (
+                  <Typography
+                    key={`${source.source}-${index}`}
+                    variant="body2"
+                    color="text.secondary"
+                  >
+                    {source.source}:{" "}
+                    {source.status === "available"
+                      ? "снимок доступен"
+                      : source.status === "error"
+                        ? "ошибка сбора"
+                        : "нет снимка"}
+                    {source.snapshot_date ? ` · ${source.snapshot_date}` : ""}
+                  </Typography>
+                ))}
+              </Box>
+            )}
+            <JacoButton
+              sx={{ mt: 2 }}
+              disabled={reviewBusy}
+              onClick={() => loadProposals(selectedRow?.item)}
+            >
+              Проверить предложения для товара
+            </JacoButton>
+          </Box>
         ) : (
           <TableContainer>
             <Table
@@ -349,6 +412,91 @@ export default function CompetitorPriceReport({ api, onError }) {
             </Table>
           </TableContainer>
         )}
+        {selectedRow?.review_candidates?.length > 0 && (
+          <Box sx={{ mt: 3 }}>
+            <Typography variant="subtitle1">Предложения для проверки</Typography>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ mb: 1 }}
+            >
+              Эти товары предложены для сопоставления. Они не участвуют в расчёте цен до
+              подтверждения.
+            </Typography>
+            <Typography
+              variant="body2"
+              sx={{ mb: 1 }}
+            >
+              <strong>JACO:</strong> вес {selectedRow.item.weight || "не указан"}; состав:{" "}
+              {selectedRow.item.composition || "не указан"}
+            </Typography>
+            <TableContainer>
+              <Table
+                size="small"
+                aria-label="Неподтверждённые предложения конкурентов"
+              >
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Конкурент</TableCell>
+                    <TableCell>Товар конкурента</TableCell>
+                    <TableCell align="right">Цена, ₽</TableCell>
+                    <TableCell>Дата снимка</TableCell>
+                    <TableCell>Проверка</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {selectedRow.review_candidates.map((candidate) => (
+                    <TableRow key={candidate.proposal_id}>
+                      <TableCell>{candidate.source || "—"}</TableCell>
+                      <TableCell>
+                        {candidate.name || "—"}
+                        <Typography variant="body2">
+                          Вес: {candidate.weight || "не указан"}; состав:{" "}
+                          {candidate.composition || "не указан"}
+                        </Typography>
+                        <Typography
+                          variant="body2"
+                          color={
+                            candidate.decision === "different" ? "warning.main" : "text.secondary"
+                          }
+                        >
+                          {decisionLabel(candidate.decision)}. {candidate.reason}
+                        </Typography>
+                        {!candidate.is_current && (
+                          <Typography
+                            variant="body2"
+                            color="warning.main"
+                          >
+                            Данные устарели или недоступны для подтверждения.
+                          </Typography>
+                        )}
+                      </TableCell>
+                      <TableCell align="right">{candidate.price ?? "—"}</TableCell>
+                      <TableCell>{candidate.snapshot_date || "—"}</TableCell>
+                      <TableCell>
+                        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                          <JacoButton
+                            disabled={reviewBusy || !candidate.is_current}
+                            onClick={() => review(candidate.proposal_id, "confirm")}
+                          >
+                            Подтвердить
+                          </JacoButton>
+                          <JacoButton
+                            variant="outlined"
+                            disabled={reviewBusy}
+                            onClick={() => review(candidate.proposal_id, "reject")}
+                          >
+                            Отклонить
+                          </JacoButton>
+                        </Box>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Box>
+        )}
         {historyOffer && (
           <CompetitorPriceHistory
             api={api}
@@ -359,7 +507,7 @@ export default function CompetitorPriceReport({ api, onError }) {
       <JacoModal
         open={reviewOpen}
         onClose={() => setReviewOpen(false)}
-        title="Проверка сопоставлений"
+        title={reviewItem ? `Сопоставления: ${reviewItem.name}` : "Проверка сопоставлений"}
         maxWidth="lg"
       >
         <Typography
@@ -372,10 +520,14 @@ export default function CompetitorPriceReport({ api, onError }) {
         </Typography>
         {reviewBusy ? (
           <CircularProgress />
-        ) : proposals.length === 0 ? (
-          <Typography>Нет предложений для проверки</Typography>
+        ) : visibleProposals.length === 0 ? (
+          <Typography>
+            {reviewItem
+              ? "Для этого товара среди последних 200 предложений нет вариантов для проверки."
+              : "Нет предложений для проверки"}
+          </Typography>
         ) : (
-          proposals.map((proposal) => (
+          visibleProposals.map((proposal) => (
             <Box
               key={proposal.id}
               sx={{ borderBottom: 1, borderColor: "divider", py: 2 }}
@@ -397,10 +549,9 @@ export default function CompetitorPriceReport({ api, onError }) {
               </Typography>
               <Typography
                 variant="body2"
-                color="text.secondary"
+                color={proposal.decision === "different" ? "warning.main" : "text.secondary"}
               >
-                AI: {proposal.decision === "match" ? "возможное совпадение" : "не уверен"}.{" "}
-                {proposal.reason} · {proposal.snapshot_date}
+                {decisionLabel(proposal.decision)}. {proposal.reason} · {proposal.snapshot_date}
               </Typography>
               {!proposal.is_current && (
                 <Typography
