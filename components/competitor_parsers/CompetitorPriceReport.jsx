@@ -50,6 +50,7 @@ export default function CompetitorPriceReport({ api, onError }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [rows, setRows] = useState([]);
   const [sourceSnapshots, setSourceSnapshots] = useState([]);
+  const [coverage, setCoverage] = useState(null);
   const [category, setCategory] = useState([]);
   const [sort, setSort] = useState({ field: "name", direction: "asc" });
   const [search, setSearch] = useState("");
@@ -159,6 +160,7 @@ export default function CompetitorPriceReport({ api, onError }) {
     if (!cityId) return;
     let active = true;
     setRows([]);
+    setCoverage(null);
     setSourceSnapshots([]);
     setSelectedRow(null);
     setHistoryOffer(null);
@@ -168,6 +170,7 @@ export default function CompetitorPriceReport({ api, onError }) {
         if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки отчёта");
         if (active) {
           setRows(res.items || []);
+          setCoverage(res.matching_coverage || null);
           setSourceSnapshots(res.source_snapshots || []);
         }
       })
@@ -269,6 +272,33 @@ export default function CompetitorPriceReport({ api, onError }) {
 
   return (
     <JacoSurface sx={{ p: 2.5 }}>
+      {coverage && (
+        <Box sx={{ mb: 2 }}>
+          <Typography variant="body2">
+            Товаров JACO: {coverage.catalog_items}. С подтверждёнными ценами:{" "}
+            {coverage.items_with_confirmed_offers}. С предложениями для проверки:{" "}
+            {coverage.items_with_review_candidates}.
+          </Typography>
+          {coverage.latest_run && (
+            <Typography
+              variant="body2"
+              color="text.secondary"
+            >
+              Последний пакет №{coverage.latest_run.id}:{" "}
+              {{
+                queued: "в очереди",
+                running: "выполняется",
+                completed: "завершён",
+                failed: "ошибка",
+                budget_exhausted: "достигнут лимит запросов",
+              }[coverage.latest_run.status] || coverage.latest_run.status}
+              ; обработано товаров в пакете: {coverage.latest_run.processed_items}; запросов AI:{" "}
+              {coverage.latest_run.model_calls}/{coverage.latest_run.max_model_calls}. Пакет может
+              охватывать часть каталога.
+            </Typography>
+          )}
+        </Box>
+      )}
       <Typography
         variant="body2"
         color="text.secondary"
