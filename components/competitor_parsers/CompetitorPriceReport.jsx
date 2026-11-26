@@ -59,6 +59,7 @@ export default function CompetitorPriceReport({ api, onError }) {
   const [matchSources, setMatchSources] = useState([]);
   const [matchBudget, setMatchBudget] = useState(20);
   const [matchNotice, setMatchNotice] = useState("");
+  const [matchPreview, setMatchPreview] = useState(null);
   const [category, setCategory] = useState([]);
   const [competitors, setCompetitors] = useState([]);
   const [sort, setSort] = useState({ field: "name", direction: "asc" });
@@ -202,6 +203,7 @@ export default function CompetitorPriceReport({ api, onError }) {
 
   const selectCity = (value) => {
     setMatchNotice("");
+    setMatchPreview(null);
     setCityId(value);
     setCategory([]);
     setCompetitors([]);
@@ -215,6 +217,7 @@ export default function CompetitorPriceReport({ api, onError }) {
     setCoverage(null);
     setSourceSnapshots([]);
     setMatchSources([]);
+    setMatchPreview(null);
     setSelectedRow(null);
     setHistoryOffer(null);
     setLoading(true);
@@ -254,6 +257,24 @@ export default function CompetitorPriceReport({ api, onError }) {
       setSelectedRow(null);
       setHistoryOffer(null);
       setReviewOpen(true);
+    } catch (error) {
+      onError(error.message);
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const previewMatching = async () => {
+    if (!cityId || !matchSources.length) return;
+    setReviewBusy(true);
+    setMatchPreview(null);
+    try {
+      const res = await api("preview_matching", {
+        city_id: cityId,
+        source_codes: matchSources.map((source) => source.id),
+      });
+      if (!res?.st) throw new Error(res?.message || res?.text || "Не удалось оценить пакет");
+      setMatchPreview(res);
     } catch (error) {
       onError(error.message);
     } finally {
@@ -706,7 +727,10 @@ export default function CompetitorPriceReport({ api, onError }) {
                   name: `${source.source} · ${source.snapshot_date}`,
                 }))}
               value={matchSources}
-              onChange={(_, values) => setMatchSources(values)}
+              onChange={(_, values) => {
+                setMatchSources(values);
+                setMatchPreview(null);
+              }}
               isOptionEqualToValue={(option, value) => option.id === value.id}
               sx={{ minWidth: { xs: "100%", sm: 340 }, flex: 1 }}
             />
@@ -719,7 +743,14 @@ export default function CompetitorPriceReport({ api, onError }) {
               sx={{ width: 170 }}
             />
             <JacoButton
+              variant="outlined"
               disabled={reviewBusy || !matchSources.length}
+              onClick={previewMatching}
+            >
+              Оценить пакет
+            </JacoButton>
+            <JacoButton
+              disabled={reviewBusy || !matchPreview}
               onClick={startMatching}
             >
               Запустить подбор
@@ -729,10 +760,21 @@ export default function CompetitorPriceReport({ api, onError }) {
               color="text.secondary"
               sx={{ width: "100%" }}
             >
-              Целевых товаров: {coverage?.active_catalog_items ?? "—"}. Модель вызывается только для
-              новых кандидатов. Лимит ограничивает запросы в этом пакете, расходы зависят от тарифа
-              провайдера.
+              Целевых товаров: {coverage?.active_catalog_items ?? "—"}. Оценка не вызывает AI; лимит
+              ограничивает запросы в этом пакете, фактические расходы зависят от тарифа провайдера.
             </Typography>
+            {matchPreview && (
+              <Typography
+                variant="body2"
+                sx={{ width: "100%" }}
+              >
+                Предварительно: {matchPreview.unresolved_candidate_pairs} новых пар в{" "}
+                {matchPreview.items_needing_model} товарах JACO; до{" "}
+                {matchPreview.estimated_calls_without_retries} вызовов без повторов. В этом пакете
+                лимит {matchBudget || "—"}. Оценка может измениться при новом снимке или
+                параллельном решении.
+              </Typography>
+            )}
             {matchNotice && <Typography color="success.main">{matchNotice}</Typography>}
           </Box>
         )}
@@ -826,11 +868,27 @@ export default function CompetitorPriceReport({ api, onError }) {
               {visibleRows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={9}>
-                    {cityId
-                      ? showUnmatched
-                        ? "Нет товаров по выбранным условиям"
-                        : "Нет подтверждённых аналогов на выбранную дату. Откройте проверку сопоставлений или покажите товары без аналогов."
-                      : "Выберите город"}
+                    {cityId ? (
+                      <Box>
+                        <Typography>
+                          {showUnmatched || competitors.length || category.length || search
+                            ? "Нет товаров по выбранным условиям."
+                            : "Нет подтверждённых аналогов на выбранную дату."}
+                        </Typography>
+                        <Typography
+                          variant="body2"
+                          color="text.secondary"
+                        >
+                          Активных целей JACO: {coverage?.active_catalog_items ?? "—"}; товаров с
+                          подтверждёнными ценами: {coverage?.items_with_confirmed_offers ?? "—"};
+                          пригодных снимков источников:{" "}
+                          {sourceSnapshots.filter((source) => source.status === "completed").length}{" "}
+                          из {sourceSnapshots.length}.
+                        </Typography>
+                      </Box>
+                    ) : (
+                      "Выберите город"
+                    )}
                   </TableCell>
                 </TableRow>
               ) : (
