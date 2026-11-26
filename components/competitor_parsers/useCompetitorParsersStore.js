@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 export const competitorStatusColorMap = {
   completed: "success",
+  queued: "info",
+  running: "info",
   completed_with_errors: "warning",
   failed: "error",
 };

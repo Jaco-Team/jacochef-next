@@ -120,10 +120,20 @@ function HistoryChart({ runs }) {
   );
 }
 
-export default function CompetitorPriceHistory({ api, offer }) {
-  const [state, setState] = useState({ loading: true, data: null, error: null });
+export default function CompetitorPriceHistory({ api, offer, preloadedHistory = null }) {
+  const [state, setState] = useState({
+    loading: !preloadedHistory,
+    data: preloadedHistory,
+    error: null,
+  });
   useEffect(() => {
     let active = true;
+    if (preloadedHistory) {
+      setState({ loading: false, data: preloadedHistory, error: null });
+      return () => {
+        active = false;
+      };
+    }
     setState({ loading: true, data: null, error: null });
     api("get_parse_history", {
       source_code: offer.source_code,
@@ -139,7 +149,7 @@ export default function CompetitorPriceHistory({ api, offer }) {
     return () => {
       active = false;
     };
-  }, [api, offer.source_code, offer.source_item_id]);
+  }, [api, offer.source_code, offer.source_item_id, preloadedHistory]);
   const runs = useMemo(() => (state.data?.runs || []).map(observation).reverse(), [state.data]);
   const points = runs.filter((run) => run.value != null);
   return (

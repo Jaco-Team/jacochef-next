@@ -1,9 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import dayjs from "dayjs";
 import Link from "next/link";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
   Backdrop,
   Box,
@@ -26,13 +31,14 @@ import {
 } from "@mui/material";
 import Grid from "@mui/material/Grid";
 
-import { JacoSegmentedTabs } from "@/design-system/shared/ui";
+import { JacoDatePicker, JacoSegmentedTabs } from "@/design-system/shared/ui";
 import useApi from "@/src/hooks/useApi";
 import useMyAlert from "@/src/hooks/useMyAlert";
 import handleUserAccess from "@/src/helpers/access/handleUserAccess";
 import MyAlert from "@/ui/MyAlert";
 import { MyTextInput } from "@/ui/Forms";
 
+import CompetitorCatalogTree from "./CompetitorCatalogTree";
 import CompetitorParserItemsModal from "./CompetitorParserItemsModal";
 import CompetitorPriceReport from "./CompetitorPriceReport";
 import { competitorStatusColorMap, useCompetitorParsersStore } from "./useCompetitorParsersStore";
@@ -46,6 +52,8 @@ export default function CompetitorParsersPage() {
   const [summary, setSummary] = useState([]);
   const [summaryExcluded, setSummaryExcluded] = useState([]);
   const [summaryLoading, setSummaryLoading] = useState(false);
+  const [sourceDate, setSourceDate] = useState(null);
+  const [sourceJobs, setSourceJobs] = useState([]);
 
   const module = useCompetitorParsersStore((s) => s.module);
   const moduleName = useCompetitorParsersStore((s) => s.moduleName);
@@ -69,7 +77,7 @@ export default function CompetitorParsersPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api_laravel("get_all", {});
+      const res = await api_laravel("get_all", { as_of_date: sourceDate || undefined });
       if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки данных");
 
       const nextModuleName = res?.module_info?.name || "Парсеры конкурентов";
@@ -85,11 +93,40 @@ export default function CompetitorParsersPage() {
     } finally {
       setLoading(false);
     }
-  }, [api_laravel, setData, setLoading, showAlert]);
+  }, [api_laravel, setData, setLoading, showAlert, sourceDate]);
 
   useEffect(() => {
     loadAll();
-  }, [refreshToken]);
+  }, [refreshToken, sourceDate]);
+
+  useEffect(() => {
+    if (tab !== "sources") return;
+    let active = true;
+    api_laravel("get_source_jobs", { limit: 100 })
+      .then((res) => {
+        if (active && res?.st) setSourceJobs(res.jobs || []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [tab, refreshToken]);
+
+  useEffect(() => {
+    if (tab !== "sources" || !sourceJobs.some((job) => ["queued", "running"].includes(job.status)))
+      return;
+    const timer = setInterval(() => {
+      api_laravel("get_source_jobs", { limit: 100 })
+        .then((res) => {
+          if (!res?.st) return;
+          const next = res.jobs || [];
+          if (!next.some((job) => ["queued", "running"].includes(job.status))) refreshAll();
+          setSourceJobs(next);
+        })
+        .catch(() => {});
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [tab, sourceJobs]);
 
   const loadSummary = async () => {
     setSummaryLoading(true);
@@ -135,8 +172,10 @@ export default function CompetitorParsersPage() {
     try {
       const res = await api_laravel("run", { source_code: sourceCode, debug: false });
       if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка запуска парсера");
-      showAlert?.("Парсер запущен", true);
-      await loadAll();
+      showAlert?.(res.jobs?.length ? "Сбор поставлен в очередь" : "Парсер запущен", true);
+      if (res.jobs?.length) setSourceJobs((current) => [...res.jobs, ...current]);
+      setSourceDate(null);
+      refreshAll();
     } catch (error) {
       showAlert?.(error?.message || "Ошибка");
     } finally {
@@ -145,7 +184,7 @@ export default function CompetitorParsersPage() {
   };
 
   const exportSource = async (source) => {
-    const snapshotDate = source?.last_run?.snapshot_date;
+    const snapshotDate = source?.last_good_run?.snapshot_date || source?.last_run?.snapshot_date;
     if (!snapshotDate) {
       showAlert?.("Нет снимка для экспорта");
       return;
@@ -227,11 +266,20 @@ export default function CompetitorParsersPage() {
       const payload = {
         source_code: source.code,
         limit: 500,
-        snapshot_date: selectedDate || source?.last_run?.snapshot_date,
+        ...(selectedDate?.id || (!selectedDate && source?.last_run?.id)
+          ? { run_id: selectedDate?.id || source.last_run.id }
+          : {
+              snapshot_date:
+                selectedDate?.snapshot_date || selectedDate || source?.last_run?.snapshot_date,
+            }),
       };
       const [res, history] = await Promise.all([
         api_laravel("get_last_run_items", payload),
-        api_laravel("get_runs", { source_code: source.code, limit: 100 }),
+        api_laravel("get_runs", {
+          source_code: source.code,
+          limit: 100,
+          as_of_date: sourceDate || undefined,
+        }),
       ]);
       if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки товаров");
 
@@ -273,7 +321,7 @@ export default function CompetitorParsersPage() {
         api={api_laravel}
         modal={itemsModal}
         onClose={closeItemsModal}
-        onSelectDate={(date) => openItemsModal(itemsModal.source, date)}
+        onSelectDate={(run) => openItemsModal(itemsModal.source, run)}
       />
       <Grid
         spacing={3}
@@ -308,83 +356,102 @@ export default function CompetitorParsersPage() {
         )}
         {tab === "summary" && (
           <Grid size={12}>
-            <Paper sx={{ p: 2.5 }}>
-              <Typography
-                variant="body2"
-                sx={{ mb: 2 }}
-              >
-                Средняя цена товаров в последнем сохранённом снимке. Категории объединяются только
-                при совпадении названия; города и валюты разделены, источники без города не
-                объединяются. Даты снимков могут отличаться.
-              </Typography>
-              {!summaryLoading && summaryExcluded.length > 0 && (
-                <Alert
-                  severity="warning"
-                  sx={{ mb: 2 }}
-                >
-                  <Typography variant="body2">Источники не включены в сводку:</Typography>
-                  {summaryExcluded.map((source) => (
-                    <Typography
-                      key={source.source_code}
-                      variant="body2"
+            <CompetitorCatalogTree
+              api={api_laravel}
+              onError={showAlert}
+            />
+            <Accordion
+              sx={{ mt: 2 }}
+              disableGutters
+            >
+              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                <Typography>Старая сводка категорий конкурентов</Typography>
+              </AccordionSummary>
+              <AccordionDetails>
+                <Paper sx={{ p: 2.5 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{ mb: 2 }}
+                  >
+                    Средняя цена товаров в последнем сохранённом снимке. Категории объединяются
+                    только при совпадении названия; города и валюты разделены, источники без города
+                    не объединяются. Даты снимков могут отличаться.
+                  </Typography>
+                  {!summaryLoading && summaryExcluded.length > 0 && (
+                    <Alert
+                      severity="warning"
+                      sx={{ mb: 2 }}
                     >
-                      {source.name} ({source.city || "город не указан"}):{" "}
-                      {source.status === "latest_error"
-                        ? `последний сбор с ошибкой${source.error_date ? ` — ${source.error_date}` : ""}`
-                        : "нет сохранённого снимка"}
-                      {source.snapshot_date ? `; последний снимок ${source.snapshot_date}` : ""}
-                    </Typography>
-                  ))}
-                </Alert>
-              )}
-              {summaryLoading ? (
-                <CircularProgress />
-              ) : (
-                <TableContainer>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Город</TableCell>
-                        <TableCell>Категория</TableCell>
-                        <TableCell>Валюта</TableCell>
-                        <TableCell>Средняя по товарам</TableCell>
-                        <TableCell>Товаров</TableCell>
-                        <TableCell>По конкурентам</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {summary.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={6}>Нет данных</TableCell>
-                        </TableRow>
-                      ) : (
-                        summary.map((row) => (
-                          <TableRow key={JSON.stringify([row.city, row.category, row.currency])}>
-                            <TableCell>{formatValue(row.city)}</TableCell>
-                            <TableCell>{row.category}</TableCell>
-                            <TableCell>{row.currency}</TableCell>
-                            <TableCell>{row.average}</TableCell>
-                            <TableCell>{row.count}</TableCell>
-                            <TableCell>
-                              {row.sources.map((source) => (
-                                <Typography
-                                  key={source.source_code}
-                                  variant="body2"
-                                >
-                                  {source.name}: {source.average} ({source.count};{" "}
-                                  {source.snapshot_date}
-                                  {source.error_count > 0 ? `; ошибок: ${source.error_count}` : ""})
-                                </Typography>
-                              ))}
-                            </TableCell>
+                      <Typography variant="body2">Источники не включены в сводку:</Typography>
+                      {summaryExcluded.map((source) => (
+                        <Typography
+                          key={source.source_code}
+                          variant="body2"
+                        >
+                          {source.name} ({source.city || "город не указан"}):{" "}
+                          {source.status === "latest_error"
+                            ? `последний сбор с ошибкой${source.error_date ? ` — ${source.error_date}` : ""}`
+                            : "нет сохранённого снимка"}
+                          {source.snapshot_date ? `; последний снимок ${source.snapshot_date}` : ""}
+                        </Typography>
+                      ))}
+                    </Alert>
+                  )}
+                  {summaryLoading ? (
+                    <CircularProgress />
+                  ) : (
+                    <TableContainer>
+                      <Table size="small">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>Город</TableCell>
+                            <TableCell>Категория</TableCell>
+                            <TableCell>Валюта</TableCell>
+                            <TableCell>Средняя по товарам</TableCell>
+                            <TableCell>Товаров</TableCell>
+                            <TableCell>По конкурентам</TableCell>
                           </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-            </Paper>
+                        </TableHead>
+                        <TableBody>
+                          {summary.length === 0 ? (
+                            <TableRow>
+                              <TableCell colSpan={6}>Нет данных</TableCell>
+                            </TableRow>
+                          ) : (
+                            summary.map((row, index) => (
+                              <TableRow
+                                key={`${row.city || "—"}-${row.category}-${row.currency}-${index}`}
+                              >
+                                <TableCell>{formatValue(row.city)}</TableCell>
+                                <TableCell>{row.category}</TableCell>
+                                <TableCell>{row.currency}</TableCell>
+                                <TableCell>{row.average}</TableCell>
+                                <TableCell>{row.count}</TableCell>
+                                <TableCell>
+                                  {row.sources.map((source) => (
+                                    <Typography
+                                      key={source.source_code}
+                                      variant="body2"
+                                    >
+                                      {source.name}: {source.average} ({source.count};{" "}
+                                      {source.snapshot_date}
+                                      {source.error_count > 0
+                                        ? `; ошибок: ${source.error_count}`
+                                        : ""}
+                                      )
+                                    </Typography>
+                                  ))}
+                                </TableCell>
+                              </TableRow>
+                            ))
+                          )}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  )}
+                </Paper>
+              </AccordionDetails>
+            </Accordion>
           </Grid>
         )}
         {tab === "sources" && (
@@ -407,7 +474,7 @@ export default function CompetitorParsersPage() {
                       color: "text.secondary",
                     }}
                   >
-                    Последний статус запуска и просмотр товаров по запросу.
+                    Последняя попытка сбора на выбранную дату и доступный снимок.
                   </Typography>
                 </Box>
 
@@ -420,12 +487,13 @@ export default function CompetitorParsersPage() {
                 >
                   <Button
                     variant="outlined"
-                    onClick={() =>
+                    onClick={() => {
+                      setSourceDate(null);
                       setFilters({
                         enabled_only: true,
                         search: "",
-                      })
-                    }
+                      });
+                    }}
                   >
                     Сбросить
                   </Button>
@@ -441,8 +509,15 @@ export default function CompetitorParsersPage() {
                     color="success"
                     size="small"
                     onClick={exportAll}
+                    disabled={Boolean(sourceDate)}
                   >
-                    <Tooltip title="Экспорт всех данных в Excel">
+                    <Tooltip
+                      title={
+                        sourceDate
+                          ? "Общий экспорт доступен без фильтра даты"
+                          : "Экспорт всех данных в Excel"
+                      }
+                    >
                       <ExcelIcon
                         fontSize="small"
                         iconColor="#1D6F42"
@@ -452,6 +527,19 @@ export default function CompetitorParsersPage() {
                   </Button>
                 </Stack>
               </Stack>
+
+              <Box sx={{ width: { xs: "100%", md: 240 }, mb: 2 }}>
+                <JacoDatePicker
+                  label="Состояние на дату"
+                  value={sourceDate}
+                  maxDate={dayjs()}
+                  clearable
+                  onChange={(value) => {
+                    if (!value || value.isValid())
+                      setSourceDate(value ? value.format("YYYY-MM-DD") : null);
+                  }}
+                />
+              </Box>
 
               <Grid
                 container
@@ -489,16 +577,12 @@ export default function CompetitorParsersPage() {
                   <TableHead>
                     <TableRow>
                       <TableCell>Название</TableCell>
-                      <TableCell>Конкурент</TableCell>
                       <TableCell>Город</TableCell>
-                      <TableCell>Парсер</TableCell>
-                      <TableCell>Активен</TableCell>
                       <TableCell>Статус</TableCell>
                       <TableCell>Товаров</TableCell>
                       <TableCell>Ошибок</TableCell>
-                      <TableCell>Снимок</TableCell>
-                      <TableCell>Ссылка</TableCell>
-                      <TableCell>Заметки</TableCell>
+                      <TableCell>Попытка</TableCell>
+                      <TableCell>Последний пригодный снимок</TableCell>
                       <TableCell align="right">Действия</TableCell>
                     </TableRow>
                   </TableHead>
@@ -506,14 +590,21 @@ export default function CompetitorParsersPage() {
                   <TableBody>
                     {filteredSources.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={12}>
+                        <TableCell colSpan={8}>
                           <Typography variant="body2">Нет данных</Typography>
                         </TableCell>
                       </TableRow>
                     ) : (
                       filteredSources.map((source) => {
                         const lastRun = source.last_run;
-                        const status = lastRun?.status || null;
+                        const activeJob =
+                          !sourceDate &&
+                          sourceJobs.find(
+                            (job) =>
+                              job.source_code === source.code &&
+                              ["queued", "running"].includes(job.status),
+                          );
+                        const status = activeJob?.status || lastRun?.status || null;
                         const statusColor = competitorStatusColorMap[status] || "default";
 
                         return (
@@ -534,13 +625,11 @@ export default function CompetitorParsersPage() {
                                   }}
                                 >
                                   {source.code}
+                                  {!source.is_enabled ? " · Выключен" : ""}
                                 </Typography>
                               </Stack>
                             </TableCell>
-                            <TableCell>{formatValue(source.competitor)}</TableCell>
                             <TableCell>{formatValue(source.city)}</TableCell>
-                            <TableCell>{formatValue(source.parser)}</TableCell>
-                            <TableCell>{source.is_enabled ? "Да" : "Нет"}</TableCell>
                             <TableCell>
                               <Chip
                                 size="small"
@@ -552,30 +641,7 @@ export default function CompetitorParsersPage() {
                             <TableCell>{lastRun?.error_count ?? "—"}</TableCell>
                             <TableCell>{formatValue(lastRun?.snapshot_date)}</TableCell>
                             <TableCell>
-                              {source.base_url ? (
-                                <IconButton
-                                  component={Link}
-                                  href={source.base_url}
-                                  target="_blank"
-                                  color="primary"
-                                  size="small"
-                                >
-                                  <OpenInNewIcon fontSize="small" />
-                                </IconButton>
-                              ) : (
-                                "—"
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              <Typography
-                                variant="body2"
-                                sx={{
-                                  color: "text.secondary",
-                                  maxWidth: 220,
-                                }}
-                              >
-                                {formatValue(source.notes)}
-                              </Typography>
+                              {formatValue(source.last_good_run?.snapshot_date)}
                             </TableCell>
                             <TableCell align="right">
                               <Stack
@@ -606,10 +672,24 @@ export default function CompetitorParsersPage() {
                                   Запустить
                                 </Button>
 
+                                {source.base_url && (
+                                  <IconButton
+                                    component={Link}
+                                    href={source.base_url}
+                                    target="_blank"
+                                    size="small"
+                                    aria-label={`Сайт ${source.name}`}
+                                  >
+                                    <OpenInNewIcon fontSize="small" />
+                                  </IconButton>
+                                )}
                                 <IconButton
                                   size="small"
                                   onClick={() => exportSource(source)}
-                                  disabled={!canExport || !lastRun?.snapshot_date}
+                                  disabled={
+                                    !canExport ||
+                                    !(source.last_good_run?.snapshot_date || lastRun?.snapshot_date)
+                                  }
                                 >
                                   <ExcelIcon fontSize="small" />
                                 </IconButton>

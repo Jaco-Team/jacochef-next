@@ -20,6 +20,8 @@ import {
   Box,
   Button,
   CircularProgress,
+  FormControlLabel,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -56,6 +58,7 @@ export default function CompetitorPriceReport({ api, onError }) {
   const [category, setCategory] = useState([]);
   const [sort, setSort] = useState({ field: "name", direction: "asc" });
   const [search, setSearch] = useState("");
+  const [showUnmatched, setShowUnmatched] = useState(false);
   const categories = useMemo(
     () =>
       [...new Set(rows.map((row) => row.item.category).filter(Boolean))]
@@ -82,6 +85,8 @@ export default function CompetitorPriceReport({ api, onError }) {
     return rows
       .filter(
         (row) =>
+          (row.item?.target_active !== false || showUnmatched) &&
+          (showUnmatched || ((row.offers?.length || 0) > 0 && Number(row.jaco_price) > 0)) &&
           (!category.length ||
             allSelected ||
             category.some((option) => option.id === row.item.category)) &&
@@ -110,7 +115,7 @@ export default function CompetitorPriceReport({ api, onError }) {
           a.item.name.localeCompare(b.item.name, "ru")
         );
       });
-  }, [rows, categories, category, search, sort]);
+  }, [rows, categories, category, search, sort, showUnmatched]);
   const sortBy = (field) =>
     setSort((current) => ({
       field,
@@ -284,42 +289,33 @@ export default function CompetitorPriceReport({ api, onError }) {
 
   return (
     <JacoSurface sx={{ p: 2.5 }}>
-      {coverage && (
-        <Box sx={{ mb: 2 }}>
-          <Typography variant="body2">
-            Товаров JACO: {coverage.catalog_items}. С подтверждёнными ценами:{" "}
-            {coverage.items_with_confirmed_offers}. С предложениями для проверки:{" "}
-            {coverage.items_with_review_candidates}.
-          </Typography>
-          {coverage.latest_run && (
-            <Typography
-              variant="body2"
-              color="text.secondary"
-            >
-              Последний пакет №{coverage.latest_run.id}:{" "}
-              {{
-                queued: "в очереди",
-                running: "выполняется",
-                completed: "завершён",
-                failed: "ошибка",
-                budget_exhausted: "достигнут лимит запросов",
-              }[coverage.latest_run.status] || coverage.latest_run.status}
-              ; обработано товаров в пакете: {coverage.latest_run.processed_items}; запросов AI:{" "}
-              {coverage.latest_run.model_calls}/{coverage.latest_run.max_model_calls}. Пакет может
-              охватывать часть каталога.
-            </Typography>
-          )}
-        </Box>
-      )}
-      <Typography
-        variant="body2"
-        color="text.secondary"
-        sx={{ mb: 2 }}
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 2,
+          mb: 2,
+          flexWrap: "wrap",
+        }}
       >
-        Цены конкурентов — из последних снимков на выбранную дату (если дата не указана — из
-        последних доступных). Цена JACO и сопоставления — текущие. Среднее рассчитано по доступным
-        товарам в рублях.
-      </Typography>
+        <Typography
+          variant="body2"
+          color="text.secondary"
+        >
+          {snapshotDate ? `Цены конкурентов до ${snapshotDate}` : "Последние цены конкурентов"} ·
+          Цена JACO сейчас
+        </Typography>
+        <FormControlLabel
+          control={
+            <Switch
+              checked={showUnmatched}
+              onChange={(event) => setShowUnmatched(event.target.checked)}
+            />
+          }
+          label="Показать без аналогов"
+        />
+      </Box>
       <Box
         sx={{
           display: "flex",
@@ -401,12 +397,15 @@ export default function CompetitorPriceReport({ api, onError }) {
                     color="text.secondary"
                   >
                     {source.source}:{" "}
-                    {source.status === "available"
+                    {source.status === "completed"
                       ? "снимок доступен"
-                      : source.status === "error"
-                        ? "ошибка сбора"
+                      : source.status === "failed" || source.status === "completed_with_errors"
+                        ? "сбор с ошибкой"
                         : "нет снимка"}
                     {source.snapshot_date ? ` · ${source.snapshot_date}` : ""}
+                    {source.last_good_date && source.last_good_date !== source.snapshot_date
+                      ? ` · последний пригодный ${source.last_good_date}`
+                      : ""}
                   </Typography>
                 ))}
               </Box>
@@ -431,6 +430,7 @@ export default function CompetitorPriceReport({ api, onError }) {
                   <TableCell>Товар конкурента</TableCell>
                   <TableCell align="right">Цена, ₽</TableCell>
                   <TableCell>Дата снимка</TableCell>
+                  <TableCell>В расчёте</TableCell>
                   <TableCell>История</TableCell>
                 </TableRow>
               </TableHead>
@@ -438,9 +438,22 @@ export default function CompetitorPriceReport({ api, onError }) {
                 {selectedRow.offers.map((offer, index) => (
                   <TableRow key={`${offer.source}-${index}`}>
                     <TableCell>{offer.source || "—"}</TableCell>
-                    <TableCell>{offer.name || "—"}</TableCell>
+                    <TableCell>
+                      {offer.name || "—"}
+                      {offer.weight ? ` · ${offer.weight}` : ""}
+                      {offer.composition ? (
+                        <Typography
+                          variant="caption"
+                          display="block"
+                          color="text.secondary"
+                        >
+                          {offer.composition}
+                        </Typography>
+                      ) : null}
+                    </TableCell>
                     <TableCell align="right">{offer.price}</TableCell>
                     <TableCell>{offer.snapshot_date || "—"}</TableCell>
+                    <TableCell>{offer.included_in_summary ? "Да" : "Нет"}</TableCell>
                     <TableCell>
                       {offer.source_code && offer.source_item_id ? (
                         <Button onClick={() => setHistoryOffer(offer)}>История цен</Button>
@@ -560,6 +573,21 @@ export default function CompetitorPriceReport({ api, onError }) {
           Проверьте состав и размер. Показаны последние 200 предложений; подтверждение доступно
           только для актуальных снимков без ошибок.
         </Typography>
+        {coverage?.latest_run && (
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ mb: 2 }}
+          >
+            Пакет AI №{coverage.latest_run.id}:{" "}
+            {coverage.latest_run.status === "budget_exhausted"
+              ? "исчерпан заданный лимит пакета"
+              : coverage.latest_run.status}
+            ; обработано {coverage.latest_run.processed_items}, попыток модели{" "}
+            {coverage.latest_run.model_calls}/{coverage.latest_run.max_model_calls}. Это статус
+            подбора, а не лимит API.
+          </Typography>
+        )}
         {reviewBusy ? (
           <CircularProgress />
         ) : visibleProposals.length === 0 ? (
@@ -643,14 +671,18 @@ export default function CompetitorPriceReport({ api, onError }) {
                 <TableCell align="right">{heading("average", "Средняя, ₽")}</TableCell>
                 <TableCell align="right">{heading("max", "Макс., ₽")}</TableCell>
                 <TableCell>{heading("delta", "Сравнение")}</TableCell>
-                <TableCell>{heading("count", "Предложения")}</TableCell>
+                <TableCell>{heading("count", "Конкуренты")}</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {visibleRows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={9}>
-                    {cityId ? "Нет товаров по выбранным условиям" : "Выберите город"}
+                    {cityId
+                      ? showUnmatched
+                        ? "Нет товаров по выбранным условиям"
+                        : "Нет подтверждённых аналогов на выбранную дату. Откройте проверку сопоставлений или покажите товары без аналогов."
+                      : "Выберите город"}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -698,7 +730,7 @@ export default function CompetitorPriceReport({ api, onError }) {
                           </Typography>
                         )}
                       </TableCell>
-                      <TableCell>{row.offers.length || "—"}</TableCell>
+                      <TableCell>{row.count || "—"}</TableCell>
                     </TableRow>
                   );
                 })

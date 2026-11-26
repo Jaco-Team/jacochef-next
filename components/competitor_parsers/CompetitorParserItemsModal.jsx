@@ -76,17 +76,26 @@ export default function CompetitorParserItemsModal({ modal, onClose, onSelectDat
         {modal.history?.length > 0 && !modal.loading && (
           <Select
             size="small"
-            value={modal.run?.snapshot_date || ""}
-            onChange={(event) => onSelectDate(event.target.value)}
+            value={modal.run?.id ? `run:${modal.run.id}` : `date:${modal.run?.snapshot_date || ""}`}
+            onChange={(event) => {
+              const run = modal.history.find(
+                (item) =>
+                  (item.id ? `run:${item.id}` : `date:${item.snapshot_date}`) ===
+                  event.target.value,
+              );
+              if (run) onSelectDate(run);
+            }}
             aria-label="Дата снимка"
             sx={{ mb: 1 }}
           >
             {modal.history.map((run) => (
               <MenuItem
-                key={run.snapshot_date}
-                value={run.snapshot_date}
+                key={run.id ? `run:${run.id}` : `date:${run.snapshot_date}`}
+                value={run.id ? `run:${run.id}` : `date:${run.snapshot_date}`}
               >
-                {run.snapshot_date} — {getStatusLabel(run.status)}
+                {run.snapshot_date}{" "}
+                {run.finished_at ? `· ${String(run.finished_at).slice(11, 16)}` : ""} —{" "}
+                {getStatusLabel(run.status)}
               </MenuItem>
             ))}
           </Select>

@@ -9,6 +9,8 @@ export function getStatusLabel(status) {
     completed: "Успешно",
     completed_with_errors: "Завершен с ошибками",
     failed: "Ошибка",
+    queued: "В очереди",
+    running: "Сбор идёт",
   };
   return map[status] || status;
 }
