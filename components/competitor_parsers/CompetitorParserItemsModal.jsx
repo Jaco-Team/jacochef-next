@@ -173,7 +173,11 @@ export default function CompetitorParserItemsModal({ modal, onClose, onSelectDat
                     >
                       <TableCell>{formatValue(item.dish_name)}</TableCell>
                       <TableCell>{formatValue(item.category)}</TableCell>
-                      <TableCell>{formatValue(item.final_price)}</TableCell>
+                      <TableCell>
+                        {item.starting_price
+                          ? `от ${item.starting_price} ₽`
+                          : formatValue(item.final_price)}
+                      </TableCell>
                       <TableCell>{formatValue(item.price)}</TableCell>
                       <TableCell>{formatValue(item.list_price)}</TableCell>
                       <TableCell>{formatValue(item.discount)}</TableCell>
