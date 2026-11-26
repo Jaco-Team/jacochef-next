@@ -60,6 +60,7 @@ export default function CompetitorPriceReport({ api, onError }) {
   const [matchBudget, setMatchBudget] = useState(20);
   const [matchNotice, setMatchNotice] = useState("");
   const [category, setCategory] = useState([]);
+  const [competitors, setCompetitors] = useState([]);
   const [sort, setSort] = useState({ field: "name", direction: "asc" });
   const [search, setSearch] = useState("");
   const [showUnmatched, setShowUnmatched] = useState(false);
@@ -70,6 +71,40 @@ export default function CompetitorPriceReport({ api, onError }) {
         .map((name) => ({ id: name, name })),
     [rows],
   );
+  const competitorOptions = useMemo(
+    () =>
+      [
+        ...new Map(
+          rows
+            .flatMap((row) => row.offers || [])
+            .filter((offer) => offer.source_code)
+            .map((offer) => [offer.source_code, { id: offer.source_code, name: offer.source }]),
+        ).values(),
+      ].sort((a, b) => a.name.localeCompare(b.name, "ru")),
+    [rows],
+  );
+  const filteredRows = useMemo(() => {
+    if (!competitors.length) return rows;
+    const codes = new Set(competitors.map((competitor) => competitor.id));
+    return rows.map((row) => {
+      const offers = (row.offers || []).filter((offer) => codes.has(offer.source_code));
+      const prices = offers
+        .filter((offer) => offer.included_in_summary)
+        .map((offer) => Number(offer.price));
+      return {
+        ...row,
+        offers,
+        count: prices.length,
+        offer_count: offers.length,
+        min: prices.length ? Math.min(...prices) : null,
+        max: prices.length ? Math.max(...prices) : null,
+        average: prices.length
+          ? Math.round((prices.reduce((total, price) => total + price, 0) * 100) / prices.length) /
+            100
+          : null,
+      };
+    });
+  }, [rows, competitors]);
   const visibleRows = useMemo(() => {
     const value = (row) =>
       ({
@@ -86,10 +121,11 @@ export default function CompetitorPriceReport({ api, onError }) {
     const allSelected =
       category.length === categories.length &&
       categories.every((option) => category.some((selected) => selected.id === option.id));
-    return rows
+    return filteredRows
       .filter(
         (row) =>
           (row.item?.target_active !== false || showUnmatched) &&
+          (!competitors.length || row.offers.length > 0) &&
           (showUnmatched || ((row.offers?.length || 0) > 0 && Number(row.jaco_price) > 0)) &&
           (!category.length ||
             allSelected ||
@@ -119,7 +155,7 @@ export default function CompetitorPriceReport({ api, onError }) {
           a.item.name.localeCompare(b.item.name, "ru")
         );
       });
-  }, [rows, categories, category, search, sort, showUnmatched]);
+  }, [filteredRows, categories, category, competitors, search, sort, showUnmatched]);
   const sortBy = (field) =>
     setSort((current) => ({
       field,
@@ -168,6 +204,7 @@ export default function CompetitorPriceReport({ api, onError }) {
     setMatchNotice("");
     setCityId(value);
     setCategory([]);
+    setCompetitors([]);
     setSearch("");
   };
 
@@ -275,6 +312,7 @@ export default function CompetitorPriceReport({ api, onError }) {
         flexDirection: { xs: "column", md: "row" },
         alignItems: { xs: "stretch", md: "center" },
         width: "100%",
+        flexWrap: "wrap",
       }}
     >
       <JacoSelect
@@ -315,6 +353,20 @@ export default function CompetitorPriceReport({ api, onError }) {
             }
             setCategory(selected.filter((option) => option.id !== ALL_CATEGORIES.id));
           }}
+          getOptionKey={(option) => option.id}
+          isOptionEqualToValue={(option, selected) => option.id === selected.id}
+          autocompleteSx={{ width: "100%" }}
+        />
+      </Box>
+      <Box sx={{ flex: 1, minWidth: { md: 180 } }}>
+        <JacoAutocomplete
+          multiple
+          limitTags={1}
+          label="Конкурент"
+          options={competitorOptions}
+          value={competitors}
+          disabled={!cityId || loading}
+          onChange={(_, selected) => setCompetitors(selected)}
           getOptionKey={(option) => option.id}
           isOptionEqualToValue={(option, selected) => option.id === selected.id}
           autocompleteSx={{ width: "100%" }}
