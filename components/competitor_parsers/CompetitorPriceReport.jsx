@@ -29,6 +29,7 @@ import {
   TableHead,
   TableRow,
   TableSortLabel,
+  TextField,
   Typography,
   useMediaQuery,
   useTheme,
@@ -55,6 +56,9 @@ export default function CompetitorPriceReport({ api, onError }) {
   const [rows, setRows] = useState([]);
   const [sourceSnapshots, setSourceSnapshots] = useState([]);
   const [coverage, setCoverage] = useState(null);
+  const [matchSources, setMatchSources] = useState([]);
+  const [matchBudget, setMatchBudget] = useState(20);
+  const [matchNotice, setMatchNotice] = useState("");
   const [category, setCategory] = useState([]);
   const [sort, setSort] = useState({ field: "name", direction: "asc" });
   const [search, setSearch] = useState("");
@@ -135,9 +139,12 @@ export default function CompetitorPriceReport({ api, onError }) {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [proposals, setProposals] = useState([]);
   const [reviewItem, setReviewItem] = useState(null);
-  const visibleProposals = reviewItem
-    ? proposals.filter((proposal) => String(proposal.jaco_item?.id) === String(reviewItem.id))
-    : proposals;
+  const [showStaleProposals, setShowStaleProposals] = useState(false);
+  const visibleProposals = proposals.filter(
+    (proposal) =>
+      (!reviewItem || String(proposal.jaco_item?.id) === String(reviewItem.id)) &&
+      (showStaleProposals || proposal.is_current),
+  );
 
   useEffect(() => {
     let active = true;
@@ -158,6 +165,7 @@ export default function CompetitorPriceReport({ api, onError }) {
   }, []);
 
   const selectCity = (value) => {
+    setMatchNotice("");
     setCityId(value);
     setCategory([]);
     setSearch("");
@@ -169,6 +177,7 @@ export default function CompetitorPriceReport({ api, onError }) {
     setRows([]);
     setCoverage(null);
     setSourceSnapshots([]);
+    setMatchSources([]);
     setSelectedRow(null);
     setHistoryOffer(null);
     setLoading(true);
@@ -179,6 +188,11 @@ export default function CompetitorPriceReport({ api, onError }) {
           setRows(res.items || []);
           setCoverage(res.matching_coverage || null);
           setSourceSnapshots(res.source_snapshots || []);
+          setMatchSources(
+            (res.source_snapshots || [])
+              .filter((source) => source.status === "completed" && source.source_code)
+              .map((source) => ({ id: source.source_code, name: source.source })),
+          );
         }
       })
       .catch((error) => {
@@ -199,9 +213,39 @@ export default function CompetitorPriceReport({ api, onError }) {
       if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки предложений");
       setProposals(res.proposals || []);
       setReviewItem(item);
+      setShowStaleProposals(false);
       setSelectedRow(null);
       setHistoryOffer(null);
       setReviewOpen(true);
+    } catch (error) {
+      onError(error.message);
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const startMatching = async () => {
+    if (
+      !cityId ||
+      !matchSources.length ||
+      !Number.isInteger(Number(matchBudget)) ||
+      Number(matchBudget) < 1 ||
+      Number(matchBudget) > 100
+    ) {
+      onError("Выберите источники и лимит вызовов AI от 1 до 100.");
+      return;
+    }
+    setReviewBusy(true);
+    setMatchNotice("");
+    try {
+      const res = await api("start_matching", {
+        city_id: cityId,
+        source_codes: matchSources.map((source) => source.id),
+        max_calls: Number(matchBudget),
+      });
+      if (!res?.st) throw new Error(res?.message || res?.text || "Не удалось запустить подбор");
+      setMatchNotice(res.message || "Подбор поставлен в очередь.");
+      setRefreshKey((key) => key + 1);
     } catch (error) {
       onError(error.message);
     } finally {
@@ -587,6 +631,58 @@ export default function CompetitorPriceReport({ api, onError }) {
             {coverage.latest_run.model_calls}/{coverage.latest_run.max_model_calls}. Это статус
             подбора, а не лимит API.
           </Typography>
+        )}
+        <FormControlLabel
+          control={
+            <Switch
+              checked={showStaleProposals}
+              onChange={(event) => setShowStaleProposals(event.target.checked)}
+            />
+          }
+          label="Показать устаревшие предложения"
+          sx={{ mb: 1 }}
+        />
+        {!reviewItem && (
+          <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "center", mb: 2 }}>
+            <JacoAutocomplete
+              multiple
+              label="Источники для подбора"
+              options={sourceSnapshots
+                .filter((source) => source.status === "completed" && source.source_code)
+                .map((source) => ({
+                  id: source.source_code,
+                  name: `${source.source} · ${source.snapshot_date}`,
+                }))}
+              value={matchSources}
+              onChange={(_, values) => setMatchSources(values)}
+              isOptionEqualToValue={(option, value) => option.id === value.id}
+              sx={{ minWidth: { xs: "100%", sm: 340 }, flex: 1 }}
+            />
+            <TextField
+              label="Лимит вызовов AI"
+              type="number"
+              value={matchBudget}
+              onChange={(event) => setMatchBudget(event.target.value)}
+              slotProps={{ htmlInput: { min: 1, max: 100 } }}
+              sx={{ width: 170 }}
+            />
+            <JacoButton
+              disabled={reviewBusy || !matchSources.length}
+              onClick={startMatching}
+            >
+              Запустить подбор
+            </JacoButton>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ width: "100%" }}
+            >
+              Целевых товаров: {coverage?.active_catalog_items ?? "—"}. Модель вызывается только для
+              новых кандидатов. Лимит ограничивает запросы в этом пакете, расходы зависят от тарифа
+              провайдера.
+            </Typography>
+            {matchNotice && <Typography color="success.main">{matchNotice}</Typography>}
+          </Box>
         )}
         {reviewBusy ? (
           <CircularProgress />
