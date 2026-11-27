@@ -16,6 +16,7 @@ import {
   Typography,
 } from "@mui/material";
 import {
+  JacoAlert,
   JacoAutocomplete,
   JacoButton,
   JacoDatePicker,
@@ -86,6 +87,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
   const [runOpen, setRunOpen] = useState(false);
   const [collectorDraft, setCollectorDraft] = useState(null);
   const [challenge, setChallenge] = useState(null);
+  const [receipt, setReceipt] = useState(null);
   const mounted = useRef(false);
   const startingChallenge = useRef(false);
   useEffect(() => {
@@ -286,6 +288,28 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
     ["queued", "running"].includes(item.status),
   );
   const observations = report?.observations || [];
+  const receiptCount =
+    Number.isInteger(receipt?.observation_count) && receipt.observation_count >= 0
+      ? receipt.observation_count
+      : null;
+  const newlySavedCount =
+    Number.isInteger(receipt?.imported_observation_count) && receipt.imported_observation_count >= 0
+      ? receipt.imported_observation_count
+      : null;
+  const receiptDate = (value) =>
+    typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) && dayjs(value).isValid()
+      ? value.slice(0, 10)
+      : null;
+  const showResult = () => {
+    const from = receiptDate(receipt?.collected_at_from);
+    const to = receiptDate(receipt?.collected_at_to);
+    if (!from || !to) return;
+    setDateFrom(from);
+    setDateTo(to);
+    setRegion(String(receipt.region_id));
+    setQuery(receipt.query);
+    setRefresh((value) => value + 1);
+  };
 
   return (
     <Stack spacing={2}>
@@ -367,6 +391,46 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
           </JacoButton>
         )}
       </Stack>
+      {receipt && (
+        <JacoAlert
+          isOpen={Boolean(receipt)}
+          severity={receiptCount === 0 ? "warning" : "success"}
+          onClose={() => setReceipt(null)}
+        >
+          <Stack spacing={1}>
+            <Typography variant="body2">
+              {receiptCount === 0
+                ? "Сбор сохранён, объявления не обнаружены в доступной части выдачи."
+                : receiptCount === null
+                  ? "Сбор сохранён."
+                  : newlySavedCount === null
+                    ? `Объявлений в сборе: ${receiptCount}.`
+                    : `Объявлений в сборе: ${receiptCount}. Новых сохранено: ${newlySavedCount}.`}
+            </Typography>
+            <Stack
+              direction="row"
+              sx={{ flexWrap: "wrap", gap: 1 }}
+            >
+              {receiptDate(receipt.collected_at_from) && receiptDate(receipt.collected_at_to) && (
+                <JacoButton
+                  compact
+                  tone="secondary"
+                  onClick={showResult}
+                >
+                  Показать результат
+                </JacoButton>
+              )}
+              <JacoButton
+                compact
+                tone="secondary"
+                onClick={() => setHistoryOpen(true)}
+              >
+                История сбора
+              </JacoButton>
+            </Stack>
+          </Stack>
+        </JacoAlert>
+      )}
       {report?.settings?.provider === "yandex_search_api" && !officialReady && (
         <Alert severity="info">
           Для ручного сбора нужны настроенный и включённый официальный Yandex Search API.
@@ -789,7 +853,8 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
           onError={onError}
           session={challenge}
           onClose={() => setChallenge(null)}
-          onCompleted={() => {
+          onCompleted={(imported) => {
+            setReceipt({ ...imported, query: challenge.query, region_id: challenge.region_id });
             setChallenge(null);
             setRefresh((value) => value + 1);
           }}
