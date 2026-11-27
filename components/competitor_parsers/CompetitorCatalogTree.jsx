@@ -218,6 +218,8 @@ export default function CompetitorCatalogTree({ api, onError }) {
 
   const tree = useMemo(() => makeTree(categories, items), [categories, items]);
   const activeCount = items.filter((item) => item.target_active !== false).length;
+  const withoutPriceCount = items.filter((item) => !(Number(item.price) > 0)).length;
+  const uncategorizedCount = tree.find((node) => node.id === "orphan")?.items.length || 0;
 
   const toggle = async (selection, active) => {
     const changed = selection.filter((item) => (item.target_active !== false) !== active);
@@ -327,8 +329,9 @@ export default function CompetitorCatalogTree({ api, onError }) {
         color="text.secondary"
         sx={{ mb: 2 }}
       >
-        Участвует в сравнении: {activeCount} из {items.length}. Выключение товара не удаляет историю
-        конкурентов. Чекбокс категории изменяет все её товары.
+        Участвует: {activeCount} из {items.length}; выключено: {items.length - activeCount}; без
+        цены JACO: {withoutPriceCount}; без действующей категории: {uncategorizedCount}. Выключение
+        не удаляет историю. Чекбокс категории изменяет все её товары.
       </Typography>
       {loading ? (
         <CircularProgress />

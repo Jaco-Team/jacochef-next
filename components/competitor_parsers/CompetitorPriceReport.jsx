@@ -118,6 +118,11 @@ export default function CompetitorPriceReport({ api, onError }) {
         max: row.max,
         delta: row.jaco_price != null && row.average != null ? row.jaco_price - row.average : null,
         count: row.count,
+        snapshot_date: (row.offers || [])
+          .filter((offer) => offer.included_in_summary)
+          .map((offer) => offer.snapshot_date)
+          .sort()
+          .at(-1),
       })[sort.field];
     const allSelected =
       category.length === categories.length &&
@@ -862,12 +867,13 @@ export default function CompetitorPriceReport({ api, onError }) {
                 <TableCell align="right">{heading("max", "Макс., ₽")}</TableCell>
                 <TableCell>{heading("delta", "Сравнение")}</TableCell>
                 <TableCell>{heading("count", "Конкуренты")}</TableCell>
+                <TableCell>{heading("snapshot_date", "Даты цен")}</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {visibleRows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={9}>
+                  <TableCell colSpan={10}>
                     {cityId ? (
                       <Box>
                         <Typography>
@@ -893,6 +899,14 @@ export default function CompetitorPriceReport({ api, onError }) {
                 </TableRow>
               ) : (
                 visibleRows.map((row) => {
+                  const dates = [
+                    ...new Set(
+                      (row.offers || [])
+                        .filter((offer) => offer.included_in_summary)
+                        .map((offer) => offer.snapshot_date)
+                        .filter(Boolean),
+                    ),
+                  ].sort();
                   const delta =
                     row.jaco_price != null && row.average != null
                       ? row.jaco_price - row.average
@@ -937,6 +951,9 @@ export default function CompetitorPriceReport({ api, onError }) {
                         )}
                       </TableCell>
                       <TableCell>{row.count || "—"}</TableCell>
+                      <TableCell>
+                        {dates.length > 1 ? `${dates[0]} — ${dates.at(-1)}` : dates[0] || "—"}
+                      </TableCell>
                     </TableRow>
                   );
                 })

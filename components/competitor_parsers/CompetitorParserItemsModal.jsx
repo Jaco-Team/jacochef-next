@@ -100,6 +100,16 @@ export default function CompetitorParserItemsModal({ modal, onClose, onSelectDat
             ))}
           </Select>
         )}
+        {!modal.loading && modal.run?.coverage === "partial" && (
+          <Typography
+            variant="body2"
+            color="warning.main"
+            sx={{ mb: 1 }}
+          >
+            Каталог частичный: полнота и устойчивые ID не подтверждены. Цены «от» указаны как
+            наблюдение, а не точная цена. Снимок исключён из средних.
+          </Typography>
+        )}
         {!modal.loading && modal.comparisonStatus && (
           <Typography
             variant="body2"

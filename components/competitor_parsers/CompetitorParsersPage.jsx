@@ -5,6 +5,7 @@ import dayjs from "dayjs";
 import Link from "next/link";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import {
   Accordion,
   AccordionDetails,
@@ -28,6 +29,7 @@ import {
   TableRow,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
 import Grid from "@mui/material/Grid";
 
@@ -41,12 +43,16 @@ import { MyTextInput } from "@/ui/Forms";
 import CompetitorCatalogTree from "./CompetitorCatalogTree";
 import CompetitorParserItemsModal from "./CompetitorParserItemsModal";
 import CompetitorPriceReport from "./CompetitorPriceReport";
+import CompetitorAdsReport from "./CompetitorAdsReport";
 import { competitorStatusColorMap, useCompetitorParsersStore } from "./useCompetitorParsersStore";
 import { formatValue, getStatusLabel } from "./utils";
 import ExcelIcon from "@/ui/ExcelIcon";
 import { useConfirm } from "@/src/hooks/useConfirm";
 
+const tabContentSx = { p: { xs: 2, sm: 3 }, minWidth: 0 };
+
 export default function CompetitorParsersPage() {
+  const isMobile = useMediaQuery((theme) => theme.breakpoints.down("sm"));
   const { isAlert, showAlert, closeAlert, alertStatus, alertMessage } = useMyAlert();
   const [tab, setTab] = useState("sources");
   const [summary, setSummary] = useState([]);
@@ -334,6 +340,10 @@ export default function CompetitorParsersPage() {
         <Grid size={12}>
           <JacoSegmentedTabs
             size="compact"
+            variant={isMobile ? "scrollable" : "fullWidth"}
+            scrollButtons="auto"
+            allowScrollButtonsMobile
+            tabSx={isMobile ? { flexShrink: 0, whiteSpace: "nowrap" } : undefined}
             value={tab}
             onChange={(_, value) => {
               setTab(value);
@@ -343,11 +353,28 @@ export default function CompetitorParsersPage() {
               { id: "sources", label: "Сайты" },
               { id: "comparison", label: "Сравнение цен" },
               { id: "summary", label: "Категории" },
+              { id: "ads", label: "Реклама" },
             ]}
           />
         </Grid>
+        {tab === "ads" && (
+          <Grid
+            size={12}
+            sx={tabContentSx}
+          >
+            <CompetitorAdsReport
+              api={api_laravel}
+              onError={showAlert}
+              canEdit={canAccess("settings")}
+              canRun={canRun}
+            />
+          </Grid>
+        )}
         {tab === "comparison" && (
-          <Grid size={12}>
+          <Grid
+            size={12}
+            sx={tabContentSx}
+          >
             <CompetitorPriceReport
               api={api_laravel}
               onError={showAlert}
@@ -355,7 +382,10 @@ export default function CompetitorParsersPage() {
           </Grid>
         )}
         {tab === "summary" && (
-          <Grid size={12}>
+          <Grid
+            size={12}
+            sx={tabContentSx}
+          >
             <CompetitorCatalogTree
               api={api_laravel}
               onError={showAlert}
@@ -455,7 +485,10 @@ export default function CompetitorParsersPage() {
           </Grid>
         )}
         {tab === "sources" && (
-          <Grid size={12}>
+          <Grid
+            size={12}
+            sx={tabContentSx}
+          >
             <Paper sx={{ p: 2.5 }}>
               <Stack
                 direction={{ xs: "column", md: "row" }}
@@ -660,17 +693,21 @@ export default function CompetitorParsersPage() {
                                   Товары
                                 </Button>
 
-                                <Button
-                                  size="small"
-                                  variant="outlined"
-                                  onClick={withConfirm(
-                                    () => runSource(source.code),
-                                    "Вы уверены, что хотите запустить парсер? Это может занять некоторое время.",
-                                  )}
-                                  disabled={!canRun}
-                                >
-                                  Запустить
-                                </Button>
+                                <Tooltip title={`Запустить ${source.name}`}>
+                                  <span>
+                                    <IconButton
+                                      size="small"
+                                      aria-label={`Запустить ${source.name}`}
+                                      onClick={withConfirm(
+                                        () => runSource(source.code),
+                                        "Вы уверены, что хотите запустить парсер? Это может занять некоторое время.",
+                                      )}
+                                      disabled={!canRun}
+                                    >
+                                      <PlayArrowIcon fontSize="small" />
+                                    </IconButton>
+                                  </span>
+                                </Tooltip>
 
                                 {source.base_url && (
                                   <IconButton
