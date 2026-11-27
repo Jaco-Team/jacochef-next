@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import dayjs from "dayjs";
 import CompetitorAdsChallenge from "./CompetitorAdsChallenge";
+import CompetitorAdsDashboard from "./CompetitorAdsDashboard";
+import CompetitorAdPreview from "./CompetitorAdPreview";
 import {
   Alert,
   Box,
@@ -23,7 +25,6 @@ import {
   JacoModal,
   JacoSearchField,
   JacoSelect,
-  JacoSurface,
   JacoTextInput,
 } from "@/design-system/shared/ui";
 
@@ -36,8 +37,8 @@ const DEVICES = [
   { id: "mobile", name: "Телефон" },
 ];
 const PROVIDERS = [
-  { id: "browser_import", name: "Бесплатный самостоятельный сбор" },
-  { id: "yandex_search_api", name: "Официальный Yandex Search API (по тарифу Яндекса)" },
+  { id: "yandex_search_api", name: "Yandex Search API — рекомендуемый (по тарифу Яндекса)" },
+  { id: "browser_import", name: "Ручной браузер (экспериментальный)" },
 ];
 const STATUS = {
   queued: "В очереди",
@@ -51,18 +52,6 @@ const STATUS = {
 const stamp = (value) =>
   value && dayjs(value).isValid() ? dayjs(value).format("DD.MM.YYYY HH:mm") : "—";
 const text = (value) => (value == null || value === "" ? "—" : String(value));
-const extensionText = (value) => (typeof value === "string" ? value : JSON.stringify(value));
-const priceText = (price) => {
-  if (
-    !price ||
-    typeof price.amount !== "number" ||
-    !Number.isFinite(price.amount) ||
-    price.amount <= 0 ||
-    price.currency !== "RUB"
-  )
-    return "—";
-  return `${price.is_from ? "от " : ""}${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(price.amount)} ₽`;
-};
 
 export default function CompetitorAdsReport({ api, onError, canEdit = false, canRun = false }) {
   const apiRef = useRef(api);
@@ -79,7 +68,9 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
   const [loadError, setLoadError] = useState("");
   const [pollStopped, setPollStopped] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [diagnosticOpen, setDiagnosticOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [draft, setDraft] = useState(null);
   const [expectedVersion, setExpectedVersion] = useState(null);
   const [saveError, setSaveError] = useState("");
@@ -287,7 +278,6 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
   const activeRun = [...(report?.jobs || []), ...(report?.runs || [])].some((item) =>
     ["queued", "running"].includes(item.status),
   );
-  const observations = report?.observations || [];
   const receiptCount =
     Number.isInteger(receipt?.observation_count) && receipt.observation_count >= 0
       ? receipt.observation_count
@@ -372,6 +362,13 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         >
           Настройки
         </JacoButton>
+        <JacoButton
+          compact
+          tone="secondary"
+          onClick={() => setHelpOpen(true)}
+        >
+          Как читать отчёт
+        </JacoButton>
         {report?.settings?.provider === "browser_import" && (
           <JacoButton
             disabled={
@@ -379,7 +376,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
             }
             onClick={() => openCollector()}
           >
-            Открыть сборщик
+            Ручной сбор
           </JacoButton>
         )}
         {officialReady && (
@@ -443,72 +440,63 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
       {report?.truncated && (
         <Alert severity="warning">Показана часть данных. Сузьте период или поисковый запрос.</Alert>
       )}
-      <JacoSurface>
-        <TableContainer sx={{ maxHeight: "50dvh", overflow: "auto" }}>
-          <Table
-            stickyHeader
-            size="small"
-            aria-label="Наблюдения рекламы конкурентов"
+      <CompetitorAdsDashboard
+        dashboard={report?.dashboard}
+        loading={loading}
+        api={api}
+        query={query}
+        filterKey={`${dateFrom || ""}|${dateTo || ""}|${region}|${query}`}
+        onHistory={() => setHistoryOpen(true)}
+        snapshotOpen={Boolean(selected)}
+        onSnapshot={setSelected}
+      />
+      <JacoModal
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Как устроена история рекламы"
+        maxWidth="sm"
+        actions={
+          <JacoButton
+            tone="secondary"
+            onClick={() => setHelpOpen(false)}
           >
-            <TableHead>
-              <TableRow>
-                {[
-                  "Дата и время",
-                  "Город",
-                  "Конкурент",
-                  "Заголовок объявления",
-                  "Цена в объявлении",
-                  "",
-                ].map((label, index) => (
-                  <TableCell key={index}>{label}</TableCell>
-                ))}
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {observations.map((row) => {
-                return (
-                  <TableRow
-                    key={row.id}
-                    hover
-                  >
-                    <TableCell>{stamp(row.collected_at)}</TableCell>
-                    <TableCell>{text(row.region_name)}</TableCell>
-                    <TableCell>{text(row.domain)}</TableCell>
-                    <TableCell sx={{ minWidth: 240, maxWidth: 520, overflowWrap: "anywhere" }}>
-                      {text(row.title)}
-                    </TableCell>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>
-                      {priceText(row.advertised_price)}
-                    </TableCell>
-                    <TableCell>
-                      <JacoButton
-                        compact
-                        tone="secondary"
-                        onClick={() => setSelected(row)}
-                      >
-                        Подробнее
-                      </JacoButton>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-              {!observations.length && (
-                <TableRow>
-                  <TableCell colSpan={6}>
-                    {loading
-                      ? "Загрузка…"
-                      : loadError
-                        ? "Данные недоступны"
-                        : invalidDates
-                          ? "Исправьте период"
-                          : "Нет сохранённых объявлений за выбранный период."}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </JacoSurface>
+            Закрыть
+          </JacoButton>
+        }
+      >
+        <Stack spacing={2}>
+          <Typography variant="body2">
+            Таблица показывает объявления, замеченные по выбранным запросам, городам и устройствам.
+            Ячейка дня — число сохранённых наблюдений, а не показы рекламы. Пропущенный день не
+            означает, что конкурент остановил кампанию.
+          </Typography>
+          <Typography variant="body2">
+            Откройте конкурента, чтобы сравнить версии объявлений и цены на даты сохранённых
+            снимков. В таблице показан последний замеченный оффер; это не средняя цена каталога.
+            Минимальная сумма заказа, скидки и доставка не считаются ценой товара.
+          </Typography>
+          <Typography variant="body2">
+            Для регулярного сбора рекомендуем официальный Yandex Search API с HTML-ответом. До
+            включения нужны рабочие ключ и каталог, проверка реальной выдачи и лимиты расходов.
+            Настроенный ключ сам по себе не подтверждает доступ к API.
+          </Typography>
+          <Typography variant="body2">
+            Ручной браузер — экспериментальный резерв: CAPTCHA решает оператор. Он не гарантирует
+            автономный сбор. Доступность страниц, география и полнота наблюдений требуют проверки;
+            статусы и ошибки доступны в истории сбора.
+          </Typography>
+          <Typography variant="body2">
+            Предпросмотр восстановлен по сохранённым данным; расположение элементов может отличаться
+            от выдачи Яндекса. Снимок содержит сохранённый текст объявления, цены и дополнительные
+            поля. Архив полных HTML-страниц и изображений экрана пока не ведётся. История начинается
+            с наших наблюдений; прошлые кампании не восстанавливаются.
+          </Typography>
+          <Typography variant="body2">
+            Расходы, клики, реальные показы и эффективность конкурентов здесь неизвестны. Даты шкалы
+            относятся к UTC; открытие отчёта не запускает сбор или AI.
+          </Typography>
+        </Stack>
+      </JacoModal>
       <JacoModal
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
@@ -782,7 +770,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         onClose={() => {
           if (!busy) setCollectorDraft(null);
         }}
-        title="Открыть бесплатный сборщик"
+        title="Ручной сбор рекламы"
         maxWidth="sm"
         actions={
           <>
@@ -893,83 +881,55 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         </Typography>
       </JacoModal>
       <JacoModal
-        open={Boolean(selected)}
-        onClose={() => setSelected(null)}
+        open={Boolean(selected) && !diagnosticOpen}
+        onClose={() => {
+          setSelected(null);
+          setDiagnosticOpen(false);
+        }}
         title={selected?.domain || "Объявление"}
         maxWidth="md"
+        actions={
+          <JacoButton
+            compact
+            tone="secondary"
+            onClick={() => setDiagnosticOpen(true)}
+          >
+            Диагностика
+          </JacoButton>
+        }
+      >
+        <CompetitorAdPreview ad={selected} />
+      </JacoModal>
+      <JacoModal
+        open={diagnosticOpen && Boolean(selected)}
+        onClose={() => setDiagnosticOpen(false)}
+        title="Диагностика наблюдения"
+        maxWidth="sm"
+        actions={
+          <JacoButton
+            tone="secondary"
+            onClick={() => setDiagnosticOpen(false)}
+          >
+            Закрыть
+          </JacoButton>
+        }
       >
         {selected && (
           <Stack spacing={1.5}>
-            <Typography>
-              {stamp(selected.collected_at)} · {text(selected.region_name)} ·{" "}
-              {text(selected.device)}
-            </Typography>
             <Typography variant="body2">Запрос: {text(selected.query)}</Typography>
             <Typography variant="body2">
-              Состояние сбора: {STATUS[selected.run_status] || text(selected.run_status)}.{" "}
+              Сбор: {STATUS[selected.run_status] || "Статус неизвестен"}
+            </Typography>
+            <Typography variant="body2">
               {selected.geo_verified === true
                 ? "География подтверждена"
                 : "География не подтверждена"}
-              .
-            </Typography>
-            <Typography variant="subtitle2">{text(selected.title)}</Typography>
-            <Typography>Цена в объявлении: {priceText(selected.advertised_price)}</Typography>
-            <Typography
-              variant="body2"
-              color="text.secondary"
-            >
-              {selected.advertised_price
-                ? text(selected.advertised_price.context)
-                : "Однозначная цена товара в объявлении не найдена. Сумма заказа, скидка и стоимость доставки не считаются ценой товара."}
-            </Typography>
-            <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-              {text(selected.text)}
             </Typography>
             <Typography variant="body2">
-              Домен: {text(selected.domain)} · Блок: {text(selected.block)} · Позиция:{" "}
-              {text(selected.position)}
+              Блок: {text(selected.block)} · Позиция: {text(selected.position)}
             </Typography>
-            <Typography
-              variant="body2"
-              sx={{ overflowWrap: "anywhere" }}
-            >
-              Отображаемый адрес: {text(selected.displayed_url)}
-            </Typography>
-            <Typography
-              variant="body2"
-              sx={{ overflowWrap: "anywhere" }}
-            >
-              Посадочный адрес: {text(selected.landing_url)}
-            </Typography>
-            <Typography
-              variant="body2"
-              sx={{ overflowWrap: "anywhere" }}
-            >
-              Адрес перехода (без перехода): {text(selected.click_url)}
-            </Typography>
-            <Typography variant="subtitle2">Быстрые ссылки</Typography>
-            {(selected.sitelinks || []).map((value, index) => (
-              <Typography
-                key={index}
-                variant="body2"
-                sx={{ overflowWrap: "anywhere" }}
-              >
-                {extensionText(value)}
-              </Typography>
-            ))}
-            {!selected.sitelinks?.length && <Typography variant="body2">Не сохранены</Typography>}
-            <Typography variant="subtitle2">Уточнения</Typography>
-            {(selected.callouts || []).map((value, index) => (
-              <Typography
-                key={index}
-                variant="body2"
-              >
-                {extensionText(value)}
-              </Typography>
-            ))}
-            {!selected.callouts?.length && <Typography variant="body2">Не сохранены</Typography>}
-            <Typography variant="caption">
-              URL показаны текстом: переходы по рекламным отслеживающим ссылкам не выполняются.
+            <Typography variant="body2">
+              Снимок №{selected.id} · Запуск №{selected.run_id}
             </Typography>
           </Stack>
         )}
