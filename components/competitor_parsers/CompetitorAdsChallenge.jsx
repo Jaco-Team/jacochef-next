@@ -27,6 +27,7 @@ export default function CompetitorAdsChallenge({
 }) {
   const [session, setSession] = useState(initialSession);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [input, setInput] = useState("");
   const [message, setMessage] = useState("");
   const [now, setNow] = useState(Date.now());
@@ -37,6 +38,7 @@ export default function CompetitorAdsChallenge({
   const locked = useRef(false);
   const closing = useRef(false);
   const controller = useRef(null);
+  const polling = useRef(null);
   const gesture = useRef(null);
   const cleanupTimer = useRef(null);
   const [pollStopped, setPollStopped] = useState(false);
@@ -55,6 +57,7 @@ export default function CompetitorAdsChallenge({
       mounted.current = false;
       clearInterval(clock);
       controller.current?.abort();
+      polling.current?.abort();
       gesture.current = null;
       cleanupTimer.current = setTimeout(() => {
         if (!closing.current && ACTIVE.includes(current.current.status)) {
@@ -66,12 +69,19 @@ export default function CompetitorAdsChallenge({
     };
   }, []);
 
-  const request = async (method, payload = {}) => {
-    if (locked.current || closing.current || !mounted.current) return;
-    locked.current = true;
-    setBusy(true);
+  const request = async (method, payload = {}, background = false) => {
+    if (closing.current || !mounted.current || locked.current) return;
+    if (background && polling.current) return;
     const abort = new AbortController();
-    controller.current = abort;
+    if (background) polling.current = abort;
+    else {
+      polling.current?.abort();
+      polling.current = null;
+      locked.current = true;
+      controller.current = abort;
+      setBusy(true);
+      setSaving(method === "resume_ads_challenge");
+    }
     try {
       const res = await refs.current.api(
         method,
@@ -81,18 +91,26 @@ export default function CompetitorAdsChallenge({
       if (!mounted.current || closing.current || abort.signal.aborted) return;
       if (!res?.st || !res.session || res.session.id !== current.current.id)
         throw new Error(res?.message || res?.text || "Сборщик недоступен");
-      current.current = res.session;
-      setSession(res.session);
+      const imported = method === "resume_ads_challenge" && res.imported != null;
+      const awaitingImport = res.session.status === "completed" && !imported;
+      const next = {
+        ...res.session,
+        image: res.session.image || current.current.image,
+        status: awaitingImport ? "ready" : res.session.status,
+      };
+      current.current = next;
+      setSession(next);
       setMessage(
-        res.session.status === "awaiting_human" && res.session.error_code === "captcha_not_solved"
+        next.status === "awaiting_human" && next.error_code === "captcha_not_solved"
           ? "Проверка ещё не завершена"
           : "",
       );
-      if (res.session.status === "error") {
-        setMessage(res.session.error_code || "Ошибка сессии");
-        refs.current.onError?.(res.session.error_code || "Ошибка сессии");
+      if (awaitingImport) setPollStopped(true);
+      if (next.status === "error") {
+        setMessage(next.error_code || "Ошибка сессии");
+        refs.current.onError?.(next.error_code || "Ошибка сессии");
       }
-      if (res.session.status === "completed") {
+      if (next.status === "completed" && imported) {
         closing.current = true;
         refs.current.onCompleted?.(res.imported);
       }
@@ -104,15 +122,23 @@ export default function CompetitorAdsChallenge({
         refs.current.onError?.(failure(error));
       }
     } finally {
-      locked.current = false;
-      if (mounted.current && !closing.current) setBusy(false);
+      if (background) {
+        if (polling.current === abort) polling.current = null;
+      } else {
+        locked.current = false;
+        if (controller.current === abort) controller.current = null;
+        if (mounted.current && !closing.current) {
+          setBusy(false);
+          setSaving(false);
+        }
+      }
     }
   };
 
   useEffect(() => {
     if (!active || busy || pollStopped) return;
     const timer = setTimeout(() => {
-      if (!gesture.current) request("get_ads_challenge");
+      if (!gesture.current) request("get_ads_challenge", {}, true);
       else setPollTick((value) => value + 1);
     }, 1500);
     return () => clearTimeout(timer);
@@ -122,6 +148,7 @@ export default function CompetitorAdsChallenge({
     if (closing.current) return;
     closing.current = true;
     controller.current?.abort();
+    polling.current?.abort();
     gesture.current = null;
     if (ACTIVE.includes(current.current.status)) {
       refs.current
@@ -153,6 +180,8 @@ export default function CompetitorAdsChallenge({
   };
   const pointerDown = (event) => {
     if (!interactive || locked.current || gesture.current || event.button !== 0) return;
+    polling.current?.abort();
+    polling.current = null;
     const position = point(event);
     if (!position) return;
     event.preventDefault();
@@ -200,11 +229,11 @@ export default function CompetitorAdsChallenge({
             Закрыть
           </JacoButton>
           <JacoButton
-            loading={busy}
+            loading={saving}
             disabled={!canResume}
             onClick={() => request("resume_ads_challenge")}
           >
-            Продолжить сбор
+            {session.status === "ready" ? "Сохранить объявления" : "Продолжить сбор"}
           </JacoButton>
         </>
       }
@@ -227,9 +256,9 @@ export default function CompetitorAdsChallenge({
           variant="body2"
           color="text.secondary"
         >
-          Нажимайте и перетаскивайте элементы на снимке браузера. CAPTCHA решает человек. Затем
-          нажмите «Продолжить сбор»: результат сохраняется после подтверждения сервером. Старая
-          CLI-попытка не возобновляется.
+          {session.status === "ready"
+            ? "Страница готова. Нажмите «Сохранить объявления»."
+            : "Решите CAPTCHA на снимке, затем продолжите сбор."}
         </Typography>
         {message && <Alert severity="error">{message}</Alert>}
         {active && (
@@ -245,7 +274,7 @@ export default function CompetitorAdsChallenge({
             Обновить снимок
           </JacoButton>
         )}
-        {session.image && active ? (
+        {session.image ? (
           <Box
             component="img"
             src={`data:image/jpeg;base64,${session.image}`}
@@ -272,7 +301,7 @@ export default function CompetitorAdsChallenge({
           <Typography variant="body2">
             {active
               ? "Ожидание снимка браузера…"
-              : "Сессия закрыта. Для новой попытки откройте сборщик заново."}
+              : "Снимок недоступен. Для новой попытки откройте сборщик заново."}
           </Typography>
         )}
         <Stack
@@ -285,7 +314,7 @@ export default function CompetitorAdsChallenge({
             label="Текст для выбранного поля в браузере"
             value={input}
             disabled={!interactive}
-            inputProps={{ maxLength: 200 }}
+            slotProps={{ htmlInput: { maxLength: 200 } }}
             onChange={(event) => setInput(event.target.value)}
           />
           <JacoButton

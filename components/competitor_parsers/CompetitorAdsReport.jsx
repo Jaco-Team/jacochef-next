@@ -51,6 +51,17 @@ const stamp = (value) =>
   value && dayjs(value).isValid() ? dayjs(value).format("DD.MM.YYYY HH:mm") : "—";
 const text = (value) => (value == null || value === "" ? "—" : String(value));
 const extensionText = (value) => (typeof value === "string" ? value : JSON.stringify(value));
+const priceText = (price) => {
+  if (
+    !price ||
+    typeof price.amount !== "number" ||
+    !Number.isFinite(price.amount) ||
+    price.amount <= 0 ||
+    price.currency !== "RUB"
+  )
+    return "—";
+  return `${price.is_from ? "от " : ""}${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(price.amount)} ₽`;
+};
 
 export default function CompetitorAdsReport({ api, onError, canEdit = false, canRun = false }) {
   const apiRef = useRef(api);
@@ -67,6 +78,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
   const [loadError, setLoadError] = useState("");
   const [pollStopped, setPollStopped] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [draft, setDraft] = useState(null);
   const [expectedVersion, setExpectedVersion] = useState(null);
   const [saveError, setSaveError] = useState("");
@@ -85,6 +97,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
   const openCollector = (attempt = null) => {
     const settings = report?.settings;
     if (!canRun || !settings || startingChallenge.current || challenge) return;
+    setHistoryOpen(false);
     setCollectorDraft({
       query: attempt?.query || settings.queries?.[0] || "",
       region_id: Number(attempt?.region_id || settings.regions?.[0] || 51),
@@ -324,6 +337,12 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         </JacoButton>
         <JacoButton
           tone="secondary"
+          onClick={() => setHistoryOpen(true)}
+        >
+          История сбора
+        </JacoButton>
+        <JacoButton
+          tone="secondary"
           disabled={!report?.settings || !canEdit || busy}
           onClick={openSettings}
         >
@@ -348,19 +367,6 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
           </JacoButton>
         )}
       </Stack>
-      <Typography
-        variant="body2"
-        color="text.secondary"
-      >
-        Наблюдения рекламной выдачи. Точные расходы, показы, клики и эффективность конкурентов
-        публично недоступны. Чтение отчёта не запускает сбор или AI.
-      </Typography>
-      {report?.settings?.provider === "browser_import" && (
-        <Alert severity="info">
-          Бесплатный сбор выполняется на собственном сервере. Откройте сборщик для одного запроса;
-          если появится CAPTCHA, решите её вручную. Также доступен отдельный CLI-импорт.
-        </Alert>
-      )}
       {report?.settings?.provider === "yandex_search_api" && !officialReady && (
         <Alert severity="info">
           Для ручного сбора нужны настроенный и включённый официальный Yandex Search API.
@@ -370,11 +376,6 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         <Alert severity="warning">Дата начала должна быть не позже даты окончания.</Alert>
       )}
       {loadError && <Alert severity="error">{loadError}</Alert>}
-      {pollStopped && (
-        <Alert severity="info">
-          Автообновление остановлено через 5 минут. Нажмите «Обновить», чтобы проверить состояние.
-        </Alert>
-      )}
       {report?.truncated && (
         <Alert severity="warning">Показана часть данных. Сузьте период или поисковый запрос.</Alert>
       )}
@@ -389,11 +390,10 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
               <TableRow>
                 {[
                   "Дата и время",
-                  "Целевой город",
-                  "Запрос",
-                  "Рекламодатель / домен",
-                  "Объявление",
-                  "Позиция",
+                  "Город",
+                  "Конкурент",
+                  "Заголовок объявления",
+                  "Цена в объявлении",
                   "",
                 ].map((label, index) => (
                   <TableCell key={index}>{label}</TableCell>
@@ -408,39 +408,13 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
                     hover
                   >
                     <TableCell>{stamp(row.collected_at)}</TableCell>
-                    <TableCell>
-                      {text(row.region_name)}
-                      {row.geo_verified !== true && (
-                        <Typography
-                          variant="caption"
-                          display="block"
-                        >
-                          География не подтверждена
-                        </Typography>
-                      )}
+                    <TableCell>{text(row.region_name)}</TableCell>
+                    <TableCell>{text(row.domain)}</TableCell>
+                    <TableCell sx={{ minWidth: 240, maxWidth: 520, overflowWrap: "anywhere" }}>
+                      {text(row.title)}
                     </TableCell>
-                    <TableCell>{text(row.query)}</TableCell>
-                    <TableCell>
-                      {text(row.domain)}
-                      <Typography
-                        variant="caption"
-                        display="block"
-                      >
-                        {text(row.displayed_url)}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2">{text(row.title)}</Typography>
-                      <Typography variant="caption">{text(row.text)}</Typography>
-                    </TableCell>
-                    <TableCell>
-                      {text(row.block)} · {text(row.position)}
-                      <Typography
-                        variant="caption"
-                        display="block"
-                      >
-                        {STATUS[row.run_status] || text(row.run_status)}
-                      </Typography>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>
+                      {priceText(row.advertised_price)}
                     </TableCell>
                     <TableCell>
                       <JacoButton
@@ -456,14 +430,14 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
               })}
               {!observations.length && (
                 <TableRow>
-                  <TableCell colSpan={7}>
+                  <TableCell colSpan={6}>
                     {loading
                       ? "Загрузка…"
                       : loadError
                         ? "Данные недоступны"
                         : invalidDates
                           ? "Исправьте период"
-                          : "В выбранном периоде нет сохранённых наблюдений. Проверьте попытки сбора ниже: отсутствие данных не означает отсутствие рекламы."}
+                          : "Нет сохранённых объявлений за выбранный период."}
                   </TableCell>
                 </TableRow>
               )}
@@ -471,120 +445,154 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
           </Table>
         </TableContainer>
       </JacoSurface>
-      <Typography variant="subtitle2">Очередь и ошибки заданий</Typography>
-      <TableContainer sx={{ maxHeight: "30dvh", overflow: "auto" }}>
-        <Table
-          stickyHeader
-          size="small"
-          aria-label="Задания сбора рекламы"
-        >
-          <TableHead>
-            <TableRow>
-              {[
-                "Поставлено в очередь",
-                "Запрос / город",
-                "Устройство",
-                "Статус",
-                "Диагностика",
-              ].map((label) => (
-                <TableCell key={label}>{label}</TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {(report?.jobs || []).map((job) => (
-              <TableRow key={job.id}>
-                <TableCell>{stamp(job.queued_at)}</TableCell>
-                <TableCell>
-                  {text(job.query)} / {text(job.region_name)}
-                </TableCell>
-                <TableCell>{text(job.device)}</TableCell>
-                <TableCell>{STATUS[job.status] || text(job.status)}</TableCell>
-                <TableCell>{text(job.error_code)}</TableCell>
-              </TableRow>
-            ))}
-            {report && !report.jobs?.length && (
-              <TableRow>
-                <TableCell colSpan={5}>Нет заданий без завершённого сбора.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      <Typography variant="subtitle2">Попытки сбора</Typography>
-      <TableContainer sx={{ maxHeight: "30dvh", overflow: "auto" }}>
-        <Table
-          stickyHeader
-          size="small"
-          aria-label="Попытки сбора рекламы"
-        >
-          <TableHead>
-            <TableRow>
-              {[
-                "Дата",
-                "Запрос / город",
-                "Источник / устройство",
-                "Статус",
-                "Объявления",
-                "Диагностика",
-              ].map((label) => (
-                <TableCell key={label}>{label}</TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {(report?.runs || []).map((item) => (
-              <TableRow key={item.id}>
-                <TableCell>{stamp(item.collected_at)}</TableCell>
-                <TableCell>
-                  {text(item.query)} / {text(item.region_name)}
-                  {item.geo_verified !== true && (
-                    <Typography
-                      variant="caption"
-                      display="block"
-                    >
-                      География не подтверждена
-                    </Typography>
-                  )}
-                </TableCell>
-                <TableCell>
-                  {PROVIDERS.find((provider) => provider.id === item.provider)?.name ||
-                    text(item.provider)}{" "}
-                  / {text(item.device)}
-                </TableCell>
-                <TableCell>
-                  {STATUS[item.status] || text(item.status)}
-                  {item.status === "captcha" && item.provider === "browser_import" && canRun && (
-                    <Box>
-                      <JacoButton
-                        compact
-                        tone="secondary"
-                        disabled={busy || Boolean(challenge)}
-                        onClick={() => openCollector(item)}
-                      >
-                        Решить CAPTCHA
-                      </JacoButton>
-                      <Typography
-                        variant="caption"
-                        display="block"
-                      >
-                        Новая попытка для этого запроса
-                      </Typography>
-                    </Box>
-                  )}
-                </TableCell>
-                <TableCell>{text(item.ad_count)}</TableCell>
-                <TableCell>{text(item.error_code)}</TableCell>
-              </TableRow>
-            ))}
-            {report && !report.runs?.length && (
-              <TableRow>
-                <TableCell colSpan={6}>Нет сохранённых попыток для выбранных фильтров.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <JacoModal
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        title="История сбора рекламы"
+        maxWidth="lg"
+        actions={
+          <JacoButton
+            tone="secondary"
+            onClick={() => setHistoryOpen(false)}
+          >
+            Закрыть
+          </JacoButton>
+        }
+      >
+        <Stack spacing={2}>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+          >
+            Попытки и задания за выбранный период, город и запрос. Ошибка или CAPTCHA не означают
+            отсутствие рекламы.
+          </Typography>
+          {pollStopped && (
+            <Alert severity="info">
+              Автообновление остановлено через 5 минут. Нажмите «Обновить», чтобы проверить
+              состояние.
+            </Alert>
+          )}
+          <Typography variant="subtitle2">Очередь и ошибки заданий</Typography>
+          <TableContainer sx={{ maxHeight: "30dvh", overflow: "auto" }}>
+            <Table
+              stickyHeader
+              size="small"
+              aria-label="Задания сбора рекламы"
+            >
+              <TableHead>
+                <TableRow>
+                  {[
+                    "Поставлено в очередь",
+                    "Запрос / город",
+                    "Устройство",
+                    "Статус",
+                    "Диагностика",
+                  ].map((label) => (
+                    <TableCell key={label}>{label}</TableCell>
+                  ))}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {(report?.jobs || []).map((job) => (
+                  <TableRow key={job.id}>
+                    <TableCell>{stamp(job.queued_at)}</TableCell>
+                    <TableCell>
+                      {text(job.query)} / {text(job.region_name)}
+                    </TableCell>
+                    <TableCell>{text(job.device)}</TableCell>
+                    <TableCell>{STATUS[job.status] || text(job.status)}</TableCell>
+                    <TableCell>{text(job.error_code)}</TableCell>
+                  </TableRow>
+                ))}
+                {report && !report.jobs?.length && (
+                  <TableRow>
+                    <TableCell colSpan={5}>Нет заданий без завершённого сбора.</TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+          <Typography variant="subtitle2">Попытки сбора</Typography>
+          <TableContainer sx={{ maxHeight: "30dvh", overflow: "auto" }}>
+            <Table
+              stickyHeader
+              size="small"
+              aria-label="Попытки сбора рекламы"
+            >
+              <TableHead>
+                <TableRow>
+                  {[
+                    "Дата",
+                    "Запрос / город",
+                    "Источник / устройство",
+                    "Статус",
+                    "Объявления",
+                    "Диагностика",
+                  ].map((label) => (
+                    <TableCell key={label}>{label}</TableCell>
+                  ))}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {(report?.runs || []).map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell>{stamp(item.collected_at)}</TableCell>
+                    <TableCell>
+                      {text(item.query)} / {text(item.region_name)}
+                      {item.geo_verified !== true && (
+                        <Typography
+                          variant="caption"
+                          display="block"
+                        >
+                          География не подтверждена
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {PROVIDERS.find((provider) => provider.id === item.provider)?.name ||
+                        text(item.provider)}{" "}
+                      / {text(item.device)}
+                    </TableCell>
+                    <TableCell>
+                      {STATUS[item.status] || text(item.status)}
+                      {item.status === "captcha" &&
+                        item.provider === "browser_import" &&
+                        canRun && (
+                          <Box>
+                            <JacoButton
+                              compact
+                              tone="secondary"
+                              disabled={busy || Boolean(challenge)}
+                              onClick={() => openCollector(item)}
+                            >
+                              Решить CAPTCHA
+                            </JacoButton>
+                            <Typography
+                              variant="caption"
+                              display="block"
+                            >
+                              Новая попытка для этого запроса
+                            </Typography>
+                          </Box>
+                        )}
+                    </TableCell>
+                    <TableCell>{text(item.ad_count)}</TableCell>
+                    <TableCell>{text(item.error_code)}</TableCell>
+                  </TableRow>
+                ))}
+                {report && !report.runs?.length && (
+                  <TableRow>
+                    <TableCell colSpan={6}>
+                      Нет сохранённых попыток для выбранных фильтров.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Stack>
+      </JacoModal>
       <JacoModal
         open={Boolean(draft)}
         onClose={() => {
@@ -695,8 +703,12 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
               disabled={busy}
               onChange={(event) => setDraft({ ...draft, daily_request_limit: event.target.value })}
             />
-            <Typography variant="body2">
-              Автоматическое расписание отключено. Чужая статистика Direct недоступна.
+            <Typography
+              variant="body2"
+              color="text.secondary"
+            >
+              Расписание отключено. Расходы, показы и клики конкурентов публично недоступны. Отчёт
+              использует сохранённые наблюдения; его открытие не запускает сбор или AI.
             </Typography>
           </Stack>
         )}
@@ -764,8 +776,8 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
               }
             />
             <Typography variant="body2">
-              Будет создана новая сессия браузера для одного запроса. При необходимости решите
-              CAPTCHA вручную и продолжите сбор. Старая CLI-попытка не возобновляется.
+              При необходимости решите CAPTCHA и нажмите «Продолжить сбор». Объявления появятся в
+              отчёте после сохранения.
             </Typography>
           </Stack>
         )}
@@ -818,7 +830,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
       <JacoModal
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
-        title="Наблюдение рекламы"
+        title={selected?.domain || "Объявление"}
         maxWidth="md"
       >
         {selected && (
@@ -835,8 +847,19 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
                 : "География не подтверждена"}
               .
             </Typography>
-            <Typography>{text(selected.title)}</Typography>
-            <Typography>{text(selected.text)}</Typography>
+            <Typography variant="subtitle2">{text(selected.title)}</Typography>
+            <Typography>Цена в объявлении: {priceText(selected.advertised_price)}</Typography>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+            >
+              {selected.advertised_price
+                ? text(selected.advertised_price.context)
+                : "Однозначная цена товара в объявлении не найдена. Сумма заказа, скидка и стоимость доставки не считаются ценой товара."}
+            </Typography>
+            <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {text(selected.text)}
+            </Typography>
             <Typography variant="body2">
               Домен: {text(selected.domain)} · Блок: {text(selected.block)} · Позиция:{" "}
               {text(selected.position)}
