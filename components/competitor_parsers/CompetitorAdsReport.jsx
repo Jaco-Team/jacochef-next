@@ -89,7 +89,14 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
   }, []);
   const openCollector = (attempt = null) => {
     const settings = report?.settings;
-    if (!canRun || !settings || startingChallenge.current || challenge) return;
+    if (
+      !canRun ||
+      !report?.capabilities?.browser_collector_available ||
+      !settings ||
+      startingChallenge.current ||
+      challenge
+    )
+      return;
     setHistoryOpen(false);
     setCollectorDraft({
       query: attempt?.query || settings.queries?.[0] || "",
@@ -98,7 +105,13 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
     });
   };
   const startChallenge = async () => {
-    if (!canRun || startingChallenge.current || !collectorDraft?.query) return;
+    if (
+      !canRun ||
+      !report?.capabilities?.browser_collector_available ||
+      startingChallenge.current ||
+      !collectorDraft?.query
+    )
+      return;
     startingChallenge.current = true;
     setBusy(true);
     try {
@@ -369,7 +382,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         >
           Как читать отчёт
         </JacoButton>
-        {report?.settings?.provider === "browser_import" && (
+        {capabilities?.browser_collector_available && (
           <JacoButton
             disabled={
               !canRun || busy || loading || Boolean(challenge) || !report.settings.queries?.length
@@ -477,8 +490,8 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
           </Typography>
           <Typography variant="body2">
             Для регулярного сбора рекомендуем официальный Yandex Search API с HTML-ответом. До
-            включения нужны рабочие ключ и каталог, проверка реальной выдачи и лимиты расходов.
-            Настроенный ключ сам по себе не подтверждает доступ к API.
+            включения нужны рабочий ключ, проверка реальной выдачи и лимиты расходов. Настроенный
+            ключ сам по себе не подтверждает доступ к API.
           </Typography>
           <Typography variant="body2">
             Ручной браузер — экспериментальный резерв: CAPTCHA решает оператор. Он не гарантирует
@@ -610,6 +623,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
                       {STATUS[item.status] || text(item.status)}
                       {item.status === "captcha" &&
                         item.provider === "browser_import" &&
+                        capabilities?.browser_collector_available &&
                         canRun && (
                           <Box>
                             <JacoButton
@@ -733,7 +747,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
             )}
             <Alert severity="info">
               {draft.provider === "browser_import"
-                ? "Бесплатный сборщик открывается из вкладки для одного запроса. CAPTCHA решает оператор вручную. Также доступен отдельный CLI-импорт. Неподтверждённая география сохраняется как диагностическое состояние."
+                ? "Ручной сбор доступен при подключённом браузерном сервисе. CAPTCHA решает оператор вручную. Отдельный CLI-импорт доступен независимо от сервиса. Неподтверждённая география сохраняется как диагностическое состояние."
                 : "Официальные запросы могут тарифицироваться Яндексом. Ручной запуск доступен только при настроенном и включённом API."}
             </Alert>
             <JacoTextInput
@@ -783,7 +797,9 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
             </JacoButton>
             <JacoButton
               loading={busy}
-              disabled={!canRun || !collectorDraft?.query}
+              disabled={
+                !canRun || !capabilities?.browser_collector_available || !collectorDraft?.query
+              }
               onClick={startChallenge}
             >
               Открыть
