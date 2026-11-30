@@ -271,6 +271,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
     }
   };
   const run = async () => {
+    if (!officialReady || !canRun || activeRun) return;
     setBusy(true);
     try {
       const res = await apiRef.current("run_ads_collection", {});
@@ -392,7 +393,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
             Ручной сбор
           </JacoButton>
         )}
-        {officialReady && (
+        {report?.settings && (
           <JacoButton
             disabled={!canRun || busy || activeRun || loading}
             onClick={() => setRunOpen(true)}
@@ -440,11 +441,6 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
             </Stack>
           </Stack>
         </JacoAlert>
-      )}
-      {report?.settings?.provider === "yandex_search_api" && !officialReady && (
-        <Alert severity="info">
-          Для ручного сбора нужны настроенный и включённый официальный Yandex Search API.
-        </Alert>
       )}
       {invalidDates && (
         <Alert severity="warning">Дата начала должна быть не позже даты окончания.</Alert>
@@ -869,7 +865,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         onClose={() => {
           if (!busy) setRunOpen(false);
         }}
-        title="Запустить официальный сбор?"
+        title={officialReady ? "Запустить официальный сбор?" : "Подключить сбор рекламы"}
         maxWidth="sm"
         actions={
           <>
@@ -880,21 +876,58 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
             >
               Отмена
             </JacoButton>
-            <JacoButton
-              loading={busy}
-              disabled={!officialReady || !canRun}
-              onClick={run}
-            >
-              Запустить
-            </JacoButton>
+            {officialReady ? (
+              <JacoButton
+                loading={busy}
+                disabled={!canRun}
+                onClick={run}
+              >
+                Запустить
+              </JacoButton>
+            ) : (
+              <JacoButton
+                disabled={!canEdit || busy}
+                onClick={() => {
+                  setRunOpen(false);
+                  openSettings();
+                }}
+              >
+                Настройки
+              </JacoButton>
+            )}
           </>
         }
       >
-        <Typography>
-          Будут использованы сохранённые запросы и города. Лимит запуска:{" "}
-          {text(report?.settings?.max_requests_per_run)}, суточный:{" "}
-          {text(report?.settings?.daily_request_limit)}. Возможна оплата по тарифу Яндекса.
-        </Typography>
+        {officialReady ? (
+          <Typography>
+            Будут использованы сохранённые запросы и города. Лимит запуска:{" "}
+            {text(report?.settings?.max_requests_per_run)}, суточный:{" "}
+            {text(report?.settings?.daily_request_limit)}. Возможна оплата по тарифу Яндекса.
+          </Typography>
+        ) : (
+          <Stack spacing={2}>
+            {!capabilities?.search_api_configured && (
+              <Typography>
+                Ключ Search API не настроен. Администратору нужно добавить YANDEX_SEARCH_API_KEY в
+                конфигурацию backend.
+              </Typography>
+            )}
+            {!capabilities?.search_api_enabled && (
+              <Typography>
+                Сбор через Search API выключен. Администратору нужно включить
+                COMPETITOR_ADS_SEARCH_API_ENABLED в конфигурации backend.
+              </Typography>
+            )}
+            {report?.settings?.provider !== "yandex_search_api" && (
+              <Typography>
+                В настройках выберите источник «Yandex Search API» и сохраните запросы и города.
+              </Typography>
+            )}
+            {!canEdit && (
+              <Typography>Для изменения настроек обратитесь к администратору модуля.</Typography>
+            )}
+          </Stack>
+        )}
       </JacoModal>
       <JacoModal
         open={Boolean(selected) && !diagnosticOpen}
