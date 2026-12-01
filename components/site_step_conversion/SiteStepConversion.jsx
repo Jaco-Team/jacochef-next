@@ -157,8 +157,13 @@ export default function SiteStepConversion() {
           <JacoSegmentedTabs
             aria-label="Рекомендации сайта"
             size="compact"
-            sx={{ maxWidth: 400, mb: 2 }}
-            items={[{ id: "report", label: "Отчёт" }, { id: "settings", label: "Настройки выдачи" }]}
+            sx={{ maxWidth: 500, mb: 2 }}
+            tabSx={{ px: { xs: 0.5, sm: 2 } }}
+            items={[
+              { id: "report", label: "Отчёт" },
+              { id: "funnel", label: "Воронка" },
+              { id: "settings", label: "Настройки выдачи" },
+            ]}
             value={recommendationView}
             onChange={(_, view) => setRecommendationView(view)}
           />
@@ -179,7 +184,8 @@ export default function SiteStepConversion() {
         {showSettings && <RecommendationSettings />}
         {recommendationsActive && !showSettings ? (
           <RecommendationsTab
-            key={`${date_start}/${date_end}`}
+            key={`${recommendationView}/${date_start}/${date_end}`}
+            view={recommendationView}
             start={date_start}
             end={date_end}
           />

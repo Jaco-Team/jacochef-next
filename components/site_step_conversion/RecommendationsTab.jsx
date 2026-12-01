@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Box, CircularProgress, Stack } from "@mui/material";
 import { JacoButton } from "@/design-system/shared/ui";
 import useApi from "@/src/hooks/useApi";
+import RecommendationFunnel, { isFunnelReport } from "./RecommendationFunnel";
 import { formatNumber } from "./format";
 import { MetricTable, SectionCard, ToneChip } from "./widgets";
 
@@ -67,7 +68,8 @@ function EffectCard({ report, metric, title }) {
   );
 }
 
-export default function RecommendationsTab({ start, end }) {
+export default function RecommendationsTab({ start, end, view = "report" }) {
+  const funnel = view === "funnel";
   const { api_laravel } = useApi("site_step_conversion");
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
@@ -79,12 +81,16 @@ export default function RecommendationsTab({ start, end }) {
     let current = true;
     async function load() {
       try {
-        const res = await api_laravel("get_recommendations", { date_start: start, date_end: end });
+        const method = funnel ? "get_recommendation_funnel" : "get_recommendations";
+        const res = await api_laravel(method, { date_start: start, date_end: end });
         if (!current) return;
         if (!res?.st) throw new Error(res?.text || "Не удалось загрузить отчёт.");
         const data = res.report;
-        if (!Number.isFinite(data?.control?.visitors) || !Number.isFinite(data?.treatment?.visitors) ||
-            !data?.effects?.average_order || !data?.effects?.revenue_per_visitor || !data?.treatment_minus_control) {
+        const complete = funnel ? isFunnelReport(data) : (
+          Number.isFinite(data?.control?.visitors) && Number.isFinite(data?.treatment?.visitors) &&
+          data?.effects?.average_order && data?.effects?.revenue_per_visitor && data?.treatment_minus_control
+        );
+        if (!complete) {
           throw new Error("Сервер вернул неполный отчёт.");
         }
         setReport(data);
@@ -94,7 +100,7 @@ export default function RecommendationsTab({ start, end }) {
     }
     load();
     return () => { current = false; };
-  }, [api_laravel, start, end, validRange, attempt]);
+  }, [api_laravel, start, end, validRange, attempt, funnel]);
 
   if (!validRange) return <Box role="status">Выберите начальную и конечную даты по порядку.</Box>;
   if (error) {
@@ -111,10 +117,12 @@ export default function RecommendationsTab({ start, end }) {
     return (
       <Stack role="status" direction="row" spacing={1} alignItems="center">
         <CircularProgress size={18} aria-hidden="true" />
-        <span>Загружаем результаты эксперимента…</span>
+        <span>{funnel ? "Загружаем воронку рекомендаций…" : "Загружаем результаты эксперимента…"}</span>
       </Stack>
     );
   }
+  if (funnel) return <RecommendationFunnel report={report} />;
+
   const exclusions = [
     report.invalid_visitor_ids_excluded > 0 &&
       `с некорректным идентификатором — ${formatNumber(report.invalid_visitor_ids_excluded)}`,
