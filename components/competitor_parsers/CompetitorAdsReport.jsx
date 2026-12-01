@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import dayjs from "dayjs";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import CompetitorAdsChallenge from "./CompetitorAdsChallenge";
 import CompetitorAdsDashboard from "./CompetitorAdsDashboard";
 import CompetitorAdPreview from "./CompetitorAdPreview";
@@ -16,6 +17,7 @@ import {
   TableHead,
   TableRow,
   Typography,
+  Tooltip,
 } from "@mui/material";
 import {
   JacoAlert,
@@ -23,6 +25,7 @@ import {
   JacoButton,
   JacoDatePicker,
   JacoModal,
+  JacoIconButton,
   JacoSearchField,
   JacoSelect,
   JacoTextInput,
@@ -211,6 +214,11 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
   const openSettings = () => {
     setDraft({
       ...report.settings,
+      provider:
+        report.settings.provider === "browser_import" &&
+        !report.capabilities?.browser_collector_available
+          ? "yandex_search_api"
+          : report.settings.provider,
       queries: (report.settings.queries || []).join("\n"),
       regions: [...(report.settings.regions || [])],
       devices: [...(report.settings.devices || [])],
@@ -376,27 +384,27 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         >
           Настройки
         </JacoButton>
-        <JacoButton
-          compact
-          tone="secondary"
-          onClick={() => setHelpOpen(true)}
-        >
-          Как читать отчёт
-        </JacoButton>
-        {capabilities?.browser_collector_available && (
-          <JacoButton
-            disabled={
-              !canRun || busy || loading || Boolean(challenge) || !report.settings.queries?.length
-            }
-            onClick={() => openCollector()}
+        <Tooltip title="Как читать отчёт">
+          <JacoIconButton
+            aria-label="Как читать отчёт"
+            onClick={() => setHelpOpen(true)}
           >
-            Ручной сбор
-          </JacoButton>
-        )}
+            <InfoOutlinedIcon fontSize="small" />
+          </JacoIconButton>
+        </Tooltip>
         {report?.settings && (
           <JacoButton
-            disabled={!canRun || busy || activeRun || loading}
-            onClick={() => setRunOpen(true)}
+            disabled={!canRun || busy || activeRun || loading || Boolean(challenge)}
+            onClick={() => {
+              if (
+                report.settings.provider === "browser_import" &&
+                capabilities?.browser_collector_available
+              ) {
+                openCollector();
+              } else {
+                setRunOpen(true);
+              }
+            }}
           >
             Собрать рекламу
           </JacoButton>
@@ -728,11 +736,21 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
             <JacoSelect
               label="Источник"
               allowNone={false}
-              options={PROVIDERS}
+              options={PROVIDERS.filter(
+                (provider) =>
+                  provider.id !== "browser_import" || capabilities?.browser_collector_available,
+              )}
               value={draft.provider}
               disabled={busy}
               onChange={(event) => setDraft({ ...draft, provider: event.target.value })}
             />
+            {report?.settings?.provider === "browser_import" &&
+              !capabilities?.browser_collector_available && (
+                <Alert severity="info">
+                  Браузерный сервис недоступен. Для нового сбора выберите доступный источник и
+                  сохраните настройки.
+                </Alert>
+              )}
             {draft.provider === "browser_import" && (
               <JacoButton
                 tone="secondary"
