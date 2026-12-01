@@ -32,6 +32,12 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
   constructor(props) {
     super(props);
 
+    this.settingsRequest = null;
+    this.loadingSettingsRequest = null;
+    this.lampsRequest = null;
+    this.loadingLampsRequest = null;
+    this.lampsContext = 0;
+
     this.state = {
       module: "journal_of_work_of_bactericidal_lamps",
       module_name: "",
@@ -64,23 +70,50 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
   }
 
   async componentDidMount() {
-    const data = await this.getData("get_all");
+    return this.loadSettings();
+  }
+
+  async loadSettings() {
+    const request = {};
+    this.settingsRequest = request;
+    this.loadingSettingsRequest = request;
+    this.lampsContext += 1;
+    this.lampsRequest = null;
+    this.loadingLampsRequest = null;
+    const data = await this.getData("get_all").catch(() => null);
+
+    if (this.settingsRequest !== request) return;
+    this.loadingSettingsRequest = null;
+
+    if (
+      data?.st === false ||
+      !Array.isArray(data?.point_list) ||
+      data.point_list.some((point) => point?.id == null || typeof point.name !== "string") ||
+      typeof data?.module_info?.name !== "string"
+    ) {
+      return this.showAlert(data?.text || "Не удалось загрузить настройки журнала");
+    }
 
     this.setState({
       points: data.point_list,
-      point: data.point_list[0].id,
+      point: data.point_list[0]?.id ?? "0",
       module_name: data.module_info.name,
       access: data.access,
     });
 
     document.title = data.module_info.name;
 
-    setTimeout(() => {
-      this.getLamps();
-    }, 500);
+    if (data.point_list.length) {
+      setTimeout(() => {
+        if (this.settingsRequest !== request) return;
+        this.getLamps();
+      }, 500);
+    }
   }
 
   getData = (method, data = {}, dop_type = {}) => {
+    const settingsRequest = this.settingsRequest;
+    const lampsRequest = this.lampsRequest;
     this.setState({
       is_load: true,
     });
@@ -95,6 +128,13 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
       })
       .finally(() => {
         setTimeout(() => {
+          if (
+            this.loadingSettingsRequest ||
+            settingsRequest !== this.settingsRequest ||
+            this.loadingLampsRequest ||
+            lampsRequest !== this.lampsRequest
+          )
+            return;
           this.setState({
             is_load: false,
           });
@@ -118,6 +158,7 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
 
   changePoint(event) {
     const data = event.target.value;
+    this.lampsContext += 1;
 
     this.setState({
       point: data,
@@ -129,16 +170,32 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
   }
 
   async getLamps() {
+    if (!this.state.points.length) {
+      return this.loadSettings();
+    }
+
     const data = {
       point_id: this.state.point,
       date_start: dayjs(this.state.date_start).format("YYYY-MM"),
       date_end: dayjs(this.state.date_end).format("YYYY-MM"),
     };
 
-    const res = await this.getData("get_lamps", data);
+    const request = { context: this.lampsContext, point: data.point_id };
+    this.lampsRequest = request;
+    this.loadingLampsRequest = request;
+    const res = await this.getData("get_lamps", data).catch(() => null);
 
-    if (!res?.st) {
-      return this.showAlert(res.text);
+    if (this.lampsRequest !== request) return;
+    this.loadingLampsRequest = null;
+    if (request.context !== this.lampsContext || String(request.point) !== String(this.state.point))
+      return;
+
+    if (!res?.st || !Array.isArray(res.list) || !Array.isArray(res.active_lamp)) {
+      this.setState({
+        lampList: [],
+        lampListActive: [],
+      });
+      return this.showAlert(res?.text || "Не удалось загрузить журнал");
     }
     this.setState({
       lampList: res.list,
@@ -149,10 +206,10 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
   async add(data) {
     data.point_id = this.state.point;
 
-    const res = await this.getData("add_lamp", data);
+    const res = await this.getData("add_lamp", data).catch(() => null);
 
     if (!res?.st) {
-      return this.showAlert(res.text);
+      return this.showAlert(res?.text || "Не удалось сохранить лампу");
     }
     this.showAlert("Успешно сохранено!", true);
     this.setState({
@@ -189,6 +246,7 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
   openModalAddLamp() {
     this.setState({
       modalAddLamp: true,
+      lampEdit: null,
     });
   }
 
@@ -234,7 +292,11 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
       responseType: "blob",
     };
 
-    const res = await this.getData("export_file_xls", data, dop_type);
+    const res = await this.getData("export_file_xls", data, dop_type).catch(() => null);
+
+    if (!(res instanceof Blob) || res.size === 0) {
+      return this.showAlert("Не удалось скачать журнал");
+    }
 
     const url = window.URL.createObjectURL(new Blob([res]));
     const link = document.createElement("a");
@@ -265,9 +327,9 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
   async changeLamp(data) {
     data.point_id = this.state.point;
 
-    const res = await this.getData("changeLamp", data);
+    const res = await this.getData("changeLamp", data).catch(() => null);
 
-    if (res.st) {
+    if (res?.st) {
       this.showAlert("Успешно сохранено!", true);
       this.setState({
         modalAddActiveLamp: false,
@@ -277,7 +339,7 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
         this.getLamps();
       }, 500);
     } else {
-      this.showAlert(res.text);
+      this.showAlert(res?.text || "Не удалось заменить лампу");
     }
   }
 
@@ -308,6 +370,7 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
         <Lamps_Modal_Add
           open={this.state.modalAddLamp}
           add={this.add.bind(this)}
+          showAlert={this.showAlert.bind(this)}
           onClose={() => this.setState({ modalAddLamp: false, lampEdit: null })}
           fullScreen={this.state.fullScreen}
           lampEdit={this.state.lampEdit}

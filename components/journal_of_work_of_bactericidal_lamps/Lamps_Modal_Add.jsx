@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogActions,
@@ -23,12 +23,19 @@ const EMPTY_STATE = {
 };
 
 export default function Lamps_Modal_Add(props) {
-  const { open, onClose, add, lampEdit, fullScreen } = props;
+  const { open, onClose, add, lampEdit, fullScreen, showAlert } = props;
 
   const [form, setForm] = useState(EMPTY_STATE);
+  const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
 
   useEffect(() => {
-    if (!lampEdit) return;
+    if (!open) return;
+
+    if (!lampEdit) {
+      setForm(EMPTY_STATE);
+      return;
+    }
 
     setForm({
       active_id: lampEdit?.id ?? "",
@@ -37,7 +44,7 @@ export default function Lamps_Modal_Add(props) {
       resource: lampEdit?.resource ?? "",
       place: lampEdit?.place ?? "",
     });
-  }, [lampEdit]);
+  }, [open, lampEdit]);
 
   const changeItem = useCallback((key, event) => {
     setForm((prev) => ({
@@ -46,15 +53,26 @@ export default function Lamps_Modal_Add(props) {
     }));
   }, []);
 
-  const handleAdd = useCallback(() => {
-    add({
-      id: form.active_id,
-      number: form.number,
-      name: form.name,
-      resource: form.resource,
-      place: form.place,
-    });
-  }, [add, form]);
+  const handleAdd = useCallback(async () => {
+    if (savingRef.current) return;
+
+    savingRef.current = true;
+    setIsSaving(true);
+    try {
+      await add({
+        id: form.active_id,
+        number: form.number,
+        name: form.name,
+        resource: form.resource,
+        place: form.place,
+      });
+    } catch {
+      showAlert?.("Не удалось сохранить лампу");
+    } finally {
+      savingRef.current = false;
+      setIsSaving(false);
+    }
+  }, [add, form, showAlert]);
 
   const handleClose = useCallback(() => {
     setForm(EMPTY_STATE);
@@ -124,6 +142,7 @@ export default function Lamps_Modal_Add(props) {
         <Button
           variant="contained"
           onClick={handleAdd}
+          disabled={isSaving}
         >
           Сохранить
         </Button>

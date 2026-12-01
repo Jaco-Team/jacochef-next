@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { stripVTControlCharacters } = require("util");
+const { historyBase, createRunDirectory, finishReportDirectory } = require("./retention.cjs");
 
 function line(value, limit = 240) {
   const clean =
@@ -70,13 +71,8 @@ function reason(error) {
   return messageReason(cause.message || cause);
 }
 
-function createReportDirectory(
-  root,
-  prefix = "run-",
-  base = path.join(root, "test-reports", "summary"),
-) {
-  fs.mkdirSync(base, { recursive: true });
-  return fs.mkdtempSync(path.join(base, prefix));
+function createReportDirectory(root, prefix = "run-", base) {
+  return createRunDirectory(base || historyBase(root, "test-reports/summary"), prefix, "summary");
 }
 
 function emptyReport(name) {
@@ -185,6 +181,20 @@ function formatReports(
   for (const report of reports)
     for (const error of report.errors)
       output.push(style("red", `Ошибка ${report.name}: ${line(error.message)}`));
+  for (const type of ["stderr", "stdout"]) {
+    const diagnostics = reports.flatMap((report) =>
+      (report.diagnostics || []).filter((issue) => issue.type === type),
+    );
+    if (!diagnostics.length) continue;
+    output.push("", style(type === "stderr" ? "yellow" : "dim", `Диагностика ${type}:`));
+    const grouped = new Map();
+    for (const issue of diagnostics) {
+      const group = grouped.get(issue.message) || { ...issue, count: 0 };
+      group.count += issue.count;
+      grouped.set(issue.message, group);
+    }
+    for (const issue of grouped.values()) output.push(`  [×${issue.count}] ${line(issue.message)}`);
+  }
   if (directory)
     output.push("", style("dim", `Подробности: ${path.relative(root, directory) || "."}`));
   return output.join("\n");
@@ -199,4 +209,5 @@ module.exports = {
   fromVitest,
   formatReports,
   createReportDirectory,
+  finishReportDirectory,
 };

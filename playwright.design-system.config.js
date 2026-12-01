@@ -1,5 +1,6 @@
 const fs = require("fs");
 const { defineConfig, devices } = require("@playwright/test");
+const { playwrightOutput } = require("./scripts/test-reporters/retention.cjs");
 
 const systemChromiumCandidates = [
   process.env.PLAYWRIGHT_EXECUTABLE_PATH,
@@ -12,7 +13,7 @@ const systemChromiumPath = systemChromiumCandidates.find((candidate) => fs.exist
 
 module.exports = defineConfig({
   testDir: "./tests/e2e/design-system",
-  outputDir: "./test-results/design-system",
+  outputDir: playwrightOutput(__dirname, "design-system"),
   snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}{ext}",
   timeout: 30_000,
   expect: {

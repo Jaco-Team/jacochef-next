@@ -1,5 +1,6 @@
 const fs = require("fs");
 const { defineConfig } = require("@playwright/test");
+const { playwrightOutput } = require("./scripts/test-reporters/retention.cjs");
 
 const systemChromiumCandidates = [
   process.env.PLAYWRIGHT_EXECUTABLE_PATH,
@@ -10,6 +11,7 @@ const systemChromiumPath = systemChromiumCandidates.find((candidate) => fs.exist
 
 module.exports = defineConfig({
   testDir: "./tests/e2e",
+  outputDir: playwrightOutput(__dirname),
   timeout: 60_000,
   expect: {
     timeout: 10_000,

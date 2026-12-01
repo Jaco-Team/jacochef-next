@@ -7,7 +7,9 @@ const {
   messageReason,
   formatReports,
   createReportDirectory,
+  finishReportDirectory,
 } = require("./report.cjs");
+const { managedArtifactRun, finishRun, pruneRuns } = require("./retention.cjs");
 
 class CompactPlaywrightReporter {
   constructor() {
@@ -20,6 +22,14 @@ class CompactPlaywrightReporter {
   onBegin(config, suite) {
     this.root = config.configFile ? path.dirname(config.configFile) : process.cwd();
     this.suite = suite;
+    if (!this.listOnly)
+      this.artifactRuns = [
+        ...new Set(
+          (config.projects || [])
+            .map((project) => managedArtifactRun(this.root, project.outputDir))
+            .filter(Boolean),
+        ),
+      ];
     if (!this.outputFile) {
       this.directory = createReportDirectory(this.root, "playwright-");
       this.outputFile = path.join(this.directory, "playwright.json");
@@ -117,6 +127,14 @@ class CompactPlaywrightReporter {
         kind: "report-persistence",
         message: `Не удалось сохранить отчёт Playwright: ${line(error.message)}`,
       });
+    }
+    try {
+      for (const run of this.artifactRuns || []) finishRun(run);
+      for (const base of new Set((this.artifactRuns || []).map((run) => path.dirname(run))))
+        pruneRuns(base, "artifacts");
+      if (!this.external) finishReportDirectory(this.root || process.cwd(), this.directory);
+    } catch (error) {
+      console.error(`Не удалось очистить историю тестов: ${line(error.message)}`);
     }
     if (!this.external)
       console.log(

@@ -11,6 +11,7 @@ const {
   line,
   startupReason,
   createReportDirectory,
+  finishReportDirectory,
 } = require("./test-reporters/report.cjs");
 
 function parseArgs(argv) {
@@ -202,7 +203,10 @@ function runCommands(commands, spawn = spawnSync, options = {}) {
     if (task.runner === "node")
       args.splice(1, 0, `--test-reporter=${path.join(__dirname, "test-reporters", "node.cjs")}`);
     if (task.runner === "vitest")
-      args.push("--reporter=json", `--outputFile=${reportFile}`, "--includeTaskLocation");
+      args.push(
+        `--reporter=${path.join(__dirname, "test-reporters", "vitest.cjs")}`,
+        "--includeTaskLocation",
+      );
     const fd = fs.openSync(logFile, "a");
     let result;
     try {
@@ -217,7 +221,7 @@ function runCommands(commands, spawn = spawnSync, options = {}) {
     let report;
     try {
       const raw = JSON.parse(fs.readFileSync(reportFile, "utf8"));
-      report = task.runner === "vitest" ? fromVitest(raw) : raw;
+      report = task.runner === "vitest" && raw.name !== "Vitest" ? fromVitest(raw) : raw;
       if (!Array.isArray(report.failures) || !Array.isArray(report.errors))
         throw new Error("invalid report");
     } catch {
@@ -264,6 +268,11 @@ function runCommands(commands, spawn = spawnSync, options = {}) {
     } catch (error) {
       failed = true;
       console.error(`Не удалось сохранить сводный отчёт: ${line(error.message)}`);
+    }
+    try {
+      finishReportDirectory(commands[0]?.root || process.cwd(), directory);
+    } catch (error) {
+      console.error(`Не удалось очистить историю тестов: ${line(error.message)}`);
     }
     console.log(
       formatReports(reports, {

@@ -37,6 +37,10 @@ export default defineConfig({
     "process.env.NEXT_PUBLIC_API_URL": JSON.stringify(testEnvironment.NEXT_PUBLIC_API_URL),
   },
   test: {
+    reporters: [fileURLToPath(new URL("./scripts/test-reporters/vitest.cjs", import.meta.url))],
+    includeTaskLocation: true,
+    // Keep one console call per reporter event, including its original source trace.
+    printConsoleTrace: true,
     clearMocks: true,
     restoreMocks: true,
     unstubGlobals: true,

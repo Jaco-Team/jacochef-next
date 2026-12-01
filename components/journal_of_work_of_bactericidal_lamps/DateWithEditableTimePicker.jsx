@@ -13,6 +13,22 @@ export default function DateWithEditableTimePicker(props) {
 
   const dateLabelValue = useMemo(() => (value ? dayjs(value).format("YYYY-MM-DD") : ""), [value]);
 
+  const handleDateChange = useCallback(
+    (event) => {
+      if (disabled) return;
+
+      const date = event.target.value;
+      if (!date) {
+        onChange?.(null);
+        return;
+      }
+
+      const time = value ? dayjs(value).format("HH:mm") : "00:00";
+      onChange?.(dayjs(`${date} ${time}`));
+    },
+    [disabled, value, onChange],
+  );
+
   const handleTimeChange = useCallback(
     (newTime) => {
       if (!newTime) return;
@@ -30,11 +46,14 @@ export default function DateWithEditableTimePicker(props) {
     <div style={{ display: "flex", gap: 8 }}>
       <TextField
         label={labelDate}
+        type="date"
         value={dateLabelValue}
+        onChange={handleDateChange}
+        disabled={disabled}
         size="small"
         fullWidth
         slotProps={{
-          input: { readOnly: true },
+          inputLabel: { shrink: true },
         }}
       />
 

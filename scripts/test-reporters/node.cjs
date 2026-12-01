@@ -1,12 +1,16 @@
 const fs = require("fs");
 const { inspect } = require("util");
 const { emptyReport, reason } = require("./report.cjs");
+const { ConsoleDiagnostics } = require("./diagnostics.cjs");
 
 module.exports = async function* nodeReporter(source) {
   const report = emptyReport("Node.js");
+  const diagnostics = new ConsoleDiagnostics();
   for await (const event of source) {
     yield `${inspect(event, { depth: 12, colors: false, maxStringLength: Infinity })}\n`;
     const data = event.data;
+    if (["test:stdout", "test:stderr"].includes(event.type))
+      diagnostics.addNode({ type: event.type.slice(5), content: data.message, file: data.file });
     if (event.type === "test:fail" && !data.todo && !data.skip && data.details?.type !== "suite") {
       report.failures.push({
         name: data.name,
@@ -38,6 +42,8 @@ module.exports = async function* nodeReporter(source) {
       });
     }
   }
+  diagnostics.finishNode();
+  report.diagnostics = diagnostics.summary();
   if (process.env.CHEF_TEST_REPORT_FILE)
     fs.writeFileSync(process.env.CHEF_TEST_REPORT_FILE, JSON.stringify(report, null, 2));
 };
