@@ -4,6 +4,7 @@ import JacoExcelButton from "../JacoExcelButton";
 export default {
   title: "Chef Design System/Shared UI/JacoExcelButton",
   component: JacoExcelButton,
+  parameters: { layout: "centered" },
 };
 
 export function Appearances() {
