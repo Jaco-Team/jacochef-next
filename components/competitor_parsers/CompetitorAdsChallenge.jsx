@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Alert, Box, Stack, Typography } from "@mui/material";
-import { JacoButton, JacoModal, JacoTextInput } from "@/design-system/shared/ui";
+import { Box, Stack, Typography } from "@mui/material";
+import { JacoAlert, JacoButton, JacoModal, JacoTextInput } from "@/design-system/shared/ui";
 
 const ACTIVE = ["starting", "awaiting_human", "ready"];
 const LABELS = {
@@ -260,7 +260,7 @@ export default function CompetitorAdsChallenge({
             ? "Страница готова. Нажмите «Сохранить объявления»."
             : "Решите CAPTCHA на снимке, затем продолжите сбор."}
         </Typography>
-        {message && <Alert severity="error">{message}</Alert>}
+        {message && <JacoAlert severity="error">{message}</JacoAlert>}
         {active && (
           <JacoButton
             compact

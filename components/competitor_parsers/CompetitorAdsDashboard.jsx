@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import dayjs from "dayjs";
 import {
-  Alert,
   Box,
   Stack,
   Table,
@@ -15,7 +14,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { JacoButton, JacoModal, JacoSurface } from "@/design-system/shared/ui";
+import { JacoAlert, JacoButton, JacoModal, JacoSurface } from "@/design-system/shared/ui";
 
 const date = (value) =>
   value && dayjs(value).isValid() ? dayjs(String(value).slice(0, 10)).format("DD.MM.YYYY") : "—";
@@ -148,7 +147,7 @@ function History({ api, competitor, period, query, snapshotOpen, onClose, onSnap
         </Typography>
         {loading && <Typography role="status">Загрузка истории…</Typography>}
         {error && (
-          <Alert
+          <JacoAlert
             severity="error"
             action={
               <JacoButton
@@ -161,13 +160,13 @@ function History({ api, competitor, period, query, snapshotOpen, onClose, onSnap
             }
           >
             {error}
-          </Alert>
+          </JacoAlert>
         )}
         {result?.truncated && (
-          <Alert severity="warning">
+          <JacoAlert severity="warning">
             Показаны последние {result.scanned_observations} из {result.total_observations}{" "}
             наблюдений. Сузьте период.
-          </Alert>
+          </JacoAlert>
         )}
         {!loading && !error && result && !result.versions.length && (
           <Typography>Нет сохранённых наблюдений в выбранном срезе.</Typography>
@@ -368,10 +367,10 @@ export default function CompetitorAdsDashboard({
         </JacoSurface>
       </Stack>
       {dashboard.truncated && (
-        <Alert severity="warning">
+        <JacoAlert severity="warning">
           История ограничена {dashboard.scanned_observations} из {dashboard.total_observations}{" "}
           наблюдений. Счётчики и временная шкала относятся к показанной части. Сузьте период.
-        </Alert>
+        </JacoAlert>
       )}
       <JacoSurface>
         <TableContainer sx={{ maxHeight: "50dvh", overflow: "auto" }}>

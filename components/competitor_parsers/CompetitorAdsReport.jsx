@@ -7,7 +7,6 @@ import CompetitorAdsChallenge from "./CompetitorAdsChallenge";
 import CompetitorAdsDashboard from "./CompetitorAdsDashboard";
 import CompetitorAdPreview from "./CompetitorAdPreview";
 import {
-  Alert,
   Box,
   Stack,
   Table,
@@ -451,11 +450,13 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         </JacoAlert>
       )}
       {invalidDates && (
-        <Alert severity="warning">Дата начала должна быть не позже даты окончания.</Alert>
+        <JacoAlert severity="warning">Дата начала должна быть не позже даты окончания.</JacoAlert>
       )}
-      {loadError && <Alert severity="error">{loadError}</Alert>}
+      {loadError && <JacoAlert severity="error">{loadError}</JacoAlert>}
       {report?.truncated && (
-        <Alert severity="warning">Показана часть данных. Сузьте период или поисковый запрос.</Alert>
+        <JacoAlert severity="warning">
+          Показана часть данных. Сузьте период или поисковый запрос.
+        </JacoAlert>
       )}
       <CompetitorAdsDashboard
         dashboard={report?.dashboard}
@@ -537,10 +538,10 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
             отсутствие рекламы.
           </Typography>
           {pollStopped && (
-            <Alert severity="info">
+            <JacoAlert severity="info">
               Автообновление остановлено через 5 минут. Нажмите «Обновить», чтобы проверить
               состояние.
-            </Alert>
+            </JacoAlert>
           )}
           <Typography variant="subtitle2">Очередь и ошибки заданий</Typography>
           <TableContainer sx={{ maxHeight: "30dvh", overflow: "auto" }}>
@@ -691,7 +692,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         {draft && (
           <Stack spacing={2}>
             {saveError && (
-              <Alert severity="error">
+              <JacoAlert severity="error">
                 {saveError}
                 <Box>
                   <JacoButton
@@ -706,7 +707,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
                     Загрузить настройки заново
                   </JacoButton>
                 </Box>
-              </Alert>
+              </JacoAlert>
             )}
             <JacoTextInput
               label="Запросы — по одному на строку"
@@ -746,10 +747,10 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
             />
             {report?.settings?.provider === "browser_import" &&
               !capabilities?.browser_collector_available && (
-                <Alert severity="info">
+                <JacoAlert severity="info">
                   Браузерный сервис недоступен. Для нового сбора выберите доступный источник и
                   сохраните настройки.
-                </Alert>
+                </JacoAlert>
               )}
             {draft.provider === "browser_import" && (
               <JacoButton
@@ -759,11 +760,11 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
                 Скачать сохранённую конфигурацию коллектора
               </JacoButton>
             )}
-            <Alert severity="info">
+            <JacoAlert severity="info">
               {draft.provider === "browser_import"
                 ? "Ручной сбор доступен при подключённом браузерном сервисе. CAPTCHA решает оператор вручную. Отдельный CLI-импорт доступен независимо от сервиса. Неподтверждённая география сохраняется как диагностическое состояние."
                 : "Официальные запросы могут тарифицироваться Яндексом. Ручной запуск доступен только при настроенном и включённом API."}
-            </Alert>
+            </JacoAlert>
             <JacoTextInput
               label="Максимум запросов за запуск"
               type="number"
