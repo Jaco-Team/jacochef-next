@@ -62,6 +62,25 @@ export class EmployeePromoConfigForm extends React.Component {
     };
   }
 
+  componentDidUpdate(previousProps) {
+    const previous = previousProps.initialData || {};
+    const current = this.props.initialData || {};
+    if (
+      previous.city !== current.city ||
+      previous.promo_appointment_id !== current.promo_appointment_id
+    ) {
+      this.setState(
+        { city: current.city ?? 0, promo_appointment_id: current.promo_appointment_id ?? 0 },
+        () => {
+          if (this.state.auto_text) {
+            this.generateTextDescFalse();
+            this.generateTextDescTrue();
+          }
+        },
+      );
+    }
+  }
+
   componentDidMount() {
     if (this.state.auto_text) {
       setTimeout(() => {
@@ -72,7 +91,7 @@ export class EmployeePromoConfigForm extends React.Component {
   }
 
   async save() {
-    if (this.click) {
+    if (this.click || this.props.saveDisabled) {
       return;
     }
 
@@ -467,6 +486,7 @@ export class EmployeePromoConfigForm extends React.Component {
         mode="employee_config"
         embedded
         saveLabel={this.props.saveLabel || "Сохранить изменения"}
+        saveDisabled={this.props.saveDisabled}
       />
     );
   }

@@ -393,3 +393,91 @@ export function CityCafeSelection() {
     </StorySurface>
   );
 }
+
+export function SelectWithUnavailableOptions() {
+  const [category, setCategory] = useState("appointment");
+  const [selected, setSelected] = useState([]);
+  const categories = [
+    { id: "territory", name: "Территория", unavailable: true },
+    { id: "appointment", name: "По должности" },
+  ];
+
+  return (
+    <StorySurface>
+      <JacoSelect
+        label="Категория шаблона"
+        value={category}
+        onChange={(event) => setCategory(event.target.value)}
+        options={categories}
+        getOptionDisabled={(option) => option.unavailable === true}
+        allowNone={false}
+      />
+      <Typography
+        variant="body2"
+        color="text.secondary"
+      >
+        Территория недоступна: для всех доступных городов уже созданы шаблоны.
+      </Typography>
+      <JacoSelect
+        label="Доступные категории"
+        multiple
+        withCheckboxes
+        selectAllLabel="Все доступные"
+        value={selected}
+        onChange={(event) => setSelected(event.target.value)}
+        options={categories}
+        getOptionDisabled={(option) => option.unavailable === true}
+        allowNone={false}
+      />
+    </StorySurface>
+  );
+}
+
+export function SearchableLongAppointmentList() {
+  const appointments = [
+    { id: 1, name: "Региональный управляющий" },
+    { id: 2, name: "Ревизор" },
+    { id: 3, name: "Ревизор" },
+    ...Array.from({ length: 30 }, (_item, index) => ({
+      id: index + 4,
+      name: `Должность ${index + 1}`,
+    })),
+  ];
+  const [appointment, setAppointment] = useState(appointments[0]);
+
+  return (
+    <StorySurface>
+      <JacoSelect
+        label="Категория шаблона"
+        value="appointment"
+        options={[
+          { id: "territory", name: "Территория", disabled: true },
+          { id: "appointment", name: "По должности" },
+        ]}
+        getOptionDisabled={(option) => option.disabled === true}
+        allowNone={false}
+      />
+      <JacoAutocomplete
+        label="Должность"
+        placeholder="Поиск должности"
+        options={appointments}
+        value={appointment}
+        onChange={(_event, option) => option && setAppointment(option)}
+        isOptionEqualToValue={(option, value) => Number(option.id) === Number(value.id)}
+        noOptionsText="Должность не найдена"
+        openText="Показать должности"
+        closeText="Закрыть список"
+        disableClearable
+        selectAppearance
+        autocompleteSx={{
+          "& .MuiOutlinedInput-root .MuiAutocomplete-endAdornment": { right: 12 },
+        }}
+        slotProps={{
+          popupIndicator: { sx: { marginRight: 0 } },
+          popper: { allowAdaptivePlacement: true },
+          listbox: { sx: { maxHeight: "min(320px, calc(100dvh - 160px))", overflowY: "auto" } },
+        }}
+      />
+    </StorySurface>
+  );
+}

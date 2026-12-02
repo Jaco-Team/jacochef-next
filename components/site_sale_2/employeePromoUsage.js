@@ -85,3 +85,54 @@ export function findCatalogName(catalog, id, emptyLabel = "—") {
   const found = (catalog || []).find((item) => parseInt(item.id, 10) === parseInt(id, 10));
   return found?.name || `#${id}`;
 }
+
+export function getEmployeePromoTemplatePresentation(template, cities = [], appointments = []) {
+  if (template == null) return { name: "—", category: null };
+  const appointmentId = Number(template.promo_appointment_id) || 0;
+  if (appointmentId > 0) {
+    return {
+      name:
+        (Array.isArray(appointments) ? appointments : []).find(
+          (item) => Number(item.id) === appointmentId,
+        )?.name || `Должность №${appointmentId}`,
+      category: "По должности",
+    };
+  }
+  const cityId = Number(template?.promo_city) || 0;
+  return {
+    name:
+      cityId > 0
+        ? (Array.isArray(cities) ? cities : []).find((item) => Number(item.id) === cityId)?.name ||
+          `Город №${cityId}`
+        : "Вся сеть",
+    category: "Территория",
+  };
+}
+
+export function getEmployeePromoStatsTemplateOptions(
+  templates = [],
+  cities = [],
+  appointments = [],
+) {
+  const options = [{ id: 0, name: "Все шаблоны" }];
+  const seen = new Set();
+  for (const template of Array.isArray(templates) ? templates : []) {
+    const config = template?.config || template?.scheduled_config;
+    const id = Number(config?.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) continue;
+    seen.add(id);
+    options.push({ id, ...getEmployeePromoTemplatePresentation(config, cities, appointments) });
+  }
+  return options;
+}
+
+export function getEmployeePromoIssueTemplatePresentation(row, cities = [], appointments = []) {
+  if (row?.template != null) {
+    return getEmployeePromoTemplatePresentation(row.template, cities, appointments);
+  }
+  const id = Number(row?.employee_promo_config_id);
+  return {
+    name: Number.isSafeInteger(id) && id > 0 ? `Шаблон №${id}` : "—",
+    category: null,
+  };
+}
