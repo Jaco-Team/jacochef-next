@@ -1126,16 +1126,17 @@ export default function CompetitorPriceReport({ api, onError }) {
                         ) : (
                           <Typography
                             variant="body2"
-                            color={
-                              delta > 0
-                                ? "error.main"
-                                : delta < 0
-                                  ? "success.main"
-                                  : "text.secondary"
-                            }
+                            sx={{
+                              color:
+                                delta > 0
+                                  ? theme.palette.error.main
+                                  : delta < 0
+                                    ? theme.palette.success.main
+                                    : theme.palette.text.primary,
+                            }}
                           >
                             {delta > 0 ? "+" : ""}
-                            {Number(delta.toFixed(2))} ₽ к средней
+                            {Number(delta.toFixed(2))} ₽
                           </Typography>
                         )}
                       </TableCell>
