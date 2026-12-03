@@ -26,7 +26,7 @@ import axios from "axios";
 import { credentialsConfig, getAuthHeaders } from "@/src/api_new";
 import StatSaleYearlyLineChart from "@/components/stat_sale/StatSaleYearlyLineChart";
 import StatSalePlanFactLineChart from "@/components/stat_sale/StatSalePlanFactLineChart";
-import { formatDecimal } from "./dashboard/dashboardFormat";
+import { formatAccountNumber } from "./dashboard/dashboardFormat";
 import { JacoCompactTabs, JacoSegmentedTabs } from "@/design-system/shared/ui";
 import {
   assembleExtraSaleMetrics,
@@ -254,11 +254,10 @@ class StatSale_Tab_DynamicSale extends React.Component {
     };
 
     const [res, clientsRes, saleRes, dynamicsRes] = await Promise.all([
-      this.props.getData("get_dynamics_pay", data),
+      this.props.getData("get_dynamics_pay", { ...data, ...derivedRange }),
       this.props.getData("get_data_clients", {
         ...derivedRange,
         point: point ?? [],
-        include_orders_per_active: true,
       }),
       this.props.getData("get_data_sale", { ...derivedRange, point: point ?? [] }),
       this.props.getData("get_dynamics", { ...derivedRange, points: point }),
@@ -281,9 +280,13 @@ class StatSale_Tab_DynamicSale extends React.Component {
         views[source] = buildView(res.res_by_source?.[source]);
         return views;
       }, {});
+      const needsLegacyAccounts = Object.values(res.res ?? {}).some((month) => month.orders_per_active === undefined);
+      const accountHistory = needsLegacyAccounts
+        ? await this.props.getData("get_data_clients", { ...derivedRange, point: point ?? [], include_orders_per_active: true })
+        : clientsRes;
       const extras = assembleExtraSaleMetrics({
         payRes: res,
-        clientsRes,
+        clientsRes: accountHistory?.st ? accountHistory : clientsRes,
         saleRes,
         dynamicsRes,
         selectedStartIndex,
@@ -454,6 +457,7 @@ class StatSale_Tab_DynamicSale extends React.Component {
       planFulfillment = false,
       tableKey = title,
       showFactYoY = true,
+      showCoverage = false,
       preserveAccountPercentDecimals = false,
       sourceRows = null,
       headerContent = null,
@@ -496,7 +500,7 @@ class StatSale_Tab_DynamicSale extends React.Component {
       showPlan && pizzaArr.some((row) => row.planFact !== null && row.planFact !== undefined);
     const yearGroups = this.getYearGroups(pizzaArr);
     const factColumnCount =
-      1 + (showFactYoY ? 1 : 0) + 2 + (showFactLoad ? 1 : 0) + (hasPlanFact ? 1 : 0);
+      1 + (showCoverage ? 1 : 0) + (showFactYoY ? 1 : 0) + 2 + (showFactLoad ? 1 : 0) + (hasPlanFact ? 1 : 0);
     const planColumnCount = showPlan ? (planFulfillment ? 1 : 2) : 0;
     const columnCount = 1 + planColumnCount + factColumnCount;
 
@@ -669,6 +673,11 @@ class StatSale_Tab_DynamicSale extends React.Component {
           >
             {(formatFact ?? formatQuantity)(row.factQty)}
           </TableCell>
+          {showCoverage && (
+            <TableCell sx={{ ...bodyCellSx, backgroundColor: rowBackground }}>
+              {formatAccountNumber(row.coverage)}
+            </TableCell>
+          )}
           {showFactYoY && (
             <TableCell
               sx={{
@@ -800,6 +809,14 @@ class StatSale_Tab_DynamicSale extends React.Component {
                       <TableCell sx={stickyHeadSx("#fafafa", 2)}>Загрузка, %</TableCell>
                     )}
                     <TableCell sx={stickyHeadSx("#fafafa", 2)}>{quantityHeader}</TableCell>
+                    {showCoverage && (
+                      <TableCell
+                        sx={stickyHeadSx("#fafafa", 2)}
+                        title="Доля заказов с найденным аккаунтом. При охвате ниже 5% среднее скрыто."
+                      >
+                        Охват, %
+                      </TableCell>
+                    )}
                     {showFactYoY && (
                       <TableCell sx={stickyHeadSx("#fafafa", 2)}>Динамика г/г, %</TableCell>
                     )}
@@ -1184,10 +1201,10 @@ class StatSale_Tab_DynamicSale extends React.Component {
         })}
         {this.renderSalesMetric({
           metric: "ordersPerActive",
-          title: "Ср. кол-во заказов на активного клиента",
+          title: "Заказы на активный аккаунт",
           totalRows: this.state.ordersPerActiveArr,
           totalLine: this.state.ordersPerActiveLine,
-          yearlyTitle: "Ср. кол-во заказов на активного клиента по годам",
+          yearlyTitle: "Заказы на активный аккаунт по годам",
           planFactTitle: "Динамика среднего количества заказов",
           progressTitle: "Выполнение плана по среднему количеству заказов",
           valueSuffix: "",
@@ -1195,7 +1212,8 @@ class StatSale_Tab_DynamicSale extends React.Component {
           showProgress: false,
           tableOptions: {
             quantityDecimals: 0,
-            formatFact: (value) => value == null ? "—" : formatDecimal(value, 2),
+            formatFact: formatAccountNumber,
+            showCoverage: true,
             roundDynamics: true,
             quantityHeader: "Значение",
             dynamicsHeader: "Динамика",

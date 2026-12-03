@@ -3,7 +3,7 @@ import Typography from "@mui/material/Typography";
 
 import { uiColors } from "@/design-system/shared/ui";
 
-import { changeColor, formatChange, formatPercent, splitPointName } from "./dashboardFormat";
+import { accountCoverageText, changeColor, formatChange, formatPercent, splitPointName } from "./dashboardFormat";
 
 const EFFICIENCY_SCALE = 120;
 
@@ -14,7 +14,7 @@ export default function DashboardCafeRating({ cafes, metric, ratingBy }) {
   const rows = (cafes ?? [])
     .map((cafe) => {
       const values = cafe.metrics?.[metric] ?? {};
-      return { cafe, value: byEfficiency ? values.efficiency : values.yoy };
+      return { cafe, coverage: values.coverage, value: byEfficiency ? values.efficiency : values.yoy };
     })
     .sort((a, b) => {
       if (a.value === null || a.value === undefined) return 1;
@@ -29,7 +29,7 @@ export default function DashboardCafeRating({ cafes, metric, ratingBy }) {
       component="ol"
       sx={{ listStyle: "none", m: 0, p: 0, display: "flex", flexDirection: "column", gap: 0.75 }}
     >
-      {rows.map(({ cafe, value }, index) => {
+      {rows.map(({ cafe, coverage, value }, index) => {
         const { city, name } = splitPointName(cafe.name);
         const hasValue = value !== null && value !== undefined;
         const width = !hasValue
@@ -80,6 +80,11 @@ export default function DashboardCafeRating({ cafes, metric, ratingBy }) {
                   </Box>
                 ) : null}
               </Typography>
+              {metric === "orders_per_client" && coverage !== undefined && (
+                <Typography component="div" sx={{ fontSize: 12, color: uiColors.text }}>
+                  {accountCoverageText(coverage)}
+                </Typography>
+              )}
               <Box
                 sx={{
                   position: "relative",

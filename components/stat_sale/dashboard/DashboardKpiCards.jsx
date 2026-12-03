@@ -5,7 +5,7 @@ import Typography from "@mui/material/Typography";
 
 import { uiColors, uiRadii } from "@/design-system/shared/ui";
 
-import { changeColor, formatChange, formatInt, formatMetric, formatPercent } from "./dashboardFormat";
+import { accountCoverageText, changeColor, formatChange, formatInt, formatMetric, formatPercent } from "./dashboardFormat";
 
 const gridSx = {
   display: "grid",
@@ -100,6 +100,11 @@ export default function DashboardKpiCards({ cards, selected, onSelect, loading }
             >
               {formatMetric(card.key, card.fact)}
             </Typography>
+            {card.key === "orders_per_client" && card.coverage !== undefined && (
+              <Typography component="div" sx={{ fontSize: 13, color: uiColors.text }}>
+                {accountCoverageText(card.coverage)}
+              </Typography>
+            )}
 
             {hasTarget ? (
               <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>

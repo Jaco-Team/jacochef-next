@@ -6,7 +6,16 @@ export const NEGATIVE_COLOR = uiColors.danger;
 export const METRIC_KEYS = ["orders", "rolls", "pizza", "revenue", "avg_check", "orders_per_client"];
 
 const intFormatter = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
+const accountFormatter = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const decimalFormatters = {};
+
+export function formatAccountNumber(value) {
+  return value == null ? "—" : accountFormatter.format(value);
+}
+
+export function accountCoverageText(value) {
+  return value == null ? "Охват —" : `Охват ${formatAccountNumber(value)}%`;
+}
 
 export function formatInt(value) {
   return intFormatter.format(Math.round(Number(value) || 0));
@@ -76,12 +85,12 @@ export function changeColor(value) {
 }
 
 export function formatMetric(key, value) {
+  if (key === "orders_per_client") return formatAccountNumber(value);
   const number = Number(value) || 0;
   if (key === "revenue") {
     return number >= 1e6 ? `${formatDecimal(number / 1e6, 1)} млн ₽` : `${formatInt(number)} ₽`;
   }
   if (key === "avg_check") return `${formatInt(number)} ₽`;
-  if (key === "orders_per_client") return formatDecimal(number, 2);
   return formatInt(number);
 }
 
