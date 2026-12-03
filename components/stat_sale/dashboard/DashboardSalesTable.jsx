@@ -11,7 +11,7 @@ import Typography from "@mui/material/Typography";
 
 import { uiColors } from "@/design-system/shared/ui";
 
-import { changeColor, formatChange, formatInt, formatPercent } from "./dashboardFormat";
+import { changeColor, formatAccountNumber, formatChange, formatInt, formatPercent } from "./dashboardFormat";
 
 const headCellSx = {
   py: 1.25,
@@ -38,7 +38,6 @@ const cellSx = {
 };
 
 const PERCENT_COLUMNS = [
-  { key: "share", label: "Доля, %" },
   { key: "mom", label: "М/м, %" },
   { key: "yoy", label: "Г/г, %" },
 ];
@@ -78,6 +77,7 @@ export default function DashboardSalesTable({
   nameHeader,
   valueHeader = "Кол-во, шт",
   formatValue = formatInt,
+  showCoverage = false,
   defaultSort = DEFAULT_SORT,
 }) {
   const [sort, setSort] = useState(defaultSort);
@@ -122,6 +122,9 @@ export default function DashboardSalesTable({
           <TableRow>
             {renderHeadCell("name", nameHeader, "left")}
             {renderHeadCell("count", valueHeader, "right")}
+            {showCoverage
+              ? renderHeadCell("coverage", "Охват, %", "right")
+              : renderHeadCell("share", "Доля, %", "right")}
             {PERCENT_COLUMNS.map((column) => renderHeadCell(column.key, column.label, "right"))}
           </TableRow>
         </TableHead>
@@ -177,7 +180,9 @@ export default function DashboardSalesTable({
                 align="right"
                 sx={cellSx}
               >
-                {isEmpty(row.shareRounded ?? row.share) ? "—" : formatPercent(row.shareRounded ?? row.share)}
+                {showCoverage
+                  ? formatAccountNumber(row.coverage)
+                  : isEmpty(row.shareRounded ?? row.share) ? "—" : formatPercent(row.shareRounded ?? row.share)}
               </TableCell>
               <TableCell
                 align="right"

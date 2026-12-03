@@ -26,7 +26,7 @@ import DashboardSalesTable from "./DashboardSalesTable";
 import DashboardTrendChart, { TrendLegend } from "./DashboardTrendChart";
 import {
   CHART_PALETTE,
-  formatDecimal,
+  formatAccountNumber,
   formatInt,
   OTHER_COLOR,
   pluralRu,
@@ -78,7 +78,7 @@ const SOURCE_VALUE_COLUMNS = {
   avg_check: { header: "Ср. чек, ₽", format: formatInt },
   orders_per_client: {
     header: "Ср. заказ на акт. акк.",
-    format: (value) => formatDecimal(value, 2),
+    format: formatAccountNumber,
   },
 };
 
@@ -286,6 +286,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
           name: source.name,
           color: SOURCE_COLORS[source.key] ?? OTHER_COLOR,
           count: values.fact,
+          coverage: values.coverage,
           share: additive ? values.share : null,
           shareRounded: additive ? tableShares[index] : null,
           mom: values.mom,
@@ -541,7 +542,9 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
             <DashboardBlock
               title="Продажи по направлениям"
               subtitle={
-                selectedCard
+                metricKey === "orders_per_client"
+                  ? "Охват — доля заказов с найденным аккаунтом. При охвате ниже 5% среднее скрыто."
+                  : selectedCard
                   ? `${selectedCard.title} · ${sourceView.additive ? "сайт, кафе и колл-центр" : "доля для средних показателей не считается"}`
                   : undefined
               }
@@ -556,6 +559,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
                 nameHeader="Направление"
                 valueHeader={sourceView.column.header}
                 formatValue={sourceView.column.format}
+                showCoverage={metricKey === "orders_per_client"}
                 defaultSort={null}
               />
             </DashboardBlock>

@@ -6,7 +6,7 @@ import Box from "@mui/material/Box";
 import { uiColors } from "@/design-system/shared/ui";
 
 import { calculateYAxisBounds } from "../utils";
-import { formatMetric } from "./dashboardFormat";
+import { accountCoverageText, formatMetric } from "./dashboardFormat";
 
 const CURRENT_COLOR = 0xdd1a32;
 const PREV_COLOR = 0x9ca3af;
@@ -41,7 +41,13 @@ export function TrendLegend({ currentLabel, prevLabel }) {
 }
 
 const toNumber = (value) => (value === null || value === undefined ? null : Number(value));
-const toText = (metric, value) => (value === null || value === undefined ? "—" : formatMetric(metric, value));
+const toText = (metric, values) => {
+  const value = values?.[metric];
+  const text = value == null ? "—" : formatMetric(metric, value);
+  return metric === "orders_per_client" && values?.orders_per_client_coverage !== undefined
+    ? `${text} · ${accountCoverageText(values.orders_per_client_coverage)}`
+    : text;
+};
 
 /**
  * Линии «выбранный период» и «тот же период прошлого года» по выбранной метрике.
@@ -61,8 +67,8 @@ export default function DashboardTrendChart({ points, metric, source = "total", 
           label: point.label,
           current: toNumber(current),
           prev: toNumber(prev),
-          currentText: toText(metric, current),
-          prevText: toText(metric, prev),
+          currentText: toText(metric, values?.current),
+          prevText: toText(metric, values?.prev_year),
         };
       }),
     [points, metric, source],
@@ -157,6 +163,7 @@ export default function DashboardTrendChart({ points, metric, source = "total", 
             yAxis,
             categoryXField: "label",
             valueYField: field,
+            connect: metric !== "orders_per_client",
             stroke: am5.color(color),
             fill: am5.color(color),
             tooltip,

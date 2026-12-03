@@ -317,7 +317,7 @@ const mapMonthFacts = (monthMap, getMetric) => {
     if (!metric || metric.fact === undefined) return;
 
     result[period.key] = {
-      fact: metric.fact,
+      ...metric,
       plan: metric.plan ?? null,
       month_name: value.month_name || MONTH_NAMES_RU[period.month - 1],
     };
@@ -340,11 +340,11 @@ const firstMetricMap = (...maps) => {
 };
 
 const explicitOrdersPerActive = (value) => {
-  const fact = readNumber(value?.orders_per_active);
-  if (fact === null) return null;
+  if (value?.orders_per_active === undefined) return null;
 
   return {
-    fact,
+    fact: readNumber(value.orders_per_active),
+    coverage: readNumber(value.orders_per_active_coverage),
     plan: readNumber(value?.orders_per_active_plan),
   };
 };
@@ -361,10 +361,12 @@ const derivedOrdersPerActive = (value) => {
 };
 
 const ordersPerActiveMetric = (value) => {
-  if (value?.orders_per_active === null || readNumber(value?.orders ?? value?.order) === 0) {
+  const explicit = explicitOrdersPerActive(value);
+  if (explicit) return explicit;
+  if (readNumber(value?.orders ?? value?.order) === 0) {
     return { fact: null };
   }
-  return explicitOrdersPerActive(value) ?? derivedOrdersPerActive(value);
+  return derivedOrdersPerActive(value);
 };
 
 const efficiencyMetric = (value) => {
@@ -554,6 +556,7 @@ export const buildScalarMetricView = ({ monthMap, selectedStartIndex, selectedEn
       planQty: plan,
       planLoad: planPercent,
       factQty: fact,
+      coverage: value.coverage,
       planFact: planPercent,
       factYoYPct: yearDelta === null ? null : calcPercent(yearDelta, prevYearFact),
       factYoYQty: yearDelta,
@@ -629,7 +632,7 @@ export const assembleExtraSaleMetrics = ({
 
   const metrics = {
     ordersPerActive: viewPair(
-      totalOrdersPerActive,
+      firstMetricMap(mapMonthFacts(payRes?.res, explicitOrdersPerActive), totalOrdersPerActive),
       ordersPerActiveBySource,
       selectedStartIndex,
       selectedEndIndex,
