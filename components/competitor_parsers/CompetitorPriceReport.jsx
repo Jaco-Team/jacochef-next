@@ -11,6 +11,10 @@ import {
   JacoSearchField,
   JacoSelect,
   JacoSurface,
+  JacoStatusChip,
+  JacoTextInput,
+  JacoTextAction,
+  uiTableColors,
 } from "@/design-system/shared/ui";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import {
@@ -18,7 +22,6 @@ import {
   AccordionDetails,
   AccordionSummary,
   Box,
-  Button,
   CircularProgress,
   FormControlLabel,
   Switch,
@@ -29,7 +32,6 @@ import {
   TableHead,
   TableRow,
   TableSortLabel,
-  TextField,
   Typography,
   useMediaQuery,
   useTheme,
@@ -38,9 +40,9 @@ import {
 const ALL_CATEGORIES = { id: "__ALL__", name: "Все категории" };
 
 const decisionLabel = (decision) => {
-  if (decision === "match") return "AI: возможное совпадение";
+  if (decision === "match") return "Возможный аналог";
   if (decision === "different") return "AI считает товары разными — проверьте вручную";
-  return "AI: не уверен";
+  return "Нужна проверка";
 };
 
 export default function CompetitorPriceReport({ api, onError }) {
@@ -49,7 +51,7 @@ export default function CompetitorPriceReport({ api, onError }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [cities, setCities] = useState([]);
   const [cityId, setCityId] = useState("");
-  const [snapshotDate, setSnapshotDate] = useState(null);
+  const [snapshotDate, setSnapshotDate] = useState(() => dayjs().format("YYYY-MM-DD"));
   const [selectedRow, setSelectedRow] = useState(null);
   const [historyOffer, setHistoryOffer] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -178,14 +180,23 @@ export default function CompetitorPriceReport({ api, onError }) {
   );
   const [loading, setLoading] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [matchingOpen, setMatchingOpen] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [proposals, setProposals] = useState([]);
+  const [reviewPage, setReviewPage] = useState(0);
   const [reviewItem, setReviewItem] = useState(null);
   const [showStaleProposals, setShowStaleProposals] = useState(false);
   const visibleProposals = proposals.filter(
     (proposal) =>
       (!reviewItem || String(proposal.jaco_item?.id) === String(reviewItem.id)) &&
       (showStaleProposals || proposal.is_current),
+  );
+
+  const reviewPageCount = Math.max(1, Math.ceil(visibleProposals.length / 20));
+  const currentReviewPage = Math.min(reviewPage, reviewPageCount - 1);
+  const pageProposals = visibleProposals.slice(
+    currentReviewPage * 20,
+    (currentReviewPage + 1) * 20,
   );
 
   useEffect(() => {
@@ -235,7 +246,7 @@ export default function CompetitorPriceReport({ api, onError }) {
           setSourceSnapshots(res.source_snapshots || []);
           setMatchSources(
             (res.source_snapshots || [])
-              .filter((source) => source.status === "completed" && source.source_code)
+              .filter((source) => source.matching_eligible && source.source_code)
               .map((source) => ({ id: source.source_code, name: source.source })),
           );
         }
@@ -257,6 +268,7 @@ export default function CompetitorPriceReport({ api, onError }) {
       const res = await api("get_match_review", { city_id: cityId });
       if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки предложений");
       setProposals(res.proposals || []);
+      setReviewPage(0);
       setReviewItem(item);
       setShowStaleProposals(false);
       setSelectedRow(null);
@@ -321,13 +333,31 @@ export default function CompetitorPriceReport({ api, onError }) {
     try {
       const res = await api("review_match", { proposal_id: proposalId, decision });
       if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка сохранения решения");
-      setProposals((current) => current.filter((item) => item.id !== proposalId));
+      setProposals([]);
       setRefreshKey((key) => key + 1);
+      const updated = await api("get_match_review", { city_id: cityId }).catch(() => {
+        throw new Error(
+          "Решение сохранено, но очередь не удалось обновить. Откройте проверку заново.",
+        );
+      });
+      if (!updated?.st) {
+        throw new Error(
+          updated?.message ||
+            updated?.text ||
+            "Решение сохранено, но очередь не удалось обновить. Откройте проверку заново.",
+        );
+      }
+      setProposals(updated.proposals || []);
     } catch (error) {
       onError(error.message);
     } finally {
       setReviewBusy(false);
     }
+  };
+
+  const openItemComparison = (row) => {
+    setHistoryOffer(null);
+    setSelectedRow(row);
   };
 
   const filters = (
@@ -467,10 +497,18 @@ export default function CompetitorPriceReport({ api, onError }) {
           <Box sx={{ flex: 1 }}>{filters}</Box>
         )}
         <JacoButton
-          disabled={!cityId || reviewBusy}
+          disabled={!cityId || loading || reviewBusy}
           onClick={() => loadProposals()}
         >
-          Проверить сопоставления
+          На проверку
+          {coverage?.pending_review_count != null ? ` · ${coverage.pending_review_count}` : ""}
+        </JacoButton>
+        <JacoButton
+          tone="secondary"
+          disabled={!cityId || loading || reviewBusy}
+          onClick={() => setMatchingOpen(true)}
+        >
+          Подобрать аналоги
         </JacoButton>
       </Box>
       <JacoModal
@@ -578,7 +616,12 @@ export default function CompetitorPriceReport({ api, onError }) {
                     <TableCell>{offer.included_in_summary ? "Да" : "Нет"}</TableCell>
                     <TableCell>
                       {offer.source_code && offer.source_item_id ? (
-                        <Button onClick={() => setHistoryOffer(offer)}>История цен</Button>
+                        <JacoButton
+                          tone="secondary"
+                          onClick={() => setHistoryOffer(offer)}
+                        >
+                          История цен
+                        </JacoButton>
                       ) : (
                         "—"
                       )}
@@ -656,10 +699,10 @@ export default function CompetitorPriceReport({ api, onError }) {
                             disabled={reviewBusy || !candidate.is_current}
                             onClick={() => review(candidate.proposal_id, "confirm")}
                           >
-                            Подтвердить
+                            Добавить в сравнение
                           </JacoButton>
                           <JacoButton
-                            variant="outlined"
+                            tone="secondary"
                             disabled={reviewBusy}
                             onClick={() => review(candidate.proposal_id, "reject")}
                           >
@@ -687,136 +730,133 @@ export default function CompetitorPriceReport({ api, onError }) {
         title={reviewItem ? `Сопоставления: ${reviewItem.name}` : "Проверка сопоставлений"}
         maxWidth="lg"
       >
-        <Typography
-          variant="body2"
-          color="text.secondary"
-          sx={{ mb: 2 }}
+        <Box
+          sx={{
+            display: "flex",
+            justifyContent: "space-between",
+            gap: 1.5,
+            flexWrap: "wrap",
+            mb: 2,
+          }}
         >
-          Проверьте состав и размер. Показаны последние 200 предложений; подтверждение доступно
-          только для актуальных снимков без ошибок.
-        </Typography>
-        {coverage?.latest_run && (
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            sx={{ mb: 2 }}
-          >
-            Пакет AI №{coverage.latest_run.id}:{" "}
-            {coverage.latest_run.status === "budget_exhausted"
-              ? "исчерпан заданный лимит пакета"
-              : coverage.latest_run.status}
-            ; обработано {coverage.latest_run.processed_items}, попыток модели{" "}
-            {coverage.latest_run.model_calls}/{coverage.latest_run.max_model_calls}. Это статус
-            подбора, а не лимит API.
-          </Typography>
-        )}
-        <FormControlLabel
-          control={
-            <Switch
-              checked={showStaleProposals}
-              onChange={(event) => setShowStaleProposals(event.target.checked)}
-            />
-          }
-          label="Показать устаревшие предложения"
-          sx={{ mb: 1 }}
-        />
-        {!reviewItem && (
-          <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "center", mb: 2 }}>
-            <JacoAutocomplete
-              multiple
-              label="Источники для подбора"
-              options={sourceSnapshots
-                .filter((source) => source.status === "completed" && source.source_code)
-                .map((source) => ({
-                  id: source.source_code,
-                  name: `${source.source} · ${source.snapshot_date}`,
-                }))}
-              value={matchSources}
-              onChange={(_, values) => {
-                setMatchSources(values);
-                setMatchPreview(null);
-              }}
-              isOptionEqualToValue={(option, value) => option.id === value.id}
-              sx={{ minWidth: { xs: "100%", sm: 340 }, flex: 1 }}
-            />
-            <TextField
-              label="Лимит вызовов AI"
-              type="number"
-              value={matchBudget}
-              onChange={(event) => setMatchBudget(event.target.value)}
-              slotProps={{ htmlInput: { min: 1, max: 100 } }}
-              sx={{ width: 170 }}
-            />
-            <JacoButton
-              variant="outlined"
-              disabled={reviewBusy || !matchSources.length}
-              onClick={previewMatching}
-            >
-              Оценить пакет
-            </JacoButton>
-            <JacoButton
-              disabled={reviewBusy || !matchPreview}
-              onClick={startMatching}
-            >
-              Запустить подбор
-            </JacoButton>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ width: "100%" }}
-            >
-              Целевых товаров: {coverage?.active_catalog_items ?? "—"}. Оценка не вызывает AI; лимит
-              ограничивает запросы в этом пакете, фактические расходы зависят от тарифа провайдера.
-            </Typography>
-            {matchPreview && (
-              <Typography
-                variant="body2"
-                sx={{ width: "100%" }}
-              >
-                Предварительно: {matchPreview.unresolved_candidate_pairs} новых пар в{" "}
-                {matchPreview.items_needing_model} товарах JACO; до{" "}
-                {matchPreview.estimated_calls_without_retries} вызовов без повторов. В этом пакете
-                лимит {matchBudget || "—"}. Оценка может измениться при новом снимке или
-                параллельном решении.
-              </Typography>
-            )}
-            {matchNotice && <Typography color="success.main">{matchNotice}</Typography>}
-          </Box>
-        )}
+          <JacoStatusChip
+            label={`Ожидают решения: ${visibleProposals.length}`}
+            tone="warning"
+            variant="soft"
+          />
+          <FormControlLabel
+            control={
+              <Switch
+                checked={showStaleProposals}
+                onChange={(event) => {
+                  setShowStaleProposals(event.target.checked);
+                  setReviewPage(0);
+                }}
+              />
+            }
+            label="Показать устаревшие"
+          />
+        </Box>
         {reviewBusy ? (
-          <CircularProgress />
+          <CircularProgress aria-label="Обновление очереди сопоставлений" />
         ) : visibleProposals.length === 0 ? (
           <Typography>
             {reviewItem
-              ? "Для этого товара среди последних 200 предложений нет вариантов для проверки."
+              ? "Для этого товара нет предложений для проверки."
               : "Нет предложений для проверки"}
           </Typography>
         ) : (
-          visibleProposals.map((proposal) => (
+          pageProposals.map((proposal) => (
             <Box
               key={proposal.id}
-              sx={{ borderBottom: 1, borderColor: "divider", py: 2 }}
+              sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2, mb: 2 }}
             >
-              <Typography>
-                <strong>JACO:</strong> {proposal.jaco_item?.name || "Товар недоступен"} (
-                {proposal.jaco_item?.weight || "—"})
-              </Typography>
-              <Typography variant="body2">
-                Состав JACO: {proposal.jaco_item?.composition || "не указан"}
-              </Typography>
-              <Typography>
-                <strong>{proposal.source_name}:</strong>{" "}
-                {proposal.competitor_item?.dish_name || "Снимок недоступен"} (
-                {proposal.competitor_item?.weight || "—"})
-              </Typography>
-              <Typography variant="body2">
-                {proposal.competitor_item?.composition || "Состав не указан"}
-              </Typography>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+                  gap: 2,
+                  mb: 1.5,
+                }}
+              >
+                <Box>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                  >
+                    JACO
+                  </Typography>
+                  <Typography fontWeight={600}>
+                    {proposal.jaco_item?.name || "Товар недоступен"}
+                  </Typography>
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                  >
+                    {proposal.jaco_item?.category || "—"} · Вес: {proposal.jaco_item?.weight || "—"}
+                  </Typography>
+                  <Typography
+                    variant="body2"
+                    sx={{ mt: 1 }}
+                  >
+                    {proposal.jaco_item?.composition || "Состав не указан"}
+                  </Typography>
+                  <Typography
+                    fontWeight={600}
+                    sx={{ mt: 1 }}
+                  >
+                    {proposal.jaco_price != null ? `${proposal.jaco_price} ₽` : "Цена не указана"}
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                  >
+                    {proposal.source_name} · {proposal.snapshot_date}
+                  </Typography>
+                  <Typography fontWeight={600}>
+                    {proposal.competitor_item?.dish_name || "Снимок недоступен"}
+                  </Typography>
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                  >
+                    {proposal.competitor_item?.category || "—"} · Вес:{" "}
+                    {proposal.competitor_item?.weight || "—"}
+                  </Typography>
+                  <Typography
+                    variant="body2"
+                    sx={{ mt: 1 }}
+                  >
+                    {proposal.competitor_item?.composition || "Состав не указан"}
+                  </Typography>
+                  <Typography
+                    fontWeight={600}
+                    sx={{ mt: 1 }}
+                  >
+                    {proposal.competitor_item?.price != null
+                      ? `${proposal.competitor_item.price} ${proposal.competitor_item.currency === "RUB" ? "₽" : proposal.competitor_item.currency || ""}`
+                      : "Цена не указана"}
+                  </Typography>
+                </Box>
+              </Box>
+              <JacoStatusChip
+                label={
+                  typeof proposal.confidence === "number"
+                    ? `Уверенность AI: ${Math.round(proposal.confidence * 100)}%`
+                    : "Уверенность не оценена"
+                }
+                tone="warning"
+                variant="soft"
+                sx={{ mb: 1 }}
+              />
               <Typography
                 variant="body2"
-                color={proposal.decision === "different" ? "warning.main" : "text.secondary"}
+                color="text.secondary"
+                sx={{ mb: 1 }}
               >
-                {decisionLabel(proposal.decision)}. {proposal.reason} · {proposal.snapshot_date}
+                {decisionLabel(proposal.decision)}. {proposal.reason}
               </Typography>
               {!proposal.is_current && (
                 <Typography
@@ -826,17 +866,21 @@ export default function CompetitorPriceReport({ api, onError }) {
                   Данные устарели или недоступны для подтверждения.
                 </Typography>
               )}
-              <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
+              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
                 <JacoButton
                   disabled={
-                    !proposal.is_current || !proposal.jaco_item || !proposal.competitor_item
+                    reviewBusy ||
+                    !proposal.is_current ||
+                    !proposal.jaco_item ||
+                    !proposal.competitor_item
                   }
                   onClick={() => review(proposal.id, "confirm")}
                 >
-                  Подтвердить
+                  Добавить в сравнение
                 </JacoButton>
                 <JacoButton
-                  variant="outlined"
+                  tone="secondary"
+                  disabled={reviewBusy}
                   onClick={() => review(proposal.id, "reject")}
                 >
                   Отклонить
@@ -845,6 +889,134 @@ export default function CompetitorPriceReport({ api, onError }) {
             </Box>
           ))
         )}
+        {visibleProposals.length > 20 && (
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1.5,
+              mt: 2,
+            }}
+          >
+            <JacoButton
+              tone="secondary"
+              disabled={reviewBusy || currentReviewPage === 0}
+              onClick={() => setReviewPage(currentReviewPage - 1)}
+            >
+              Назад
+            </JacoButton>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              {currentReviewPage * 20 + 1}–
+              {Math.min((currentReviewPage + 1) * 20, visibleProposals.length)} из{" "}
+              {visibleProposals.length}
+            </Typography>
+            <JacoButton
+              tone="secondary"
+              disabled={reviewBusy || currentReviewPage >= reviewPageCount - 1}
+              onClick={() => setReviewPage(currentReviewPage + 1)}
+            >
+              Далее
+            </JacoButton>
+          </Box>
+        )}
+      </JacoModal>
+      <JacoModal
+        open={matchingOpen}
+        onClose={() => setMatchingOpen(false)}
+        title="Подбор аналогов"
+        maxWidth="md"
+      >
+        {coverage?.latest_run && (
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ mb: 2 }}
+          >
+            Последний подбор:{" "}
+            {{
+              queued: "в очереди",
+              running: "выполняется",
+              completed: "завершён",
+              budget_exhausted: "достигнут лимит запуска",
+              failed: "ошибка",
+            }[coverage.latest_run.status] || "статус недоступен"}{" "}
+            · обработано товаров: {coverage.latest_run.processed_items}
+          </Typography>
+        )}
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          sx={{ mb: 2 }}
+        >
+          Точные совпадения и совпадения с уверенностью AI выше 85% попадут в отчёт автоматически.
+          Остальные — на проверку.
+        </Typography>
+        <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "center", mb: 2 }}>
+          <JacoAutocomplete
+            multiple
+            label="Источники для подбора"
+            options={sourceSnapshots
+              .filter((source) => source.matching_eligible && source.source_code)
+              .map((source) => ({
+                id: source.source_code,
+                name: `${source.source} · ${source.snapshot_date}`,
+              }))}
+            value={matchSources}
+            onChange={(_, values) => {
+              setMatchSources(values);
+              setMatchPreview(null);
+            }}
+            isOptionEqualToValue={(option, value) => option.id === value.id}
+            sx={{ minWidth: { xs: "100%", sm: 340 }, flex: 1 }}
+          />
+          <JacoTextInput
+            label="Лимит вызовов AI"
+            type="number"
+            value={matchBudget}
+            onChange={(event) => setMatchBudget(event.target.value)}
+            slotProps={{ htmlInput: { min: 1, max: 100 } }}
+            sx={{ width: 170 }}
+          />
+          <JacoButton
+            tone="secondary"
+            disabled={reviewBusy || !matchSources.length}
+            onClick={previewMatching}
+          >
+            Оценить пакет
+          </JacoButton>
+          <JacoButton
+            disabled={reviewBusy || !matchPreview}
+            onClick={startMatching}
+          >
+            Запустить подбор
+          </JacoButton>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ width: "100%" }}
+          >
+            Оценка бесплатна. Лимит ограничивает число запросов AI в этом запуске.
+          </Typography>
+          {matchPreview && (
+            <Typography
+              variant="body2"
+              sx={{ width: "100%" }}
+            >
+              Предварительно: {matchPreview.unresolved_candidate_pairs} новых пар в{" "}
+              {matchPreview.items_needing_model} товарах JACO; до{" "}
+              {matchPreview.estimated_calls_without_retries} вызовов без повторов. В этом пакете
+              лимит {matchBudget || "—"}. Оценка может измениться при новом снимке или параллельном
+              решении.
+            </Typography>
+          )}
+          {matchNotice && <Typography color="success.main">{matchNotice}</Typography>}
+        </Box>
       </JacoModal>
       {loading ? (
         <Box>
@@ -912,18 +1084,35 @@ export default function CompetitorPriceReport({ api, onError }) {
                       ? row.jaco_price - row.average
                       : null;
                   return (
-                    <TableRow key={row.item.id}>
+                    <TableRow
+                      key={row.item.id}
+                      hover
+                      onClick={(event) => {
+                        if (
+                          event.target.closest(
+                            "button, a, input, select, textarea, [role='button']",
+                          )
+                        )
+                          return;
+                        openItemComparison(row);
+                      }}
+                      sx={{
+                        cursor: "pointer",
+                        "&:hover": { backgroundColor: uiTableColors.rowHover },
+                        "&:hover [data-price-item-action]": { textDecoration: "none" },
+                      }}
+                    >
                       <TableCell>
-                        <Button
-                          variant="text"
-                          onClick={() => {
-                            setHistoryOffer(null);
-                            setSelectedRow(row);
+                        <JacoTextAction
+                          aria-label={`Сравнение цен: ${row.item.name}`}
+                          data-price-item-action
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openItemComparison(row);
                           }}
-                          sx={{ p: 0, minWidth: 0, textAlign: "left", textTransform: "none" }}
                         >
                           {row.item.name}
-                        </Button>
+                        </JacoTextAction>
                       </TableCell>
                       <TableCell>{row.item.category || "—"}</TableCell>
                       <TableCell>{row.item.weight || "—"}</TableCell>
