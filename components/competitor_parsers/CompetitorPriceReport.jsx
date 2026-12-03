@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import dayjs from "dayjs";
 import CompetitorPriceHistory from "./CompetitorPriceHistory";
+import CompetitorItemComparison from "./CompetitorItemComparison";
 import {
   JacoAutocomplete,
   JacoButton,
@@ -227,6 +228,11 @@ export default function CompetitorPriceReport({ api, onError }) {
   };
 
   useEffect(() => {
+    setSelectedRow(null);
+    setHistoryOffer(null);
+  }, [cityId, snapshotDate]);
+
+  useEffect(() => {
     if (!cityId) return;
     let active = true;
     setRows([]);
@@ -234,7 +240,6 @@ export default function CompetitorPriceReport({ api, onError }) {
     setSourceSnapshots([]);
     setMatchSources([]);
     setMatchPreview(null);
-    setSelectedRow(null);
     setHistoryOffer(null);
     setLoading(true);
     api("get_price_comparison", { city_id: cityId, snapshot_date: snapshotDate || undefined })
@@ -242,6 +247,11 @@ export default function CompetitorPriceReport({ api, onError }) {
         if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки отчёта");
         if (active) {
           setRows(res.items || []);
+          setSelectedRow((current) =>
+            current
+              ? (res.items || []).find((item) => item.item.id === current.item.id) || null
+              : null,
+          );
           setCoverage(res.matching_coverage || null);
           setSourceSnapshots(res.source_snapshots || []);
           setMatchSources(
@@ -520,117 +530,16 @@ export default function CompetitorPriceReport({ api, onError }) {
         title={selectedRow?.item.name || "Предложения конкурентов"}
         maxWidth="md"
       >
-        <Typography
-          variant="body2"
-          color="text.secondary"
-          sx={{ mb: 2 }}
-        >
-          Подтверждённые текущие сопоставления. Дата указана для каждого снимка; цена JACO —
-          текущая.
-        </Typography>
-        {!selectedRow?.offers?.length ? (
-          <Box>
-            <Typography>
-              Нет подтверждённых цен для этого товара. Сопоставление может отсутствовать, устареть
-              или не иметь цены в доступном снимке на выбранную дату.
-            </Typography>
-            {sourceSnapshots.length === 0 ? (
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ mt: 1 }}
-              >
-                Для выбранного города нет источников, поддерживающих сопоставление товаров.
-              </Typography>
-            ) : (
-              <Box sx={{ mt: 1 }}>
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                >
-                  Состояние источников:
-                </Typography>
-                {sourceSnapshots.map((source, index) => (
-                  <Typography
-                    key={`${source.source}-${index}`}
-                    variant="body2"
-                    color="text.secondary"
-                  >
-                    {source.source}:{" "}
-                    {source.status === "completed"
-                      ? "снимок доступен"
-                      : source.status === "failed" || source.status === "completed_with_errors"
-                        ? "сбор с ошибкой"
-                        : "нет снимка"}
-                    {source.snapshot_date ? ` · ${source.snapshot_date}` : ""}
-                    {source.last_good_date && source.last_good_date !== source.snapshot_date
-                      ? ` · последний пригодный ${source.last_good_date}`
-                      : ""}
-                  </Typography>
-                ))}
-              </Box>
-            )}
-            <JacoButton
-              sx={{ mt: 2 }}
-              disabled={reviewBusy}
-              onClick={() => loadProposals(selectedRow?.item)}
-            >
-              Проверить предложения для товара
-            </JacoButton>
-          </Box>
-        ) : (
-          <TableContainer>
-            <Table
-              size="small"
-              aria-label="Предложения конкурентов"
-            >
-              <TableHead>
-                <TableRow>
-                  <TableCell>Конкурент</TableCell>
-                  <TableCell>Товар конкурента</TableCell>
-                  <TableCell align="right">Цена, ₽</TableCell>
-                  <TableCell>Дата снимка</TableCell>
-                  <TableCell>В расчёте</TableCell>
-                  <TableCell>История</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {selectedRow.offers.map((offer, index) => (
-                  <TableRow key={`${offer.source}-${index}`}>
-                    <TableCell>{offer.source || "—"}</TableCell>
-                    <TableCell>
-                      {offer.name || "—"}
-                      {offer.weight ? ` · ${offer.weight}` : ""}
-                      {offer.composition ? (
-                        <Typography
-                          variant="caption"
-                          display="block"
-                          color="text.secondary"
-                        >
-                          {offer.composition}
-                        </Typography>
-                      ) : null}
-                    </TableCell>
-                    <TableCell align="right">{offer.price}</TableCell>
-                    <TableCell>{offer.snapshot_date || "—"}</TableCell>
-                    <TableCell>{offer.included_in_summary ? "Да" : "Нет"}</TableCell>
-                    <TableCell>
-                      {offer.source_code && offer.source_item_id ? (
-                        <JacoButton
-                          tone="secondary"
-                          onClick={() => setHistoryOffer(offer)}
-                        >
-                          История цен
-                        </JacoButton>
-                      ) : (
-                        "—"
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+        {selectedRow && (
+          <CompetitorItemComparison
+            api={api}
+            cityId={cityId}
+            row={selectedRow}
+            snapshotDate={snapshotDate}
+            onError={onError}
+            onChanged={() => setRefreshKey((key) => key + 1)}
+            onHistory={setHistoryOffer}
+          />
         )}
         {selectedRow?.review_candidates?.length > 0 && (
           <Box sx={{ mt: 3 }}>
