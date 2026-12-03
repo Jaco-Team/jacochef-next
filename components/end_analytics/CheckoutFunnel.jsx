@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dayjs from "dayjs";
 import {
   Accordion,
@@ -12,7 +12,6 @@ import {
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import JacoButton from "@/design-system/shared/ui/JacoButton";
 import JacoSelect from "@/design-system/shared/ui/JacoSelect";
-import { uiColors } from "@/design-system/shared/tokens";
 import { api_laravel } from "@/src/api_new";
 
 const devices = [
@@ -25,6 +24,178 @@ const number = new Intl.NumberFormat("ru-RU");
 const percent = new Intl.NumberFormat("ru-RU", { style: "percent", maximumFractionDigits: 1 });
 const sourceKey = (group) => JSON.stringify([group.source, group.medium]);
 
+function visitShare(row, base) {
+  if (!row.available || !base?.available || base.visits === 0 || row.start !== base.start)
+    return null;
+  return row.visits / base.visits;
+}
+
+const stageColors = {
+  visits: 0x285e9c,
+  cart: 0x3e77b9,
+  fulfillment: 0x568cc1,
+  confirmation: 0x70a1cb,
+  purchase: 0x168460,
+};
+
+function FunnelCanvas({ stages, entry }) {
+  const element = useRef(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let disposed = false;
+    let root;
+    setFailed(false);
+    const draw = async () => {
+      const [am5, am5percent] = await Promise.all([
+        import("@amcharts/amcharts5"),
+        import("@amcharts/amcharts5/percent"),
+      ]);
+      if (disposed || !element.current) return;
+      root = am5.Root.new(element.current);
+      root.container.set("layout", root.verticalLayout);
+
+      // Каждый непрерывный участок имеет одну шкалу ширины относительно входа.
+      const runs = [];
+      for (const stage of stages) {
+        const measured = visitShare(stage, entry) !== null;
+        if (runs.at(-1)?.measured !== measured) runs.push({ measured, rows: [] });
+        runs.at(-1).rows.push(stage);
+      }
+      for (const run of runs) {
+        const height = am5.percent((100 * run.rows.length) / stages.length);
+        const max = Math.max(...run.rows.map((row) => row.visits));
+        if (!run.measured || max === 0) {
+          root.container.children.push(am5.Container.new(root, { height }));
+          continue;
+        }
+        const chart = root.container.children.push(
+          am5percent.SlicedChart.new(root, {
+            height,
+            width: am5.percent((100 * max) / entry.visits),
+            x: am5.p50,
+            centerX: am5.p50,
+            paddingTop: 0,
+            paddingBottom: 0,
+            paddingLeft: 0,
+            paddingRight: 0,
+          }),
+        );
+        const series = chart.series.push(
+          am5percent.FunnelSeries.new(root, {
+            orientation: "vertical",
+            valueField: "visits",
+            categoryField: "label",
+            alignLabels: false,
+            bottomRatio: 1,
+            ignoreZeroValues: false,
+          }),
+        );
+        series.labels.template.set("forceHidden", true);
+        series.ticks.template.set("forceHidden", true);
+        series.links.template.setAll({ height: 2, fillOpacity: 0 });
+        series.slices.template.setAll({
+          templateField: "sliceSettings",
+          tooltipText: "{category}\nВизиты {formattedVisits} · События {formattedEvents}",
+        });
+        series.data.setAll(
+          run.rows.map((row) => ({
+            label: row.label,
+            visits: row.visits,
+            formattedVisits: number.format(row.visits),
+            formattedEvents: number.format(row.events),
+            sliceSettings: { fill: am5.color(stageColors[row.key]) },
+          })),
+        );
+      }
+    };
+    draw().catch(() => {
+      if (!disposed) {
+        root?.dispose();
+        root = null;
+        setFailed(true);
+      }
+    });
+    return () => {
+      disposed = true;
+      root?.dispose();
+    };
+  }, [stages, entry]);
+
+  return (
+    <Box sx={{ position: "relative", minWidth: 0 }}>
+      <Box
+        ref={element}
+        aria-hidden="true"
+        sx={{ position: "absolute", inset: 0 }}
+      />
+      {failed && (
+        <Typography
+          variant="caption"
+          color="text.secondary"
+        >
+          График недоступен
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+function StageMetrics({ row }) {
+  const first = row.key === "visits";
+  const comparison = first ? "от всех визитов" : `от этапа «${row.base?.label}»`;
+  let note;
+  if (row.conversion === null && row.available) {
+    if (!row.base?.available) note = "Нет данных предыдущего этапа";
+    else if (row.start !== row.base.start) note = "Разные периоды наблюдения";
+    else note = first ? "Нет визитов" : "На предыдущем этапе 0 визитов";
+  }
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "2px 10px" }}>
+        <Typography
+          variant="subtitle2"
+          sx={{ fontWeight: 600, lineHeight: 1.35 }}
+        >
+          {row.label}
+          {row.optional ? " (при показе)" : ""}
+        </Typography>
+        {row.conversion !== null && (
+          <Typography
+            variant="subtitle2"
+            title={comparison}
+            aria-label={`Конверсия ${percent.format(row.conversion)} ${comparison}`}
+            sx={{
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+              color: row.key === "purchase" ? "success.dark" : "text.primary",
+            }}
+          >
+            {percent.format(row.conversion)}
+          </Typography>
+        )}
+      </Box>
+      <Typography
+        variant="body2"
+        color="text.secondary"
+        sx={{ mt: 0.3 }}
+      >
+        {row.available
+          ? `Визиты ${number.format(row.visits)} · События ${number.format(row.events)}`
+          : "Нет данных"}
+      </Typography>
+      {note && (
+        <Typography
+          variant="caption"
+          color="text.secondary"
+        >
+          {note}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
 function FunnelChart({ steps, groups, device, dateStart }) {
   const rows = steps
     .filter((step) => step.key !== "fulfillment" || device === "desktop")
@@ -35,99 +206,130 @@ function FunnelChart({ steps, groups, device, dateStart }) {
         visits += group.counts[step.key]?.visits ?? 0;
         events += group.counts[step.key]?.events ?? 0;
       }
-      return { ...step, visits, events, partial: step.available_from > dateStart };
+      return {
+        ...step,
+        visits,
+        events,
+        start: step.available_from > dateStart ? step.available_from : dateStart,
+      };
     });
   const entry = rows.find((row) => row.key === "visits");
-  let previous = null;
+  let previous = entry;
+  const stages = rows.map((row) => {
+    const base = previous;
+    if (!row.optional) previous = row;
+    return { ...row, base, conversion: visitShare(row, base) };
+  });
+  const mandatory = stages.filter((row) => !row.optional);
+  const purchase = rows.find((row) => row.key === "purchase");
+  const orderShare = purchase ? visitShare(purchase, entry) : null;
+  const availableRows = rows.filter((row) => row.available);
+  const laterStarts = new Map();
+  for (const row of availableRows) {
+    if (row.start <= dateStart) continue;
+    if (!laterStarts.has(row.start)) laterStarts.set(row.start, []);
+    laterStarts.get(row.start).push(row.label);
+  }
+
   return (
-    <Stack
-      component="ol"
-      spacing={2}
-      sx={{ listStyle: "none", m: 0, p: 0 }}
-    >
-      {rows.map((row) => {
-        const conversion =
-          row.available &&
-          !row.partial &&
-          previous?.available &&
-          !previous.partial &&
-          previous.visits > 0
-            ? row.visits / previous.visits
-            : null;
-        const from = previous?.label;
-        if (!row.optional) previous = row;
-        return (
-          <Box
-            component="li"
-            key={row.key}
-            sx={
-              row.optional ? { borderLeft: "2px dashed", borderColor: "divider", pl: 2 } : undefined
-            }
+    <Stack spacing={2}>
+      <Box>
+        <Typography
+          variant="subtitle2"
+          color="text.secondary"
+        >
+          Конверсия из визита в заказ
+        </Typography>
+        {orderShare !== null ? (
+          <Stack
+            direction="row"
+            sx={{ alignItems: "baseline", flexWrap: "wrap", gap: "2px 12px" }}
           >
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              sx={{ justifyContent: "space-between", gap: 0.5 }}
+            <Typography
+              variant="h4"
+              sx={{ fontWeight: 700, color: "success.dark" }}
             >
-              <Typography variant="subtitle2">
-                {row.label}
-                {row.optional ? " (при показе)" : ""}
-                {row.available && row.partial && (
-                  <Typography
-                    component="span"
-                    variant="caption"
-                    color="text.secondary"
-                  >
-                    {" · Данные с "}
-                    {dayjs(row.available_from).format("DD.MM.YYYY")}
-                  </Typography>
-                )}
-              </Typography>
-              <Typography
-                variant="body2"
-                color="text.secondary"
-              >
-                {row.available ? (
-                  <>
-                    Визиты: {number.format(row.visits)} · События: {number.format(row.events)}
-                    {from ? (
-                      <span title={`От этапа «${from}»`}>
-                        {" · Конверсия: "}
-                        {conversion === null ? "—" : percent.format(conversion)}
-                      </span>
-                    ) : row.visits > 0 && !row.partial ? (
-                      " · 100% визитов"
-                    ) : (
-                      ""
-                    )}
-                  </>
-                ) : (
-                  "Нет данных"
-                )}
-              </Typography>
-            </Stack>
-            {row.available &&
-              !row.partial &&
-              entry?.available &&
-              !entry.partial &&
-              entry.visits > 0 && (
-                <LinearProgress
-                  aria-label={`Доля от всех визитов: ${row.label}`}
-                  variant="determinate"
-                  value={Math.min(100, (row.visits / entry.visits) * 100)}
-                  sx={{
-                    mt: 0.7,
-                    height: 8,
-                    borderRadius: 1,
-                    bgcolor: uiColors.border,
-                    "& .MuiLinearProgress-bar": {
-                      bgcolor: row.key === "purchase" ? "success.main" : uiColors.primary,
-                    },
-                  }}
-                />
-              )}
+              {percent.format(orderShare)}
+            </Typography>
+            <Typography variant="body2">
+              {number.format(purchase.visits)} из {number.format(entry.visits)} визитов
+            </Typography>
+          </Stack>
+        ) : (
+          <Typography variant="body2">
+            {entry?.visits === 0 && entry.available ? "Нет визитов" : "Нет сопоставимых данных"}
+          </Typography>
+        )}
+      </Box>
+      {[...laterStarts].map(([start, labels]) => (
+        <Typography
+          key={start}
+          variant="body2"
+          color="text.secondary"
+        >
+          Данные с {dayjs(start).format("DD.MM.YYYY")}
+          {labels.length === availableRows.length ? "." : ` — ${labels.join(", ")}.`}
+        </Typography>
+      ))}
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "minmax(0, 0.65fr) minmax(0, 1.35fr)",
+            sm: "minmax(0, 1fr) minmax(0, 1fr)",
+          },
+          columnGap: { xs: 1.5, sm: 3 },
+        }}
+      >
+        <FunnelCanvas
+          stages={mandatory}
+          entry={entry}
+        />
+        <Box
+          component="ol"
+          sx={{
+            display: "grid",
+            gridAutoRows: "1fr",
+            listStyle: "none",
+            m: 0,
+            p: 0,
+          }}
+        >
+          {mandatory.map((row) => (
+            <Box
+              key={row.key}
+              component="li"
+              sx={{
+                display: "grid",
+                alignItems: "center",
+                minHeight: 64,
+                py: 0.5,
+                borderBottom: "1px solid",
+                borderColor: "divider",
+                "&:last-of-type": { border: 0 },
+              }}
+            >
+              <StageMetrics row={row} />
+            </Box>
+          ))}
+        </Box>
+      </Box>
+      {stages
+        .filter((row) => row.optional)
+        .map((row) => (
+          <Box
+            key={row.key}
+            sx={{ borderLeft: "2px dashed", borderColor: "divider", pl: 1.5 }}
+          >
+            <Typography
+              variant="caption"
+              color="text.secondary"
+            >
+              Необязательный этап после «{row.base?.label}»
+            </Typography>
+            <StageMetrics row={row} />
           </Box>
-        );
-      })}
+        ))}
     </Stack>
   );
 }
@@ -238,13 +440,13 @@ export default function CheckoutFunnel({ report }) {
       >
         <Typography variant="h6">Воронка сайта от визита до заказа</Typography>
       </AccordionSummary>
-      <AccordionDetails>
+      <AccordionDetails sx={{ maxWidth: 840, mx: "auto" }}>
         <Typography
           variant="body2"
           color="text.secondary"
           sx={{ mb: 2 }}
         >
-          Визиты по городу, периоду и UTM-меткам отчёта. Конверсия — доля визитов от предыдущего
+          Ширина ступени показывает долю от всех визитов, процент — конверсию от предыдущего
           обязательного этапа.
         </Typography>
         {!current ? (
