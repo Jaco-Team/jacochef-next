@@ -119,6 +119,7 @@ export default function CompetitorSources({
       >
         <JacoFieldSwitch
           label="Только активные"
+          slotProps={{ input: { "aria-label": "Только активные" } }}
           checked={Boolean(filters.enabled_only)}
           onChange={(event) => setFilters({ enabled_only: event.target.checked })}
           sx={{ minWidth: 0, width: "100%" }}
@@ -242,8 +243,8 @@ export default function CompetitorSources({
                   <TableCell>{formatValue(source.last_good_run?.snapshot_date)}</TableCell>
                   <TableCell align="right">
                     <Stack
-                      direction={{ xs: "column", md: "row" }}
-                      sx={{ justifyContent: "flex-end", alignItems: { md: "center" }, gap: 1 }}
+                      direction="row"
+                      sx={{ justifyContent: "flex-end", alignItems: "center", gap: 1 }}
                     >
                       <JacoButton
                         tone="secondary"
