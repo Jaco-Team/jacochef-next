@@ -109,6 +109,9 @@ export default function StatSaleYearlyLineChart({
   dateEnd,
   collapsible = false,
   defaultExpanded = true,
+  onExpand,
+  historyPending,
+  historyError,
   resetKey,
   valueSuffix = "шт",
   valueDecimals = 0,
@@ -154,6 +157,9 @@ export default function StatSaleYearlyLineChart({
       valueDecimals={valueDecimals}
       collapsible={collapsible}
       defaultExpanded={defaultExpanded}
+      onExpand={onExpand}
+      historyPending={historyPending}
+      historyError={historyError}
       resetKey={resetKey}
     />
   );

@@ -262,11 +262,6 @@ const MONTH_NAMES_RU = [
   "Декабрь",
 ];
 
-const DYNAMICS_SOURCE_FIELDS = {
-  site: "res_site",
-  cafe: "res_cafe",
-  kc: "res_kc",
-};
 
 const SALE_SOURCE_BY_PARAMETER = {
   сайт: "site",
@@ -515,19 +510,6 @@ const paySourceMaps = (payRes, getMetric) => ({
   }, emptySourceMaps()),
 });
 
-const dynamicsSourceMaps = (dynamicsRes, getMetric) => {
-  if (!dynamicsRes?.st) {
-    return { total: {}, sources: emptySourceMaps() };
-  }
-
-  return {
-    total: mapMonthFacts(dynamicsRes.res, getMetric),
-    sources: SALES_SOURCE_KEYS.reduce((sources, source) => {
-      sources[source] = mapMonthFacts(dynamicsRes[DYNAMICS_SOURCE_FIELDS[source]], getMetric);
-      return sources;
-    }, emptySourceMaps()),
-  };
-};
 
 export const buildScalarMetricView = ({ monthMap, selectedStartIndex, selectedEndIndex }) => {
   const rows = [];
@@ -600,7 +582,6 @@ export const assembleExtraSaleMetrics = ({
   payRes,
   clientsRes,
   saleRes,
-  dynamicsRes,
   selectedStartIndex,
   selectedEndIndex,
 }) => {
@@ -614,11 +595,7 @@ export const assembleExtraSaleMetrics = ({
   }
   const ordersPerActiveBySource = {};
   for (const source of SALES_SOURCE_KEYS) {
-    const dynamicsMonths = dynamicsRes?.st ? dynamicsRes[DYNAMICS_SOURCE_FIELDS[source]] : null;
-    ordersPerActiveBySource[source] = firstMetricMap(
-      mapMonthFacts(payRes?.res_by_source?.[source], ordersPerActiveMetric),
-      mapMonthFacts(dynamicsMonths, ordersPerActiveMetric),
-    );
+    ordersPerActiveBySource[source] = mapMonthFacts(payRes?.res_by_source?.[source], ordersPerActiveMetric);
   }
   const sale = saleRes?.st
     ? buildSaleEfficiencyMaps(saleRes.data_sale_list)
@@ -626,9 +603,6 @@ export const assembleExtraSaleMetrics = ({
   const payEfficiency = paySourceMaps(payRes, efficiencyMetric);
   const payRevenue = paySourceMaps(payRes, revenueMetric);
   const payAverageCheck = paySourceMaps(payRes, averageCheckMetric);
-  const dynamicsEfficiency = dynamicsSourceMaps(dynamicsRes, efficiencyMetric);
-  const dynamicsRevenue = dynamicsSourceMaps(dynamicsRes, revenueMetric);
-  const dynamicsAverageCheck = dynamicsSourceMaps(dynamicsRes, averageCheckMetric);
 
   const metrics = {
     ordersPerActive: viewPair(
@@ -638,40 +612,24 @@ export const assembleExtraSaleMetrics = ({
       selectedEndIndex,
     ),
     efficiency: viewPair(
-      firstMetricMap(sale.total, payEfficiency.total, dynamicsEfficiency.total),
+      firstMetricMap(sale.total, payEfficiency.total),
       {
-        site: firstMetricMap(
-          sale.site,
-          payEfficiency.sources.site,
-          dynamicsEfficiency.sources.site,
-        ),
-        cafe: firstMetricMap(
-          sale.cafe,
-          payEfficiency.sources.cafe,
-          dynamicsEfficiency.sources.cafe,
-        ),
-        kc: firstMetricMap(sale.kc, payEfficiency.sources.kc, dynamicsEfficiency.sources.kc),
+        site: firstMetricMap(sale.site, payEfficiency.sources.site),
+        cafe: firstMetricMap(sale.cafe, payEfficiency.sources.cafe),
+        kc: firstMetricMap(sale.kc, payEfficiency.sources.kc),
       },
       selectedStartIndex,
       selectedEndIndex,
     ),
     revenue: viewPair(
-      firstMetricMap(clients.revenue, payRevenue.total, dynamicsRevenue.total),
-      {
-        site: firstMetricMap(payRevenue.sources.site, dynamicsRevenue.sources.site),
-        cafe: firstMetricMap(payRevenue.sources.cafe, dynamicsRevenue.sources.cafe),
-        kc: firstMetricMap(payRevenue.sources.kc, dynamicsRevenue.sources.kc),
-      },
+      firstMetricMap(clients.revenue, payRevenue.total),
+      payRevenue.sources,
       selectedStartIndex,
       selectedEndIndex,
     ),
     averageCheck: viewPair(
-      firstMetricMap(clients.averageCheck, payAverageCheck.total, dynamicsAverageCheck.total),
-      {
-        site: firstMetricMap(payAverageCheck.sources.site, dynamicsAverageCheck.sources.site),
-        cafe: firstMetricMap(payAverageCheck.sources.cafe, dynamicsAverageCheck.sources.cafe),
-        kc: firstMetricMap(payAverageCheck.sources.kc, dynamicsAverageCheck.sources.kc),
-      },
+      firstMetricMap(clients.averageCheck, payAverageCheck.total),
+      payAverageCheck.sources,
       selectedStartIndex,
       selectedEndIndex,
     ),

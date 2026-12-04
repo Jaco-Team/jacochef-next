@@ -48,6 +48,19 @@ const SALES_METRIC_TABS = [
   { id: "revenue", label: "Выручка" },
 ];
 
+const RESOURCE_METHODS = {
+  accounts: "get_dynamics_pay_accounts",
+  history: "get_dynamics_pay_history",
+  sales: "get_data_sale",
+  clients: "get_data_clients",
+};
+
+const METRIC_RESOURCES = {
+  ordersPerActive: ["accounts"],
+  efficiency: ["sales"],
+  revenue: ["clients", "accounts"],
+};
+
 const ANALYTICS_SOURCE_DEFAULTS = {
   orders: "total",
   rolly: "total",
@@ -108,6 +121,8 @@ class StatSale_Tab_DynamicSale extends React.Component {
       metricTab: "orders",
       headerStickOffset: 48,
       loading: false,
+      showOrdersPerActive: false,
+      resourceErrors: {},
     };
   }
 
@@ -149,14 +164,8 @@ class StatSale_Tab_DynamicSale extends React.Component {
       if (requestEnd.isBefore(currentYearEnd, "month")) requestEnd = currentYearEnd;
     }
 
-    const data = {
-      date_start: requestStart.format("YYYY-MM"),
-      date_end: requestEnd.format("YYYY-MM"),
-      points: point,
-    };
-
-    // export
     if (exp) {
+      if (!this.props.canExport || !this.state.res?.st) return;
       try {
         this.setState({ is_load: true });
 
@@ -164,10 +173,10 @@ class StatSale_Tab_DynamicSale extends React.Component {
           (process.env.NEXT_PUBLIC_API_URL || "https://apichef2.jacochef.ru/api").replace(
             /\/+$/,
             "",
-          ) + "/stat_sale/export_data_dynamics",
+          ) + "/stat_sale/export_sales_dynamics",
           {
-            method: "export_data_dynamics",
-            module: "orders_by_hour",
+            method: "export_sales_dynamics",
+            module: "stat_sale",
             version: 2,
             data: this.state.res,
           },
@@ -242,120 +251,190 @@ class StatSale_Tab_DynamicSale extends React.Component {
       return;
     }
 
-    this.setState({ loading: true });
-
-    let derivedStart = requestStart;
     const historyStart = selectedStart.subtract(1, "year");
-    if (derivedStart.isAfter(historyStart, "month")) derivedStart = historyStart;
-
-    const derivedRange = {
-      date_start: derivedStart.format("YYYY-MM"),
-      date_end: requestEnd.format("YYYY-MM"),
+    if (requestStart.isAfter(historyStart, "month")) requestStart = historyStart;
+    const report = {
+      params: {
+        date_start: requestStart.format("YYYY-MM"),
+        date_end: requestEnd.format("YYYY-MM"),
+        points: point ?? [],
+      },
+      dateStart: date_start,
+      dateEnd: date_end,
+      view: {
+        selectedStartIndex: selectedStart.year() * 12 + selectedStart.month(),
+        selectedEndIndex: selectedEnd.year() * 12 + selectedEnd.month(),
+        currentYear,
+        includesCurrentYear,
+      },
+      responses: {},
+      pending: {},
     };
 
-    const [res, clientsRes, saleRes, dynamicsRes] = await Promise.all([
-      this.props.getData("get_dynamics_pay", { ...data, ...derivedRange }),
-      this.props.getData("get_data_clients", {
-        ...derivedRange,
-        point: point ?? [],
-      }),
-      this.props.getData("get_data_sale", { ...derivedRange, point: point ?? [] }),
-      this.props.getData("get_dynamics", { ...derivedRange, points: point }),
-    ]);
-    this.setState({ loading: false });
-
-    if (res.st) {
-      const selectedStartIndex = selectedStart.year() * 12 + selectedStart.month();
-      const selectedEndIndex = selectedEnd.year() * 12 + selectedEnd.month();
-      const buildView = (monthMap) =>
-        buildDynamicSaleView({
-          monthMap,
-          selectedStartIndex,
-          selectedEndIndex,
-          currentYear,
-          includesCurrentYear,
-        });
-      const totalView = buildView(res.res);
-      const sourceViews = SALES_SOURCE_KEYS.reduce((views, source) => {
-        views[source] = buildView(res.res_by_source?.[source]);
-        return views;
-      }, {});
-      const needsLegacyAccounts = Object.values(res.res ?? {}).some((month) => month.orders_per_active === undefined);
-      const accountHistory = needsLegacyAccounts
-        ? await this.props.getData("get_data_clients", { ...derivedRange, point: point ?? [], include_orders_per_active: true })
-        : clientsRes;
-      const extras = assembleExtraSaleMetrics({
-        payRes: res,
-        clientsRes: accountHistory?.st ? accountHistory : clientsRes,
-        saleRes,
-        dynamicsRes,
-        selectedStartIndex,
-        selectedEndIndex,
-      });
-      const sourceRows = SALES_SOURCE_KEYS.reduce((rows, source) => {
-        rows[source] = {
-          orders: sourceViews[source].orders,
-          rolly: sourceViews[source].rolly,
-          pizza: sourceViews[source].pizza,
-          ordersPerActive: extras.rows.ordersPerActive.sources[source],
-          efficiency: extras.rows.efficiency.sources[source],
-          revenue: extras.rows.revenue.sources[source],
-          averageCheck: extras.rows.averageCheck.sources[source],
-        };
-        return rows;
-      }, {});
-      const annualPlanTotalsBySource = SALES_SOURCE_KEYS.reduce(
-        (totals, source) => ({
-          ...totals,
-          [source]: sourceViews[source].annualPlanTotals,
-        }),
-        { total: totalView.annualPlanTotals },
-      );
-
-      this.setState((prevState) => ({
-        res,
-        pizzaArr: totalView.pizza,
-        rollyArr: totalView.rolly,
-        orderArr: totalView.orders,
-        accountArr: totalView.accounts,
-        ordersPerActiveArr: extras.rows.ordersPerActive.total,
-        efficiencyArr: extras.rows.efficiency.total,
-        revenueArr: extras.rows.revenue.total,
-        averageCheckArr: extras.rows.averageCheck.total,
-        annualPlanTotals: totalView.annualPlanTotals,
-        sourceRows,
-        annualPlanTotalsBySource,
-        pizzaLine: mergeLineMaps(buildMetricLineMap(res.res, "pizza"), res.pizza_line),
-        rollyLine: mergeLineMaps(buildMetricLineMap(res.res, "rolly"), res.rolly_line),
-        ordersLine: mergeLineMaps(buildMetricLineMap(res.res, "orders"), res.orders_line),
-        ordersPerActiveLine: extras.lines.ordersPerActive.total,
-        efficiencyLine: extras.lines.efficiency.total,
-        revenueLine: extras.lines.revenue.total,
-        averageCheckLine: extras.lines.averageCheck.total,
-        linesBySource: SALES_SOURCE_KEYS.reduce((lines, source) => {
-          const monthMap = res.res_by_source?.[source];
-          const fallback = res.lines_by_source?.[source] ?? {};
-
-          lines[source] = {
-            orders: mergeLineMaps(buildMetricLineMap(monthMap, "orders"), fallback.orders),
-            rolly: mergeLineMaps(buildMetricLineMap(monthMap, "rolly"), fallback.rolly),
-            pizza: mergeLineMaps(buildMetricLineMap(monthMap, "pizza"), fallback.pizza),
-            ordersPerActive: extras.lines.ordersPerActive.sources[source],
-            efficiency: extras.lines.efficiency.sources[source],
-            revenue: extras.lines.revenue.sources[source],
-            averageCheck: extras.lines.averageCheck.sources[source],
-          };
-          return lines;
-        }, {}),
-        analyticsSources: { ...ANALYTICS_SOURCE_DEFAULTS },
-        expandedTableYears: {},
-        expandedTableMonths: {},
-        analyticsResetKey: prevState.analyticsResetKey + 1,
-      }));
-    } else {
-      this.props.openAlert(res.st, res.text);
+    this.report = report;
+    this.setState({ loading: true, res: {}, resourceErrors: {}, showOrdersPerActive: false });
+    const res = await this.props.getData("get_dynamics_pay", {
+      ...report.params,
+      include_history: false,
+      include_account_metrics: false,
+    }, { background: true });
+    if (this.report !== report) return;
+    if (!res?.st) {
+      this.setState({ loading: false });
+      this.props.openAlert(false, res?.text || "Не удалось загрузить динамику продаж");
+      return;
     }
+
+    report.pay = res;
+    const total = buildDynamicSaleView({ monthMap: res.res, ...report.view });
+    const sourceRows = {};
+    const annualPlanTotalsBySource = { total: total.annualPlanTotals };
+    for (const source of SALES_SOURCE_KEYS) {
+      const view = buildDynamicSaleView({ monthMap: res.res_by_source?.[source], ...report.view });
+      sourceRows[source] = { orders: view.orders, rolly: view.rolly, pizza: view.pizza };
+      annualPlanTotalsBySource[source] = view.annualPlanTotals;
+    }
+    this.setState((prev) => ({
+      res,
+      loading: false,
+      orderArr: total.orders,
+      rollyArr: total.rolly,
+      pizzaArr: total.pizza,
+      accountArr: total.accounts,
+      sourceRows,
+      annualPlanTotals: total.annualPlanTotals,
+      annualPlanTotalsBySource,
+      ...this.buildChartLines(report),
+      ordersPerActiveArr: [],
+      efficiencyArr: [],
+      revenueArr: [],
+      averageCheckArr: [],
+      ordersPerActiveLine: {},
+      efficiencyLine: {},
+      revenueLine: {},
+      averageCheckLine: {},
+      analyticsSources: { ...ANALYTICS_SOURCE_DEFAULTS },
+      expandedTableYears: {},
+      expandedTableMonths: {},
+      analyticsResetKey: prev.analyticsResetKey + 1,
+    }), () => this.loadMetric(this.state.metricTab));
   };
+
+
+  componentWillUnmount() {
+    this.report = null;
+  }
+
+  buildChartLines(report) {
+    const { pay, responses } = report;
+    const history = responses.history ?? pay;
+    const linesFor = (months, fallback) => Object.fromEntries(
+      ["orders", "rolly", "pizza"].map((metric) => [
+        metric, mergeLineMaps(buildMetricLineMap(months, metric), fallback?.[metric]),
+      ]),
+    );
+    const total = linesFor(pay.res, {
+      orders: history.orders_line, rolly: history.rolly_line, pizza: history.pizza_line,
+    });
+    const linesBySource = Object.fromEntries(SALES_SOURCE_KEYS.map((source) => [
+      source, linesFor(pay.res_by_source?.[source], history.lines_by_source?.[source]),
+    ]));
+    return { ordersLine: total.orders, rollyLine: total.rolly, pizzaLine: total.pizza, linesBySource };
+  }
+
+  buildExtraState(report, prev) {
+    const { pay, responses, view } = report;
+    const accounts = responses.accounts;
+    const mergeMonths = (base = {}, additional = {}) => Object.fromEntries(
+      Object.entries(base).map(([month, values]) => [month, { ...values, ...additional[month] }]),
+    );
+    const payRes = accounts ? {
+      ...pay,
+      res: mergeMonths(pay.res, accounts.res),
+      res_by_source: Object.fromEntries(SALES_SOURCE_KEYS.map((source) => [
+        source, mergeMonths(pay.res_by_source?.[source], accounts.res_by_source?.[source]),
+      ])),
+    } : pay;
+    const extras = assembleExtraSaleMetrics({
+      payRes, clientsRes: responses.clients, saleRes: responses.sales, ...view,
+    });
+    const next = { sourceRows: {}, linesBySource: {} };
+    for (const source of SALES_SOURCE_KEYS) {
+      next.sourceRows[source] = { ...prev.sourceRows[source] };
+      next.linesBySource[source] = { ...prev.linesBySource[source] };
+    }
+    for (const [metric, rows] of Object.entries(extras.rows)) {
+      next[metric + "Arr"] = rows.total;
+      next[metric + "Line"] = extras.lines[metric].total;
+      for (const source of SALES_SOURCE_KEYS) {
+        next.sourceRows[source][metric] = rows.sources[source];
+        next.linesBySource[source][metric] = extras.lines[metric].sources[source];
+      }
+    }
+    return next;
+  }
+
+  loadResource = (key) => {
+    const report = this.report;
+    if (!report?.pay || report.responses[key]) return;
+    if (report.pending[key]) return report.pending[key];
+    this.setState((prev) => ({ resourceErrors: { ...prev.resourceErrors, [key]: null } }));
+    const { date_start, date_end, points } = report.params;
+    const params = key === "clients" || key === "sales"
+      ? { date_start, date_end, point: points }
+      : key === "history" ? { points } : report.params;
+    report.pending[key] = (async () => {
+      try {
+        const res = await this.props.getData(RESOURCE_METHODS[key], params, { background: true });
+        if (this.report !== report) return;
+        if (!res?.st) throw new Error(res?.text || "Не удалось загрузить данные");
+        report.responses[key] = res;
+        this.setState((prev) => {
+          if (this.report !== report) return null;
+          if (key !== "history") return this.buildExtraState(report, prev);
+          const lines = this.buildChartLines(report);
+          for (const source of SALES_SOURCE_KEYS) {
+            lines.linesBySource[source] = { ...prev.linesBySource[source], ...lines.linesBySource[source] };
+          }
+          return lines;
+        });
+      } catch (error) {
+        if (this.report === report) this.setState((prev) => ({
+          resourceErrors: { ...prev.resourceErrors, [key]: error.message || "Не удалось загрузить данные" },
+        }));
+      } finally {
+        delete report.pending[key];
+      }
+    })();
+    return report.pending[key];
+  };
+
+  loadHistory = () => this.loadResource("history");
+
+  loadMetric = (metric) => Promise.all((METRIC_RESOURCES[metric] ?? []).map(this.loadResource));
+
+  changeMetric = (metric) => {
+    this.setState({ metricTab: metric });
+    return this.loadMetric(metric);
+  };
+
+  toggleOrdersPerActive = () => {
+    const show = !this.state.showOrdersPerActive;
+    this.setState({ showOrdersPerActive: show });
+    if (show) return this.loadResource("accounts");
+  };
+
+  renderPending(keys) {
+    const missing = keys.filter((key) => !this.report?.responses[key]);
+    if (!missing.length) return null;
+    const error = missing.map((key) => this.state.resourceErrors[key]).find(Boolean);
+    return (
+      <Grid size={12} role="status">
+        <Typography color="text.secondary">{error || "Загрузка данных…"}</Typography>
+        {error && <Button onClick={() => missing.forEach(this.loadResource)}>Повторить</Button>}
+      </Grid>
+    );
+  }
 
   changePoints(data, event, value) {
     this.setState({
@@ -948,7 +1027,9 @@ class StatSale_Tab_DynamicSale extends React.Component {
       (row) => row?.planQty !== null && row?.planQty !== undefined && row?.planQty !== "",
     );
     const hasChartRows = hasPlan || selectedRows.some((row) => row.factQty != null);
-    const hasChartData = hasChartRows || Object.keys(selectedLine).length > 0;
+    const hasRemoteHistory = ["orders", "rolly", "pizza"].includes(metric);
+    const hasYearlyChart = hasRemoteHistory || Object.keys(selectedLine).length > 0;
+    const hasChartData = hasChartRows || hasYearlyChart;
     const tableSourceRows = SALES_SOURCE_KEYS.reduce((result, source) => {
       result[source] = this.state.sourceRows?.[source]?.[metric] ?? [];
       return result;
@@ -975,12 +1056,15 @@ class StatSale_Tab_DynamicSale extends React.Component {
             </Box>
           </Grid>
         ) : null}
-        {Object.keys(selectedLine).length ? (
+        {hasYearlyChart ? (
           <StatSaleYearlyLineChart
             rawData={selectedLine}
             title={yearlyTitle}
-            dateStart={this.state.date_start}
-            dateEnd={this.state.date_end}
+            dateStart={this.report.dateStart}
+            dateEnd={this.report.dateEnd}
+            onExpand={hasRemoteHistory ? this.loadHistory : undefined}
+            historyPending={hasRemoteHistory && !this.report.responses.history}
+            historyError={hasRemoteHistory && this.state.resourceErrors.history}
             collapsible
             defaultExpanded={false}
             resetKey={analyticsResetKey}
@@ -1048,7 +1132,7 @@ class StatSale_Tab_DynamicSale extends React.Component {
       >
         <JacoCompactTabs
           value={this.state.metricTab}
-          onChange={(_event, value) => this.setState({ metricTab: value })}
+          onChange={(_event, value) => this.changeMetric(value)}
           items={SALES_METRIC_TABS}
           variant="scrollable"
           scrollButtons="auto"
@@ -1077,6 +1161,15 @@ class StatSale_Tab_DynamicSale extends React.Component {
   renderActiveSalesMetric() {
     const headerContent = this.renderMetricHeader();
     const { metricTab, accountArr } = this.state;
+    const pending = this.renderPending(METRIC_RESOURCES[metricTab] ?? []);
+    if (pending) {
+      return (
+        <>
+          <Grid size={12}>{headerContent}</Grid>
+          {pending}
+        </>
+      );
+    }
 
     if (metricTab === "rolly") {
       return this.renderSalesMetric({
@@ -1199,7 +1292,12 @@ class StatSale_Tab_DynamicSale extends React.Component {
           tableOptions: { planFulfillment: true },
           headerContent,
         })}
-        {this.renderSalesMetric({
+        <Grid size={12}>
+          <Button onClick={this.toggleOrdersPerActive} aria-expanded={this.state.showOrdersPerActive}>
+            {this.state.showOrdersPerActive ? "Скрыть" : "Показать"} заказы на активный аккаунт
+          </Button>
+        </Grid>
+        {this.state.showOrdersPerActive && (this.renderPending(METRIC_RESOURCES.ordersPerActive) || this.renderSalesMetric({
           metric: "ordersPerActive",
           title: "Заказы на активный аккаунт",
           totalRows: this.state.ordersPerActiveArr,
@@ -1218,24 +1316,14 @@ class StatSale_Tab_DynamicSale extends React.Component {
             quantityHeader: "Значение",
             dynamicsHeader: "Динамика",
           },
-        })}
+        }))}
       </>
     );
   }
 
   render() {
     const { activeTab } = this.props;
-    const {
-      loading,
-      pizzaArr,
-      rollyArr,
-      orderArr,
-      accountArr,
-      ordersPerActiveArr,
-      efficiencyArr,
-      revenueArr,
-      averageCheckArr,
-    } = this.state;
+    const { loading } = this.state;
 
     return (
       <Grid
@@ -1286,17 +1374,7 @@ class StatSale_Tab_DynamicSale extends React.Component {
                 {loading ? "Загрузка..." : "Показать"}
               </Button>
             </Grid>
-            {this.state.res?.st ||
-            orderArr.length ||
-            rollyArr.length ||
-            pizzaArr.length ||
-            accountArr.length ||
-            ordersPerActiveArr.length ||
-            efficiencyArr.length ||
-            revenueArr.length ||
-            averageCheckArr.length
-              ? this.renderActiveSalesMetric()
-              : null}
+            {this.state.res?.st ? this.renderActiveSalesMetric() : null}
           </Grid>
         </TabPanel>
       </Grid>
