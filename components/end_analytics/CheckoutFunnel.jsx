@@ -23,6 +23,63 @@ const devices = [
 const number = new Intl.NumberFormat("ru-RU");
 const percent = new Intl.NumberFormat("ru-RU", { style: "percent", maximumFractionDigits: 1 });
 const sourceKey = (group) => JSON.stringify([group.source, group.medium]);
+const utmFilters = ["src_source", "src_medium", "src_campaign", "src_term", "src_content"];
+
+function stageCounts(row) {
+  const visits = number.format(row.visits);
+  const events = number.format(row.events);
+  const visitLabel = row.key === "purchase" ? "Визиты с заказом" : "Визиты";
+  return `${visitLabel} ${visits} · ${row.eventLabel} ${events}`;
+}
+
+function methodCounts(counts) {
+  return `Карта ${number.format(counts.bank_card)} · СБП ${number.format(counts.sbp)}`;
+}
+
+function hasMethodCounts(counts) {
+  return counts?.bank_card != null && counts?.sbp != null;
+}
+
+function OnlinePayments({ payments, groups, allGroups, hasUtm }) {
+  if (!payments?.available) {
+    return <Typography variant="body2" color="text.secondary">Данные об онлайн-оплатах недоступны.</Typography>;
+  }
+  const matched = { bank_card: 0, sbp: 0 };
+  const complete = groups.every((group) => hasMethodCounts(group.payments));
+  if (complete) {
+    for (const group of groups) {
+      matched.bank_card += Number(group.payments.bank_card);
+      matched.sbp += Number(group.payments.sbp);
+    }
+  }
+  const showUnmatched = allGroups && !hasUtm && hasMethodCounts(payments.unmatched);
+  const showIncomplete = allGroups && hasMethodCounts(payments.incomplete);
+  return (
+    <Stack spacing={1.5}>
+      <Box sx={{ borderLeft: "3px solid", borderColor: "success.main", pl: 1.5 }}>
+        <Typography variant="subtitle2">
+          Из них оплачено онлайн · {complete ? number.format(matched.bank_card + matched.sbp) : "Нет данных"}
+        </Typography>
+        {complete && <Typography variant="body2">{methodCounts(matched)}</Typography>}
+      </Box>
+      {(showIncomplete || showUnmatched) && (
+        <Stack spacing={0.5}>
+          <Typography variant="subtitle2">Оплаты вне воронки</Typography>
+          {showIncomplete && (
+            <Typography variant="body2" color="text.secondary">
+              С визитом без полной последовательности этапов · {methodCounts(payments.incomplete)}
+            </Typography>
+          )}
+          {showUnmatched && (
+            <Typography variant="body2" color="text.secondary">
+              Без однозначной привязки к визиту (по дате списания) · {methodCounts(payments.unmatched)}
+            </Typography>
+          )}
+        </Stack>
+      )}
+    </Stack>
+  );
+}
 
 function visitShare(row, base) {
   if (!row.available || !base?.available || base.visits === 0 || row.start !== base.start)
@@ -96,14 +153,13 @@ function FunnelCanvas({ stages, entry }) {
         series.links.template.setAll({ height: 2, fillOpacity: 0 });
         series.slices.template.setAll({
           templateField: "sliceSettings",
-          tooltipText: "{category}\nВизиты {formattedVisits} · События {formattedEvents}",
+          tooltipText: "{category}\n{countsText}",
         });
         series.data.setAll(
           run.rows.map((row) => ({
             label: row.label,
             visits: row.visits,
-            formattedVisits: number.format(row.visits),
-            formattedEvents: number.format(row.events),
+            countsText: stageCounts(row),
             sliceSettings: { fill: am5.color(stageColors[row.key]) },
           })),
         );
@@ -180,9 +236,7 @@ function StageMetrics({ row }) {
         color="text.secondary"
         sx={{ mt: 0.3 }}
       >
-        {row.available
-          ? `Визиты ${number.format(row.visits)} · События ${number.format(row.events)}`
-          : "Нет данных"}
+        {row.available ? stageCounts(row) : "Нет данных"}
       </Typography>
       {note && (
         <Typography
@@ -196,7 +250,7 @@ function StageMetrics({ row }) {
   );
 }
 
-function FunnelChart({ steps, groups, device, dateStart }) {
+function FunnelChart({ steps, groups, device, dateStart, purchaseLabel, children }) {
   const rows = steps
     .filter((step) => step.key !== "fulfillment" || device === "desktop")
     .map((step) => {
@@ -210,6 +264,7 @@ function FunnelChart({ steps, groups, device, dateStart }) {
         ...step,
         visits,
         events,
+        eventLabel: step.key === "purchase" ? purchaseLabel : "События",
         start: step.available_from > dateStart ? step.available_from : dateStart,
       };
     });
@@ -314,6 +369,7 @@ function FunnelChart({ steps, groups, device, dateStart }) {
           ))}
         </Box>
       </Box>
+      {children}
       {stages
         .filter((row) => row.optional)
         .map((row) => (
@@ -334,7 +390,7 @@ function FunnelChart({ steps, groups, device, dateStart }) {
   );
 }
 
-function Breakdown({ data, dateStart }) {
+function Breakdown({ data, dateStart, filters }) {
   const [device, setDevice] = useState("all");
   const [source, setSource] = useState("all");
   const deviceGroups = data.groups.filter((group) => device === "all" || group.device === device);
@@ -353,6 +409,14 @@ function Breakdown({ data, dateStart }) {
     .map((item) => ({ id: item.id, name: `${item.name} · ${number.format(item.visits)}` }));
   const selectedGroups = deviceGroups.filter(
     (group) => source === "all" || sourceKey(group) === source,
+  );
+  const paymentSummary = (
+    <OnlinePayments
+      payments={data.payments}
+      groups={selectedGroups}
+      allGroups={device === "all" && source === "all"}
+      hasUtm={utmFilters.some((key) => Boolean(filters[key]?.length))}
+    />
   );
   return (
     <Stack spacing={2}>
@@ -381,13 +445,19 @@ function Breakdown({ data, dateStart }) {
           groups={selectedGroups}
           device={device}
           dateStart={dateStart}
-        />
+          purchaseLabel={data.payments?.available ? "Покупки" : "События покупки"}
+        >
+          {paymentSummary}
+        </FunnelChart>
       ) : (
-        <Typography variant="body2">
-          {data.steps.find((step) => step.key === "visits")?.available
-            ? "За выбранный период и с этими фильтрами визитов нет."
-            : "Нет данных за выбранный период."}
-        </Typography>
+        <>
+          <Typography variant="body2">
+            {data.steps.find((step) => step.key === "visits")?.available
+              ? "За выбранный период и с этими фильтрами визитов нет."
+              : "Нет данных за выбранный период."}
+          </Typography>
+          {paymentSummary}
+        </>
       )}
     </Stack>
   );
@@ -469,6 +539,7 @@ export default function CheckoutFunnel({ report }) {
           <Breakdown
             data={current.data}
             dateStart={report.dateStart}
+            filters={report.filters}
           />
         )}
       </AccordionDetails>
