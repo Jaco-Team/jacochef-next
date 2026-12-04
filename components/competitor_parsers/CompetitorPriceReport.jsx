@@ -186,11 +186,10 @@ export default function CompetitorPriceReport({ api, onError }) {
   const [proposals, setProposals] = useState([]);
   const [reviewPage, setReviewPage] = useState(0);
   const [reviewItem, setReviewItem] = useState(null);
-  const [showStaleProposals, setShowStaleProposals] = useState(false);
   const visibleProposals = proposals.filter(
     (proposal) =>
       (!reviewItem || String(proposal.jaco_item?.id) === String(reviewItem.id)) &&
-      (showStaleProposals || proposal.is_current),
+      proposal.is_current,
   );
 
   const reviewPageCount = Math.max(1, Math.ceil(visibleProposals.length / 20));
@@ -280,7 +279,6 @@ export default function CompetitorPriceReport({ api, onError }) {
       setProposals(res.proposals || []);
       setReviewPage(0);
       setReviewItem(item);
-      setShowStaleProposals(false);
       setSelectedRow(null);
       setHistoryOffer(null);
       setReviewOpen(true);
@@ -653,18 +651,6 @@ export default function CompetitorPriceReport({ api, onError }) {
             tone="warning"
             variant="soft"
           />
-          <FormControlLabel
-            control={
-              <Switch
-                checked={showStaleProposals}
-                onChange={(event) => {
-                  setShowStaleProposals(event.target.checked);
-                  setReviewPage(0);
-                }}
-              />
-            }
-            label="Показать устаревшие"
-          />
         </Box>
         {reviewBusy ? (
           <CircularProgress aria-label="Обновление очереди сопоставлений" />
@@ -767,14 +753,15 @@ export default function CompetitorPriceReport({ api, onError }) {
               >
                 {decisionLabel(proposal.decision)}. {proposal.reason}
               </Typography>
-              {!proposal.is_current && (
-                <Typography
-                  variant="body2"
-                  color="warning.main"
-                >
-                  Данные устарели или недоступны для подтверждения.
-                </Typography>
-              )}
+              {proposal.comparison_eligibility?.status === "manual" &&
+                proposal.comparison_eligibility.reasons?.length > 0 && (
+                  <Typography
+                    variant="body2"
+                    sx={{ color: "warning.main", mb: 1 }}
+                  >
+                    Нужна проверка: {proposal.comparison_eligibility.reasons.join(" ")}
+                  </Typography>
+                )}
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1 }}>
                 <JacoButton
                   disabled={

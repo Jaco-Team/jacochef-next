@@ -41,9 +41,17 @@ function makeTree(categories, items) {
     else root.push(node);
   }
   for (const item of items) {
-    const secondaryId = Number(item.category_id2);
-    const primaryId = Number(item.category_id);
-    const node = secondaryId > 0 ? nodes.get(secondaryId) : nodes.get(primaryId);
+    let node;
+    if (item.category_source === "category" && item.category_key && item.category) {
+      node = nodes.get(item.category_key);
+      if (!node) {
+        node = { id: item.category_key, name: item.category, children: [], items: [] };
+        nodes.set(item.category_key, node);
+        root.push(node);
+      }
+    } else if (item.category_source === "category_new" || item.category_source === undefined) {
+      node = nodes.get(Number(item.category_id2));
+    }
     (node || orphan).items.push(item);
   }
   if (orphan.items.length) root.push(orphan);
