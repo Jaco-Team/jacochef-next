@@ -26,7 +26,7 @@ import axios from "axios";
 import { credentialsConfig, getAuthHeaders } from "@/src/api_new";
 import StatSaleYearlyLineChart from "@/components/stat_sale/StatSaleYearlyLineChart";
 import StatSalePlanFactLineChart from "@/components/stat_sale/StatSalePlanFactLineChart";
-import { formatAccountNumber } from "./dashboard/dashboardFormat";
+import { formatAccountCoverage, formatAccountNumber } from "./dashboard/dashboardFormat";
 import { JacoCompactTabs, JacoSegmentedTabs } from "@/design-system/shared/ui";
 import {
   assembleExtraSaleMetrics,
@@ -754,7 +754,7 @@ class StatSale_Tab_DynamicSale extends React.Component {
           </TableCell>
           {showCoverage && (
             <TableCell sx={{ ...bodyCellSx, backgroundColor: rowBackground }}>
-              {formatAccountNumber(row.coverage)}
+              {formatAccountCoverage(row.coverage)}
             </TableCell>
           )}
           {showFactYoY && (

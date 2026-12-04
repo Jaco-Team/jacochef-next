@@ -6,15 +6,18 @@ export const NEGATIVE_COLOR = uiColors.danger;
 export const METRIC_KEYS = ["orders", "rolls", "pizza", "revenue", "avg_check", "orders_per_client"];
 
 const intFormatter = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
-const accountFormatter = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const decimalFormatters = {};
 
 export function formatAccountNumber(value) {
-  return value == null ? "—" : accountFormatter.format(value);
+  return value == null ? "—" : formatDecimal(value, 2);
+}
+
+export function formatAccountCoverage(value, suffix = "") {
+  return value == null ? "—" : `${formatPercent(value)}${suffix}`;
 }
 
 export function accountCoverageText(value) {
-  return value == null ? "Охват —" : `Охват ${formatAccountNumber(value)}%`;
+  return `Охват ${formatAccountCoverage(value, "%")}`;
 }
 
 export function formatInt(value) {

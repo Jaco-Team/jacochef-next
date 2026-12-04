@@ -11,7 +11,7 @@ import Typography from "@mui/material/Typography";
 
 import { uiColors } from "@/design-system/shared/ui";
 
-import { changeColor, formatAccountNumber, formatChange, formatInt, formatPercent } from "./dashboardFormat";
+import { changeColor, formatAccountCoverage, formatChange, formatInt, formatPercent } from "./dashboardFormat";
 
 const headCellSx = {
   py: 1.25,
@@ -181,7 +181,7 @@ export default function DashboardSalesTable({
                 sx={cellSx}
               >
                 {showCoverage
-                  ? formatAccountNumber(row.coverage)
+                  ? formatAccountCoverage(row.coverage)
                   : isEmpty(row.shareRounded ?? row.share) ? "—" : formatPercent(row.shareRounded ?? row.share)}
               </TableCell>
               <TableCell
