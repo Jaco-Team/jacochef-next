@@ -332,7 +332,7 @@ export const DEMO_PAYMENTS = {
   ],
   chart: {
     title: "Успешные оплаты по способам",
-    subtitle: "по дням, подтверждено webhook",
+    subtitle: "по дате списания ЮKassa",
     series: [
       { key: "bank_card", label: "Карта", color: "#3B82F6" },
       { key: "sbp", label: "СБП", color: "#F59E0B" },
@@ -347,7 +347,7 @@ export const DEMO_PAYMENTS = {
         { label: "Платёж создан в ЮKassa", count: 2280, rate_label: "98,4% от шага выше" },
         { label: "Форма оплаты показана", count: 2238, rate_label: "98,2% от шага выше" },
         { label: "Виджет: success", count: 2063, rate_label: "92,1% от шага выше" },
-        { label: "Оплата подтверждена webhook", count: 2041, rate_label: "98,9% от шага выше" },
+        { label: "Оплачено", count: 2041, rate_label: "98,9% от шага выше" },
       ],
     },
     bank_card: {
@@ -356,7 +356,7 @@ export const DEMO_PAYMENTS = {
         { label: "Платёж создан в ЮKassa", count: 1758, rate_label: "98,5% от шага выше" },
         { label: "Форма оплаты показана", count: 1724, rate_label: "98,1% от шага выше" },
         { label: "Виджет: success", count: 1610, rate_label: "93,4% от шага выше" },
-        { label: "Оплата подтверждена webhook", count: 1590, rate_label: "98,8% от шага выше" },
+        { label: "Оплачено", count: 1590, rate_label: "98,8% от шага выше" },
       ],
     },
     sbp: {
@@ -365,7 +365,7 @@ export const DEMO_PAYMENTS = {
         { label: "Платёж создан в ЮKassa", count: 522, rate_label: "98,1% от шага выше" },
         { label: "Форма оплаты показана", count: 514, rate_label: "98,5% от шага выше" },
         { label: "Виджет: success", count: 453, rate_label: "88,1% от шага выше" },
-        { label: "Оплата подтверждена webhook", count: 451, rate_label: "99,6% от шага выше" },
+        { label: "Оплачено", count: 451, rate_label: "99,6% от шага выше" },
       ],
     },
   },

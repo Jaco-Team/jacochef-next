@@ -199,6 +199,7 @@ export default function SiteStepConversion() {
         {tab === "payments" ? (
           <PaymentsTab
             data={screens.payments}
+            showSbpExperiment={filters.payment_method === "all"}
             onRowClick={(row) => openFlow(row, "payments")}
           />
         ) : null}
