@@ -1,5 +1,6 @@
-import { Box, Stack, Switch, Typography } from "@mui/material";
+import { Box, Stack, Typography } from "@mui/material";
 import { uiColors, uiControl, uiRadii, uiTypography } from "../tokens";
+import JacoSwitch from "./JacoSwitch";
 
 export default function JacoFieldSwitch({
   label,
@@ -7,6 +8,7 @@ export default function JacoFieldSwitch({
   onChange,
   labelAction = null,
   action = null,
+  size = "small",
   sx,
   ...props
 }) {
@@ -45,10 +47,10 @@ export default function JacoFieldSwitch({
           flexShrink: 0,
         }}
       >
-        <Switch
+        <JacoSwitch
           checked={checked}
           onChange={onChange}
-          size="small"
+          size={size}
           color="error"
           {...props}
         />

@@ -378,6 +378,7 @@ export function FieldSwitchConstrainedWidth() {
       >
         <JacoFieldSwitch
           label="Только активные"
+          size="small"
           checked={checked}
           onChange={(event) => setChecked(event.target.checked)}
           slotProps={{ input: { "aria-label": "Только активные" } }}

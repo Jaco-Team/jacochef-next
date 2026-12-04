@@ -5,6 +5,7 @@ import Link from "next/link";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import {
   Chip,
   Stack,
@@ -56,6 +57,7 @@ export default function CompetitorSources({
 }) {
   const [historySource, setHistorySource] = useState(null);
   const [saving, setSaving] = useState(null);
+  const [searchResetKey, setSearchResetKey] = useState(0);
 
   const updateSource = async (source, patch) => {
     setSaving(source.code);
@@ -91,11 +93,21 @@ export default function CompetitorSources({
         >
           <JacoButton
             tone="secondary"
-            onClick={() => setFilters({ enabled_only: true, search: "", city_id: "" })}
+            onClick={() => {
+              setSearchResetKey((value) => value + 1);
+              setFilters({ enabled_only: true, search: "", city_id: "" });
+            }}
           >
             Сбросить
           </JacoButton>
-          <JacoButton onClick={onRefresh}>Обновить</JacoButton>
+          <Tooltip title="Обновить данные">
+            <JacoIconButton
+              aria-label="Обновить данные"
+              onClick={onRefresh}
+            >
+              <RefreshIcon />
+            </JacoIconButton>
+          </Tooltip>
           <JacoExcelButton
             appearance="filled"
             label="Экспорт всех данных в Excel"
@@ -119,6 +131,7 @@ export default function CompetitorSources({
       >
         <JacoFieldSwitch
           label="Только активные"
+          size="small"
           slotProps={{ input: { "aria-label": "Только активные" } }}
           checked={Boolean(filters.enabled_only)}
           onChange={(event) => setFilters({ enabled_only: event.target.checked })}
@@ -137,6 +150,9 @@ export default function CompetitorSources({
           sx={{ minWidth: 0, width: "100%" }}
         />
         <JacoSearchField
+          key={searchResetKey}
+          debounceMs={350}
+          minLength={2}
           label="Поиск"
           placeholder="Поиск по названию"
           value={filters.search}
@@ -159,7 +175,7 @@ export default function CompetitorSources({
               <TableCell>Товаров</TableCell>
               <TableCell>Ошибок</TableCell>
               <TableCell>Попытка</TableCell>
-              <TableCell>Последний пригодный снимок</TableCell>
+              <TableCell>Последний</TableCell>
               <TableCell align="right">Действия</TableCell>
             </TableRow>
           </TableHead>
@@ -194,6 +210,7 @@ export default function CompetitorSources({
                   <TableCell>{formatValue(source.city_name)}</TableCell>
                   <TableCell>
                     <JacoSwitch
+                      size="small"
                       checked={Boolean(source.is_enabled)}
                       disabled={!canEdit || Boolean(saving)}
                       onChange={(event) =>

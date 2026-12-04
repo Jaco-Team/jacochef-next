@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Backdrop, CircularProgress, useMediaQuery } from "@mui/material";
+import { Backdrop, CircularProgress } from "@mui/material";
 import Grid from "@mui/material/Grid";
 
 import { JacoAlert, JacoSegmentedTabs } from "@/design-system/shared/ui";
@@ -20,9 +20,8 @@ import { useConfirm } from "@/src/hooks/useConfirm";
 const tabContentSx = { p: { xs: 2, sm: 3 }, minWidth: 0 };
 
 export default function CompetitorParsersPage() {
-  const isMobile = useMediaQuery((theme) => theme.breakpoints.down("sm"));
   const { isAlert, showAlert, closeAlert, alertStatus, alertMessage } = useMyAlert();
-  const [tab, setTab] = useState("sources");
+  const [tab, setTab] = useState("comparison");
   const [sourceJobs, setSourceJobs] = useState([]);
 
   const module = useCompetitorParsersStore((s) => s.module);
@@ -299,17 +298,15 @@ export default function CompetitorParsersPage() {
         >
           <JacoSegmentedTabs
             size="compact"
-            variant={isMobile ? "scrollable" : "fullWidth"}
-            scrollButtons="auto"
-            allowScrollButtonsMobile
-            tabSx={isMobile ? { flexShrink: 0, whiteSpace: "nowrap" } : undefined}
+            variant="fullWidth"
+            tabSx={{ flex: 1, whiteSpace: "normal", px: { xs: 0.5, sm: 2 } }}
             value={tab}
             onChange={(_, value) => {
               setTab(value);
             }}
             items={[
-              { id: "sources", label: "Сайты" },
               { id: "comparison", label: "Сравнение цен" },
+              { id: "sources", label: "Сайты" },
               { id: "summary", label: "Категории" },
               { id: "ads", label: "Реклама" },
             ]}
