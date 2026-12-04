@@ -33,6 +33,14 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
+import {
+  buildDepartmentForest,
+  buildGroupModel,
+  groupNodeKey,
+  itemGroupKey,
+  moveHierarchy,
+  unitKeyOf,
+} from "./employeeHierarchyMoves.mjs";
 
 const POSITION_WIDTH = 230;
 const POSITION_GAP = 8;
@@ -45,81 +53,8 @@ const CONNECTOR_COLOR = "rgba(71, 85, 105, 0.72)";
 
 const clampZoom = (value) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
 
-const unitKeyOf = (unitId) =>
-  unitId === null || unitId === undefined ? "without_unit" : String(unitId);
-
-const createGroupKey = () =>
-  `group_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-
-const sortMembers = (members) =>
-  [...members].sort(
-    (left, right) =>
-      Number(left.sort ?? 0) - Number(right.sort ?? 0) ||
-      String(left.name ?? "").localeCompare(String(right.name ?? ""), "ru"),
-  );
-
-const itemGroupKey = (item) => String(item.group_key || `legacy_level_${Number(item.level ?? 0)}`);
-
-const itemParentGroupKey = (item) => {
-  if (Object.prototype.hasOwnProperty.call(item, "parent_group_key")) {
-    return item.parent_group_key ? String(item.parent_group_key) : null;
-  }
-
-  const level = Number(item.level ?? 0);
-  return level > 0 ? `legacy_level_${level - 1}` : null;
-};
-
-const unitParentGroupKey = (unit) =>
-  unit?.parent_group_key ? String(unit.parent_group_key) : null;
-
-const unitParentUnitKey = (unit) =>
-  unit?.parent_unit_id === null || unit?.parent_unit_id === undefined
-    ? null
-    : unitKeyOf(unit.parent_unit_id);
-
-const groupNodeKey = (unitKey, groupKey) => `${unitKey}|${groupKey}`;
-
 const buildModel = (items, isCollapsed = () => false) => {
-  const groups = new Map();
-
-  items.forEach((item) => {
-    const key = itemGroupKey(item);
-
-    if (!groups.has(key)) {
-      groups.set(key, {
-        key,
-        parentKey: itemParentGroupKey(item),
-        sort: Number(item.group_sort ?? 0),
-        members: [],
-      });
-    }
-
-    groups.get(key).members.push(item);
-  });
-
-  groups.forEach((group) => {
-    group.members = sortMembers(group.members);
-    if (group.parentKey && !groups.has(group.parentKey)) group.parentKey = null;
-  });
-
-  const children = new Map();
-
-  groups.forEach((group) => {
-    const parentKey = group.parentKey || "root";
-    if (!children.has(parentKey)) children.set(parentKey, []);
-    children.get(parentKey).push(group);
-  });
-
-  children.forEach((groupItems) => {
-    groupItems.sort(
-      (left, right) =>
-        left.sort - right.sort ||
-        String(left.members[0]?.name ?? "").localeCompare(
-          String(right.members[0]?.name ?? ""),
-          "ru",
-        ),
-    );
-  });
+  const { groups, children, roots } = buildGroupModel(items);
 
   const layouts = new Map();
   const measure = (group, path = new Set()) => {
@@ -155,7 +90,6 @@ const buildModel = (items, isCollapsed = () => false) => {
     return layout.width;
   };
 
-  const roots = children.get("root") || [];
   const rootWidths = roots.map((root) => measure(root));
   const contentWidth = Math.max(
     DEPARTMENT_WIDTH,
@@ -164,124 +98,6 @@ const buildModel = (items, isCollapsed = () => false) => {
   );
 
   return { groups, children, layouts, roots, rootWidths, contentWidth };
-};
-
-const descendantGroupKeys = (model, groupKey) => {
-  const descendants = new Set();
-  const queue = [...(model.children.get(groupKey) || [])];
-
-  while (queue.length) {
-    const group = queue.shift();
-    if (descendants.has(group.key)) continue;
-
-    descendants.add(group.key);
-    queue.push(...(model.children.get(group.key) || []));
-  }
-
-  return descendants;
-};
-
-const normalizeOrdering = (items) => {
-  const model = buildModel(items);
-  const groupSorts = new Map();
-
-  model.children.forEach((groups) => {
-    groups.forEach((group, index) => groupSorts.set(group.key, index));
-  });
-
-  const memberSorts = new Map();
-  model.groups.forEach((group) => {
-    group.members.forEach((member, index) => memberSorts.set(Number(member.id), index));
-  });
-
-  return items.map((item) => ({
-    ...item,
-    group_sort: groupSorts.get(itemGroupKey(item)) ?? 0,
-    sort: memberSorts.get(Number(item.id)) ?? 0,
-  }));
-};
-
-const moveItem = (items, itemId, targetType, targetKey) => {
-  const model = buildModel(items);
-  const numericId = Number(itemId);
-  const sourceItem = items.find((item) => Number(item.id) === numericId);
-
-  if (!sourceItem) return { items };
-
-  const sourceKey = itemGroupKey(sourceItem);
-  const sourceGroup = model.groups.get(sourceKey);
-  const sourceIsWholeGroup = sourceGroup.members.length === 1;
-  const descendants = descendantGroupKeys(model, sourceKey);
-
-  if (targetType === "equal") {
-    const targetGroup = model.groups.get(targetKey);
-
-    if (!targetGroup || targetKey === sourceKey) return { items };
-    if (sourceIsWholeGroup && descendants.has(targetKey)) {
-      return { items, error: "Нельзя объединить группу с одной из её дочерних веток" };
-    }
-
-    const targetSort = targetGroup.members.length;
-    const nextItems = items.map((item) => {
-      if (Number(item.id) === numericId) {
-        return {
-          ...item,
-          group_key: targetKey,
-          parent_group_key: targetGroup.parentKey,
-          group_sort: targetGroup.sort,
-          sort: targetSort,
-        };
-      }
-
-      if (sourceIsWholeGroup && itemParentGroupKey(item) === sourceKey) {
-        return { ...item, parent_group_key: targetKey };
-      }
-
-      return item;
-    });
-
-    return {
-      items: normalizeOrdering(nextItems),
-      groupReplacement: sourceIsWholeGroup ? { from: sourceKey, to: targetKey } : null,
-    };
-  }
-
-  const parentKey = targetType === "root" ? null : targetKey;
-
-  if (sourceIsWholeGroup) {
-    if (parentKey === sourceKey || (parentKey && descendants.has(parentKey))) {
-      return { items, error: "Нельзя переместить ветку внутрь самой себя" };
-    }
-
-    const siblings = model.children.get(parentKey || "root") || [];
-    const nextItems = items.map((item) =>
-      itemGroupKey(item) === sourceKey
-        ? {
-            ...item,
-            parent_group_key: parentKey,
-            group_sort: siblings.length,
-          }
-        : item,
-    );
-
-    return { items: normalizeOrdering(nextItems) };
-  }
-
-  const newGroupKey = createGroupKey();
-  const siblings = model.children.get(parentKey || "root") || [];
-  const nextItems = items.map((item) =>
-    Number(item.id) === numericId
-      ? {
-          ...item,
-          group_key: newGroupKey,
-          parent_group_key: parentKey,
-          group_sort: siblings.length,
-          sort: 0,
-        }
-      : item,
-  );
-
-  return { items: normalizeOrdering(nextItems) };
 };
 
 function PositionCard({
@@ -926,91 +742,11 @@ export default function EmployeeAppointmentHierarchyTree({
 }) {
   const [collapsedGroups, setCollapsedGroups] = useState(new Set());
   const hierarchyData = useMemo(() => {
-    const options = units.map((unit) => ({
-      id: Number(unit.id),
-      name: unit.name,
-      sort: Number(unit.sort ?? 0),
-      parentUnitKey: unitParentUnitKey(unit),
-      parentGroupKey: unitParentGroupKey(unit),
-    }));
-    const hasUnassigned = items.some((item) => item.unit_id === null || item.unit_id === undefined);
-
-    if (hasUnassigned) {
-      options.push({
-        id: null,
-        name: "Без отдела",
-        sort: Number.MAX_SAFE_INTEGER,
-        parentUnitKey: null,
-        parentGroupKey: null,
-      });
-    }
-
-    const departments = options
-      .sort(
-        (left, right) =>
-          left.sort - right.sort || String(left.name).localeCompare(String(right.name), "ru"),
-      )
-      .map((unit) => {
-        const unitKey = unitKeyOf(unit.id);
-        const departmentItems = items.filter((item) => unitKeyOf(item.unit_id) === unitKey);
-        const model = buildModel(departmentItems);
-
-        return {
-          ...unit,
-          unitKey,
-          items: departmentItems,
-          model,
-          width: DEPARTMENT_WIDTH,
-          rootsWidth: DEPARTMENT_WIDTH,
-          rootWidths: [],
-          totalPositionCount: departmentItems.length,
-        };
-      });
-    const byUnitKey = new Map(departments.map((department) => [department.unitKey, department]));
-    const nestedByParent = new Map();
-    const rootDepartments = [];
-
-    departments.forEach((department) => {
-      const visitedUnits = new Set([department.unitKey]);
-      let ancestor = department.parentUnitKey ? byUnitKey.get(department.parentUnitKey) : null;
-      let hasCycle = false;
-
-      while (ancestor) {
-        if (visitedUnits.has(ancestor.unitKey)) {
-          hasCycle = true;
-          break;
-        }
-
-        visitedUnits.add(ancestor.unitKey);
-        ancestor = ancestor.parentUnitKey ? byUnitKey.get(ancestor.parentUnitKey) : null;
-      }
-
-      const parentDepartment = department.parentUnitKey
-        ? byUnitKey.get(department.parentUnitKey)
-        : null;
-      const parentGroupExists = parentDepartment?.model.groups.has(department.parentGroupKey);
-
-      if (
-        hasCycle ||
-        !parentDepartment ||
-        !parentGroupExists ||
-        parentDepartment.unitKey === department.unitKey
-      ) {
-        rootDepartments.push(department);
-        return;
-      }
-
-      const parentNodeKey = groupNodeKey(parentDepartment.unitKey, department.parentGroupKey);
-      if (!nestedByParent.has(parentNodeKey)) nestedByParent.set(parentNodeKey, []);
-      nestedByParent.get(parentNodeKey).push(department);
-    });
-
-    nestedByParent.forEach((nestedDepartments) => {
-      nestedDepartments.sort(
-        (left, right) =>
-          left.sort - right.sort || String(left.name).localeCompare(String(right.name), "ru"),
-      );
-    });
+    const { departments, byUnitKey, rootDepartments, nestedByParent } = buildDepartmentForest(
+      units,
+      items,
+      buildModel,
+    );
 
     const measureDepartment = (department, path = new Set()) => {
       const departmentNodeKey = `department|${department.unitKey}`;
@@ -1413,121 +1149,10 @@ export default function EmployeeAppointmentHierarchyTree({
   };
 
   const handleDragEnd = ({ active, over }) => {
-    const [sourceType, sourceValue] = String(active.id).split("|");
     setActiveDrag(null);
-    if (!over) return;
-
-    const [targetType, targetUnitKey, targetKey] = String(over.id).split("|");
-
-    if (sourceType === "department") {
-      const sourceUnitKey = String(sourceValue);
-      const sourceDepartment = byUnitKey.get(sourceUnitKey);
-      if (!sourceDepartment || sourceDepartment.id === null) return;
-
-      let parentUnitId = null;
-      let parentGroupKey = null;
-
-      if (targetType !== "department-root") {
-        if (!["equal", "child"].includes(targetType)) return;
-
-        const targetDepartment = byUnitKey.get(targetUnitKey);
-        if (!targetDepartment || targetDepartment.id === null) return;
-
-        let current = targetDepartment;
-        const visited = new Set();
-        while (current && !visited.has(current.unitKey)) {
-          if (current.unitKey === sourceUnitKey) {
-            onInvalid?.("Отдел нельзя переместить внутрь собственного поддерева");
-            return;
-          }
-
-          visited.add(current.unitKey);
-          current = current.parentUnitKey ? byUnitKey.get(current.parentUnitKey) : null;
-        }
-
-        if (!targetDepartment.model.groups.has(targetKey)) {
-          onInvalid?.("Родительская группа отдела не найдена");
-          return;
-        }
-
-        parentUnitId = targetDepartment.id;
-        parentGroupKey = targetKey;
-      }
-
-      const unchanged =
-        sourceDepartment.parentUnitKey ===
-          (parentUnitId === null ? null : unitKeyOf(parentUnitId)) &&
-        sourceDepartment.parentGroupKey === parentGroupKey;
-      if (unchanged) return;
-
-      const siblingCount = units.filter(
-        (unit) =>
-          Number(unit.id) !== Number(sourceDepartment.id) &&
-          (unit.parent_unit_id === null || unit.parent_unit_id === undefined
-            ? null
-            : Number(unit.parent_unit_id)) === parentUnitId &&
-          unitParentGroupKey(unit) === parentGroupKey,
-      ).length;
-      const nextUnits = units.map((unit) =>
-        Number(unit.id) === Number(sourceDepartment.id)
-          ? {
-              ...unit,
-              parent_unit_id: parentUnitId,
-              parent_group_key: parentGroupKey,
-              sort: siblingCount,
-            }
-          : unit,
-      );
-
-      onChange(items, nextUnits);
-      return;
-    }
-
-    const itemId = Number(sourceValue);
-    if (!["equal", "child", "root"].includes(targetType)) return;
-
-    const sourceItem = items.find((item) => Number(item.id) === itemId);
-    const sourceUnitKey = unitKeyOf(sourceItem?.unit_id);
-
-    if (sourceUnitKey !== targetUnitKey) {
-      onInvalid?.("Должность нельзя переносить в другой отдел");
-      return;
-    }
-
-    const departmentItems = items.filter((item) => unitKeyOf(item.unit_id) === sourceUnitKey);
-    const result = moveItem(departmentItems, itemId, targetType, targetKey);
-    if (result.error) {
-      onInvalid?.(result.error);
-      return;
-    }
-
-    const nextMap = new Map(result.items.map((item) => [Number(item.id), item]));
-    const nextItems = items.map((item) => nextMap.get(Number(item.id)) || item);
-    const nextUnits = result.groupReplacement
-      ? units.map((unit) =>
-          unitParentUnitKey(unit) === sourceUnitKey &&
-          unitParentGroupKey(unit) === result.groupReplacement.from
-            ? { ...unit, parent_group_key: result.groupReplacement.to }
-            : unit,
-        )
-      : units;
-    const changed = nextItems.some((item, index) => {
-      const previousItem = items[index];
-      return (
-        itemGroupKey(item) !== itemGroupKey(previousItem) ||
-        itemParentGroupKey(item) !== itemParentGroupKey(previousItem) ||
-        Number(item.group_sort ?? 0) !== Number(previousItem.group_sort ?? 0) ||
-        Number(item.sort ?? 0) !== Number(previousItem.sort ?? 0)
-      );
-    });
-
-    const unitsChanged = nextUnits.some(
-      (unit, index) =>
-        unitParentUnitKey(unit) !== unitParentUnitKey(units[index]) ||
-        unitParentGroupKey(unit) !== unitParentGroupKey(units[index]),
-    );
-
-    if (changed || unitsChanged) onChange(nextItems, nextUnits);
+    const result = moveHierarchy(units, items, active.id, over?.id);
+    if (result?.error) onInvalid?.(result.error);
+    else if (result) onChange(result.items, result.units);
   };
 
   const interactionDisabled = disabled || panMode;
