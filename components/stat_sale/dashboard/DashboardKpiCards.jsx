@@ -9,8 +9,11 @@ import { accountCoverageText, changeColor, formatChange, formatInt, formatMetric
 
 const gridSx = {
   display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-  gap: 2,
+  gridTemplateColumns: {
+    xs: "repeat(auto-fit, minmax(160px, 1fr))",
+    xl: "repeat(7, minmax(0, 1fr))",
+  },
+  gap: 1.5,
 };
 
 function Change({ label, value }) {
@@ -31,16 +34,16 @@ function Change({ label, value }) {
   );
 }
 
-/** Первая строка дашборда: 6 карточек, выбранная управляет графиком и рейтингом кафе. */
+/** Первая строка дашборда: 7 карточек, выбранная управляет графиком и рейтингом городов/кафе. */
 export default function DashboardKpiCards({ cards, selected, onSelect, loading }) {
   if (!cards?.length) {
     return (
       <Box sx={gridSx}>
-        {Array.from({ length: 6 }, (_, index) => (
+        {Array.from({ length: 7 }, (_, index) => (
           <Skeleton
             key={index}
             variant="rounded"
-            height={196}
+            height={178}
             animation={loading ? "pulse" : false}
           />
         ))}
@@ -56,6 +59,7 @@ export default function DashboardKpiCards({ cards, selected, onSelect, loading }
     >
       {cards.map((card) => {
         const isSelected = card.key === selected;
+        const isEfficiency = card.key === "efficiency";
         const hasTarget = card.target !== null && card.target !== undefined;
 
         return (
@@ -69,8 +73,8 @@ export default function DashboardKpiCards({ cards, selected, onSelect, loading }
               alignItems: "stretch",
               justifyContent: "flex-start",
               gap: 1.25,
-              minHeight: 196,
-              p: 2,
+              minHeight: 178,
+              p: 1.75,
               textAlign: "left",
               borderRadius: uiRadii.lg,
               border: `2px solid ${isSelected ? uiColors.primary : uiColors.border}`,
@@ -88,14 +92,16 @@ export default function DashboardKpiCards({ cards, selected, onSelect, loading }
             <Typography component="div" sx={{ fontSize: 15, fontWeight: 600, color: uiColors.textStrong }}>
               {card.title}
             </Typography>
-            <Typography component="div"
+            <Typography
+              component="div"
               sx={{
-                fontSize: 30,
+                fontSize: isEfficiency ? { xs: 34, xl: 40 } : { xs: 26, xl: 28 },
                 lineHeight: 1.1,
                 fontWeight: 700,
                 color: uiColors.primary,
                 fontVariantNumeric: "tabular-nums",
                 whiteSpace: "nowrap",
+                ...(isEfficiency ? { my: "auto" } : null),
               }}
             >
               {formatMetric(card.key, card.fact)}
@@ -137,15 +143,16 @@ export default function DashboardKpiCards({ cards, selected, onSelect, loading }
                     <Box
                       sx={{
                         height: "100%",
-                        width: `${Math.min(Number(card.progress) || 0, 100)}%`,
+                        width: `${Math.min(Math.max(Number(card.progress) || 0, 0), 100)}%`,
                         borderRadius: 4,
                         backgroundColor: uiColors.primary,
                       }}
                     />
                   </Box>
-                  <Typography component="div"
+                  <Typography
+                    component="div"
                     sx={{
-                      minWidth: 52,
+                      minWidth: 42,
                       textAlign: "right",
                       fontSize: 13,
                       fontWeight: 600,
@@ -153,7 +160,9 @@ export default function DashboardKpiCards({ cards, selected, onSelect, loading }
                       fontVariantNumeric: "tabular-nums",
                     }}
                   >
-                    {card.progress === null ? "—" : `${formatPercent(card.progress)}%`}
+                    {card.progress === null || card.progress === undefined
+                      ? "—"
+                      : `${formatPercent(card.progress)}%`}
                   </Typography>
                 </Box>
               </Box>
@@ -161,7 +170,7 @@ export default function DashboardKpiCards({ cards, selected, onSelect, loading }
 
             <Box
               sx={{
-                mt: "auto",
+                mt: isEfficiency ? 0 : "auto",
                 display: "flex",
                 flexWrap: "wrap",
                 gap: "4px 14px",

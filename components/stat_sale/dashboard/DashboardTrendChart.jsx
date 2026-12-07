@@ -50,29 +50,51 @@ const toText = (metric, values) => {
 };
 
 /**
- * Линии «выбранный период» и «тот же период прошлого года» по выбранной метрике.
- * source: "total" — все направления, иначе ключ направления из point.by_source (site, cafe, kc).
+ * График динамики по выбранной метрике:
+ * - mode="yoy": выбранный период и тот же период прошлого года (points).
+ * - mode="ytd": факт и план нарастающим итогом с начала года по месяцам (ytdPoints).
  */
-export default function DashboardTrendChart({ points, metric, source = "total", currentName, prevName }) {
+export default function DashboardTrendChart({
+  mode = "yoy",
+  points,
+  ytdPoints,
+  metric,
+  source = "total",
+  currentName,
+  prevName,
+}) {
   const chartRef = useRef(null);
 
-  const data = useMemo(
-    () =>
-      (points ?? []).map((point) => {
-        const values = source === "total" ? point : point.by_source?.[source];
-        const current = values?.current?.[metric];
-        const prev = values?.prev_year?.[metric];
+  const data = useMemo(() => {
+    if (mode === "ytd") {
+      return (ytdPoints ?? []).map((point) => {
+        const fact = point.fact?.[metric];
+        const plan = point.plan?.[metric];
 
         return {
           label: point.label,
-          current: toNumber(current),
-          prev: toNumber(prev),
-          currentText: toText(metric, values?.current),
-          prevText: toText(metric, values?.prev_year),
+          current: toNumber(fact),
+          prev: toNumber(plan),
+          currentText: fact == null ? "—" : formatMetric(metric, fact),
+          prevText: plan == null ? "—" : formatMetric(metric, plan),
         };
-      }),
-    [points, metric, source],
-  );
+      });
+    }
+
+    return (points ?? []).map((point) => {
+      const values = source === "total" ? point : point.by_source?.[source];
+      const current = values?.current?.[metric];
+      const prev = values?.prev_year?.[metric];
+
+      return {
+        label: point.label,
+        current: toNumber(current),
+        prev: toNumber(prev),
+        currentText: toText(metric, values?.current),
+        prevText: toText(metric, values?.prev_year),
+      };
+    });
+  }, [mode, points, ytdPoints, metric, source]);
   const hasValues = data.some((item) => item.current !== null || item.prev !== null);
 
   useLayoutEffect(() => {

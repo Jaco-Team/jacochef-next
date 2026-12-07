@@ -3,7 +3,7 @@ import { uiColors } from "@/design-system/shared/tokens";
 export const POSITIVE_COLOR = uiColors.successHover;
 export const NEGATIVE_COLOR = uiColors.danger;
 
-export const METRIC_KEYS = ["orders", "rolls", "pizza", "revenue", "avg_check", "orders_per_client"];
+export const METRIC_KEYS = ["efficiency", "orders", "rolls", "pizza", "dishes", "revenue", "avg_check"];
 
 const intFormatter = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const decimalFormatters = {};
@@ -30,6 +30,15 @@ export function formatDecimal(value, digits = 1) {
     maximumFractionDigits: digits,
   });
   return decimalFormatters[digits].format(Number(value) || 0).replace(",", ".");
+}
+
+export function formatDecimalComma(value, digits = 2) {
+  if (value === null || value === undefined) return "—";
+  decimalFormatters[digits] ??= new Intl.NumberFormat("ru-RU", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return decimalFormatters[digits].format(Number(value) || 0).replace(".", ",");
 }
 
 /** Процент до целого; −0 превращается в 0. */
@@ -88,6 +97,7 @@ export function changeColor(value) {
 }
 
 export function formatMetric(key, value) {
+  if (key === "efficiency") return value == null ? "—" : `${formatPercent(value)}%`;
   if (key === "orders_per_client") return formatAccountNumber(value);
   const number = Number(value) || 0;
   if (key === "revenue") {

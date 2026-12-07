@@ -116,7 +116,7 @@ export default function DashboardSalesTable({
     <TableContainer sx={{ overflowX: "auto" }}>
       <Table
         size="small"
-        sx={{ minWidth: 600, fontSize: 14 }}
+        sx={{ minWidth: 420, fontSize: 14 }}
       >
         <TableHead sx={{ fontSize: 13 }}>
           <TableRow>
