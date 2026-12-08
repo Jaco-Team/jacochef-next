@@ -8,6 +8,7 @@ import {
   JacoAutocomplete,
   JacoButton,
   JacoDatePicker,
+  JacoIconButton,
   JacoModal,
   JacoSearchField,
   JacoSelect,
@@ -17,6 +18,8 @@ import {
   JacoTextAction,
   uiTableColors,
 } from "@/design-system/shared/ui";
+import CheckIcon from "@mui/icons-material/Check";
+import CloseIcon from "@mui/icons-material/Close";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import {
   Accordion,
@@ -33,6 +36,7 @@ import {
   TableHead,
   TableRow,
   TableSortLabel,
+  Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
@@ -550,13 +554,6 @@ export default function CompetitorPriceReport({ api, onError }) {
               Эти товары предложены для сопоставления. Они не участвуют в расчёте цен до
               подтверждения.
             </Typography>
-            <Typography
-              variant="body2"
-              sx={{ mb: 1 }}
-            >
-              <strong>JACO:</strong> вес {selectedRow.item.weight || "не указан"}; состав:{" "}
-              {selectedRow.item.composition || "не указан"}
-            </Typography>
             <TableContainer>
               <Table
                 size="small"
@@ -566,6 +563,7 @@ export default function CompetitorPriceReport({ api, onError }) {
                   <TableRow>
                     <TableCell>Конкурент</TableCell>
                     <TableCell>Товар конкурента</TableCell>
+                    <TableCell>Вес</TableCell>
                     <TableCell align="right">Цена, ₽</TableCell>
                     <TableCell>Дата снимка</TableCell>
                     <TableCell>Проверка</TableCell>
@@ -576,45 +574,72 @@ export default function CompetitorPriceReport({ api, onError }) {
                     <TableRow key={candidate.proposal_id}>
                       <TableCell>{candidate.source || "—"}</TableCell>
                       <TableCell>
-                        {candidate.name || "—"}
-                        <Typography variant="body2">
-                          Вес: {candidate.weight || "не указан"}; состав:{" "}
-                          {candidate.composition || "не указан"}
-                        </Typography>
-                        <Typography
-                          variant="body2"
-                          color={
-                            candidate.decision === "different" ? "warning.main" : "text.secondary"
+                        <Tooltip
+                          describeChild
+                          title={
+                            <Box>
+                              <Typography variant="body2">
+                                Состав: {candidate.composition || "не указан"}
+                              </Typography>
+                              <Typography variant="body2">
+                                {decisionLabel(candidate.decision)}.
+                                {candidate.reason ? ` ${candidate.reason}` : ""}
+                              </Typography>
+                            </Box>
                           }
                         >
-                          {decisionLabel(candidate.decision)}. {candidate.reason}
-                        </Typography>
+                          <Box
+                            component="span"
+                            tabIndex={0}
+                            sx={{ cursor: "help" }}
+                          >
+                            {candidate.name || "—"}
+                          </Box>
+                        </Tooltip>
                         {!candidate.is_current && (
                           <Typography
                             variant="body2"
                             color="warning.main"
                           >
-                            Данные устарели или недоступны для подтверждения.
+                            Данные устарели или недоступны.
                           </Typography>
                         )}
                       </TableCell>
+                      <TableCell>{candidate.weight || "—"}</TableCell>
                       <TableCell align="right">{candidate.price ?? "—"}</TableCell>
                       <TableCell>{candidate.snapshot_date || "—"}</TableCell>
                       <TableCell>
-                        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                          <JacoButton
-                            disabled={reviewBusy || !candidate.is_current}
-                            onClick={() => review(candidate.proposal_id, "confirm")}
-                          >
-                            Добавить в сравнение
-                          </JacoButton>
-                          <JacoButton
-                            tone="secondary"
-                            disabled={reviewBusy}
-                            onClick={() => review(candidate.proposal_id, "reject")}
-                          >
-                            Отклонить
-                          </JacoButton>
+                        <Box sx={{ display: "flex", gap: 1, flexWrap: "nowrap" }}>
+                          <Tooltip title="Добавить в сравнение">
+                            <span>
+                              <JacoIconButton
+                                aria-label={`Добавить в сравнение: ${candidate.name || "товар"}`}
+                                disabled={reviewBusy || !candidate.is_current}
+                                onClick={() => review(candidate.proposal_id, "confirm")}
+                                sx={{
+                                  color: "success.main",
+                                  "&.Mui-disabled": { color: "action.disabled" },
+                                }}
+                              >
+                                <CheckIcon />
+                              </JacoIconButton>
+                            </span>
+                          </Tooltip>
+                          <Tooltip title="Отклонить">
+                            <span>
+                              <JacoIconButton
+                                aria-label={`Отклонить: ${candidate.name || "товар"}`}
+                                disabled={reviewBusy}
+                                onClick={() => review(candidate.proposal_id, "reject")}
+                                sx={{
+                                  color: "error.main",
+                                  "&.Mui-disabled": { color: "action.disabled" },
+                                }}
+                              >
+                                <CloseIcon />
+                              </JacoIconButton>
+                            </span>
+                          </Tooltip>
                         </Box>
                       </TableCell>
                     </TableRow>
