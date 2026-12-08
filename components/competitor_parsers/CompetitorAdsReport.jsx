@@ -66,6 +66,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
   const [query, setQuery] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [report, setReport] = useState(null);
+  const [reportFilterKey, setReportFilterKey] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [pollStopped, setPollStopped] = useState(false);
@@ -143,6 +144,8 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
     }
   };
   const invalidDates = Boolean(dateFrom && dateTo && dateFrom > dateTo);
+  const reportKey = JSON.stringify([dateFrom, dateTo, region, query, refresh]);
+  const effectivePeriod = reportFilterKey === reportKey ? report?.dashboard?.period : null;
 
   useEffect(() => {
     if (invalidDates) {
@@ -168,6 +171,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         if (!res?.st) throw new Error(res?.message || res?.text || "Не удалось загрузить рекламу");
         if (!active) return;
         setReport(res);
+        setReportFilterKey(reportKey);
         setLoadError("");
         if (
           [...(res.jobs || []), ...(res.runs || [])].some((run) =>
@@ -178,7 +182,11 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
           else setPollStopped(true);
         }
       } catch (error) {
-        if (active) setLoadError(error.message || "Не удалось загрузить рекламу");
+        if (active) {
+          setReport(null);
+          setReportFilterKey(null);
+          setLoadError(error.message || "Не удалось загрузить рекламу");
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -188,7 +196,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
       active = false;
       clearTimeout(timer);
     };
-  }, [dateFrom, dateTo, region, query, refresh, invalidDates]);
+  }, [dateFrom, dateTo, region, query, refresh, invalidDates, reportKey]);
 
   const downloadCollectorConfig = () => {
     const settings = report?.settings;
@@ -330,18 +338,30 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
       >
         <JacoDatePicker
           label="Дата с"
-          value={dateFrom}
+          value={dateFrom || effectivePeriod?.date_from || null}
           clearable
           onChange={(value) => {
-            if (!value || value.isValid()) setDateFrom(value ? value.format("YYYY-MM-DD") : null);
+            if (!value) {
+              setDateFrom(null);
+              setDateTo(null);
+            } else if (value.isValid()) {
+              setDateFrom(value.format("YYYY-MM-DD"));
+              setDateTo(dateTo || effectivePeriod?.date_to || null);
+            }
           }}
         />
         <JacoDatePicker
           label="Дата по"
-          value={dateTo}
+          value={dateTo || effectivePeriod?.date_to || null}
           clearable
           onChange={(value) => {
-            if (!value || value.isValid()) setDateTo(value ? value.format("YYYY-MM-DD") : null);
+            if (!value) {
+              setDateFrom(null);
+              setDateTo(null);
+            } else if (value.isValid()) {
+              setDateTo(value.format("YYYY-MM-DD"));
+              setDateFrom(dateFrom || effectivePeriod?.date_from || null);
+            }
           }}
         />
         <JacoSelect
