@@ -96,7 +96,7 @@
 
 ## Forms
 
-Do not commit secrets, private DSNs, or deployment credentials. Review changes to `pages/_document.js`, `pages/_app.js`, and `ecosystem.config.js` carefully because they affect global scripts, monitoring, and runtime configuration across the entire app.
+Do not commit secrets, private DSNs, or deployment credentials. Review changes to `pages/_document.js` and `pages/_app.js` carefully because they affect global scripts, monitoring, and runtime configuration across the entire app.
 
 - Preserve existing submit/cancel patterns unless the user asks to redesign the flow.
 - Do not invent validation rules or payload fields.

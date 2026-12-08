@@ -1,6 +1,7 @@
 import React from "react";
 import dayjs from "dayjs";
 import { useRouter } from "next/router";
+import { ThemeProvider, createTheme, useTheme } from "@mui/material/styles";
 
 import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
@@ -24,7 +25,7 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import ScienceOutlinedIcon from "@mui/icons-material/ScienceOutlined";
 
 import MyAlert from "@/ui/MyAlert";
-import { MySelect } from "@/ui/Forms";
+import { JacoAutocomplete, JacoSelect } from "@/design-system/shared/ui";
 import { api_laravel } from "@/src/api_new";
 import { formatDate } from "@/src/helpers/ui/formatDate";
 import { EmployeePromoConfigForm } from "@/components/site_sale_2/EmployeePromoConfigForm";
@@ -35,6 +36,15 @@ import {
   hydrateEmployeePromoConfig,
 } from "@/components/site_sale_2/employeePromoConfig";
 import { SiteSale2Page } from "@/components/site_sale_2/siteSale2Ui";
+import {
+  availableEmployeePromoAppointments,
+  availableEmployeePromoTerritories,
+  employeePromoAppointmentId,
+  employeePromoScopeKey,
+  employeePromoTemplatePath,
+  employeePromoTemplateHasActiveState as templateHasActiveState,
+  employeePromoVersionActive as isTemplateVersionActive,
+} from "@/components/site_sale_2/employeePromoScope";
 
 function normalizeEmployeePromoConfigsResponse(res) {
   if (res && (res.config !== undefined || res.scheduled_config !== undefined)) {
@@ -44,6 +54,8 @@ function normalizeEmployeePromoConfigsResponse(res) {
       templates: Array.isArray(res.templates) ? res.templates : [],
       history: Array.isArray(res.history) ? res.history : [],
       config_history: Array.isArray(res.config_history) ? res.config_history : [],
+      appointments: Array.isArray(res.appointments) ? res.appointments : [],
+      appointment_templates_available: res.appointment_templates_available === true,
     };
   }
 
@@ -58,20 +70,9 @@ function normalizeEmployeePromoConfigsResponse(res) {
       : [],
     history: first && Array.isArray(first.history) ? first.history : [],
     config_history: Array.isArray(res?.config_history) ? res.config_history : [],
+    appointments: Array.isArray(res?.appointments) ? res.appointments : [],
+    appointment_templates_available: res?.appointment_templates_available === true,
   };
-}
-
-function isTemplateVersionActive(config) {
-  return (
-    !!config &&
-    (config.is_active == null || config.is_active === true || parseInt(config.is_active, 10) === 1)
-  );
-}
-
-function templateHasActiveState(template) {
-  return (
-    isTemplateVersionActive(template?.config) || isTemplateVersionActive(template?.scheduled_config)
-  );
 }
 
 class SiteSale2EmployeePromos_ extends React.Component {
@@ -81,6 +82,9 @@ class SiteSale2EmployeePromos_ extends React.Component {
     const isCreateRoute = props.mode === "create";
     const hasInitialPromoCity = !isCreateRoute && Number.isInteger(props.initialPromoCity);
     const initialPromoCity = hasInitialPromoCity ? props.initialPromoCity : 0;
+    const initialPromoAppointment = isCreateRoute
+      ? 0
+      : employeePromoAppointmentId(props.initialPromoAppointment);
 
     this.state = {
       module: "site_sale_2",
@@ -88,8 +92,16 @@ class SiteSale2EmployeePromos_ extends React.Component {
       is_load: false,
       formKey: 0,
       activeTab: 0,
-      selectedPromoCity: initialPromoCity,
-      settingsView: isCreateRoute ? "create" : hasInitialPromoCity ? "edit" : "list",
+      selectedPromoCity: initialPromoAppointment > 0 ? 0 : initialPromoCity,
+      selectedPromoAppointment: initialPromoAppointment,
+      createScope: initialPromoAppointment > 0 ? "appointment" : "territory",
+      appointments: [],
+      appointmentTemplatesAvailable: false,
+      settingsView: isCreateRoute
+        ? "create"
+        : hasInitialPromoCity || initialPromoAppointment > 0
+          ? "edit"
+          : "list",
       templateNotFound: false,
 
       points: [],
@@ -199,26 +211,47 @@ class SiteSale2EmployeePromos_ extends React.Component {
   }
 
   getAvailableCreateOptions(templates = this.state.templates, cities = this.state.cities) {
-    const availableTemplates = Array.isArray(templates) ? templates : [];
-    const occupiedCities = new Set(
-      availableTemplates.map((template) => parseInt(template.promo_city, 10) || 0),
-    );
-    const hasActiveNetworkTemplate = availableTemplates.some(
-      (template) => parseInt(template.promo_city, 10) === 0 && templateHasActiveState(template),
-    );
-    const hasActiveCityTemplate = availableTemplates.some(
-      (template) => parseInt(template.promo_city, 10) > 0 && templateHasActiveState(template),
-    );
+    return availableEmployeePromoTerritories(templates, cities);
+  }
 
-    return this.getPromoCityOptions(cities).filter((option) => {
-      const promoCity = parseInt(option.id, 10) || 0;
+  getAvailableAppointments(
+    templates = this.state.templates,
+    appointments = this.state.appointments,
+  ) {
+    return availableEmployeePromoAppointments(templates, appointments);
+  }
 
-      if (occupiedCities.has(promoCity)) {
-        return false;
-      }
+  getAppointmentName(appointmentId) {
+    return (
+      this.state.appointments.find(
+        (appointment) => Number(appointment.id) === Number(appointmentId),
+      )?.name || `Должность #${appointmentId}`
+    );
+  }
 
-      return promoCity === 0 ? !hasActiveCityTemplate : !hasActiveNetworkTemplate;
-    });
+  changeCreateScope(event) {
+    const createScope = event.target.value;
+    if (createScope === "appointment" && this.getAvailableAppointments().length) {
+      this.setState({
+        createScope,
+        selectedPromoAppointment: Number(this.getAvailableAppointments()[0].id),
+        selectedPromoCity: 0,
+      });
+    } else if (createScope === "territory" && this.getAvailableCreateOptions().length) {
+      this.setState({
+        createScope,
+        selectedPromoAppointment: 0,
+        selectedPromoCity: Number(this.getAvailableCreateOptions()[0].id),
+      });
+    }
+  }
+
+  changeCreateAppointment(_event, option) {
+    const appointment = this.getAvailableAppointments().find(
+      (item) => Number(item.id) === Number(option?.id),
+    );
+    if (appointment)
+      this.setState({ selectedPromoAppointment: Number(appointment.id), selectedPromoCity: 0 });
   }
 
   getPromoCityName(promoCity) {
@@ -229,14 +262,12 @@ class SiteSale2EmployeePromos_ extends React.Component {
     );
   }
 
-  openTemplate(promoCity) {
-    const selectedPromoCity = Math.max(0, parseInt(promoCity, 10) || 0);
-
-    this.props.router.push(`/site_sale_2/employee_promos/${selectedPromoCity}`);
+  openTemplate(promoCity, promoAppointment = 0) {
+    this.props.router.push(employeePromoTemplatePath(promoCity, promoAppointment));
   }
 
   startCreateTemplate() {
-    if (!this.getAvailableCreateOptions().length) {
+    if (!this.getAvailableCreateOptions().length && !this.getAvailableAppointments().length) {
       return;
     }
 
@@ -252,7 +283,6 @@ class SiteSale2EmployeePromos_ extends React.Component {
 
     this.setState({
       selectedPromoCity,
-      formKey: this.state.formKey + 1,
     });
   }
 
@@ -267,6 +297,7 @@ class SiteSale2EmployeePromos_ extends React.Component {
       return {
         ...hydrateEmployeePromoConfig(this.state.scheduled_config, catalogs),
         city: this.state.selectedPromoCity,
+        promo_appointment_id: this.state.selectedPromoAppointment,
       };
     }
 
@@ -275,12 +306,14 @@ class SiteSale2EmployeePromos_ extends React.Component {
         ...hydrateEmployeePromoConfig(this.state.config, catalogs),
         effective_date: formatDate(Date.now()),
         city: this.state.selectedPromoCity,
+        promo_appointment_id: this.state.selectedPromoAppointment,
       };
     }
 
     return {
       ...getEmptyEmployeePromoForm(),
       city: this.state.selectedPromoCity,
+      promo_appointment_id: this.state.selectedPromoAppointment,
     };
   }
 
@@ -298,14 +331,22 @@ class SiteSale2EmployeePromos_ extends React.Component {
 
     const normalized = normalizeEmployeePromoConfigsResponse(res);
     const available = this.getAvailableCreateOptions(normalized.templates);
+    const availableAppointments = this.getAvailableAppointments(
+      normalized.templates,
+      normalized.appointments,
+    );
 
-    if (!available.length) {
+    if (!available.length && !availableAppointments.length) {
       await this.props.router.replace("/site_sale_2/employee_promos");
       return;
     }
 
     this.setState({
-      selectedPromoCity: parseInt(available[0].id, 10) || 0,
+      selectedPromoCity: Number(available[0]?.id) || 0,
+      selectedPromoAppointment: available.length ? 0 : Number(availableAppointments[0].id),
+      createScope: available.length ? "territory" : "appointment",
+      appointments: normalized.appointments,
+      appointmentTemplatesAvailable: normalized.appointment_templates_available,
       settingsView: "create",
       config: null,
       scheduled_config: null,
@@ -319,7 +360,11 @@ class SiteSale2EmployeePromos_ extends React.Component {
   }
 
   async loadConfigs(promoCity = this.state.selectedPromoCity) {
-    const res = await this.getData("get_employee_promo_configs", { promo_city: promoCity });
+    const promoAppointment = this.state.selectedPromoAppointment;
+    const res = await this.getData("get_employee_promo_configs", {
+      promo_city: promoAppointment > 0 ? 0 : promoCity,
+      promo_appointment_id: promoAppointment,
+    });
 
     if (!res) {
       this.showAlert(false, "Не удалось загрузить шаблон");
@@ -353,12 +398,19 @@ class SiteSale2EmployeePromos_ extends React.Component {
 
     const normalized = normalizeEmployeePromoConfigsResponse(res);
     const templateExists = normalized.templates.some(
-      (template) => parseInt(template.promo_city, 10) === parseInt(promoCity, 10),
+      (template) =>
+        employeePromoScopeKey(template) ===
+        employeePromoScopeKey({
+          promo_city: promoCity,
+          promo_appointment_id: promoAppointment,
+        }),
     );
 
     this.setState({
       config: normalized.config,
       scheduled_config: normalized.scheduled_config,
+      appointments: normalized.appointments,
+      appointmentTemplatesAvailable: normalized.appointment_templates_available,
       templates: normalized.templates,
       history: normalized.history,
       config_history: normalized.config_history,
@@ -392,10 +444,17 @@ class SiteSale2EmployeePromos_ extends React.Component {
   async saveConfig(payload) {
     const promoCity = this.state.selectedPromoCity;
     const isCreating = this.state.settingsView === "create";
+    const promoAppointment = this.state.selectedPromoAppointment;
+    if (promoAppointment > 0 && !this.state.appointmentTemplatesAvailable) {
+      this.showAlert(false, "Не удалось сохранить шаблон.");
+      return;
+    }
     const res = await this.getData("save_employee_promo_config", {
       ...payload,
       promo_where: 1,
-      promo_city: promoCity,
+      promo_city: promoAppointment > 0 ? 0 : promoCity,
+      promo_appointment_id: promoAppointment,
+      config_id: isCreating ? 0 : (this.state.scheduled_config || this.state.config)?.id || 0,
       promo_point: 0,
     });
 
@@ -410,7 +469,7 @@ class SiteSale2EmployeePromos_ extends React.Component {
     this.showAlert(true, res.text || "Изменения сохранены");
 
     if (isCreating) {
-      await this.props.router.push(`/site_sale_2/employee_promos/${promoCity}`);
+      await this.props.router.push(employeePromoTemplatePath(promoCity, promoAppointment));
       return;
     }
 
@@ -498,11 +557,18 @@ class SiteSale2EmployeePromos_ extends React.Component {
   renderTemplateList() {
     const templates = Array.isArray(this.state.templates) ? this.state.templates : [];
     const createOptions = this.getAvailableCreateOptions();
+    const availableAppointments = this.getAvailableAppointments();
     const hasActiveNetworkTemplate = templates.some(
-      (template) => parseInt(template.promo_city, 10) === 0 && templateHasActiveState(template),
+      (template) =>
+        employeePromoAppointmentId(template.promo_appointment_id) === 0 &&
+        parseInt(template.promo_city, 10) === 0 &&
+        templateHasActiveState(template),
     );
     const hasActiveCityTemplate = templates.some(
-      (template) => parseInt(template.promo_city, 10) > 0 && templateHasActiveState(template),
+      (template) =>
+        employeePromoAppointmentId(template.promo_appointment_id) === 0 &&
+        parseInt(template.promo_city, 10) > 0 &&
+        templateHasActiveState(template),
     );
 
     return (
@@ -529,13 +595,13 @@ class SiteSale2EmployeePromos_ extends React.Component {
               color="text.secondary"
               sx={{ mt: 0.5 }}
             >
-              Выберите шаблон для редактирования или создайте новый для доступной территории.
+              Выберите шаблон для редактирования или создайте новый для территории или должности.
             </Typography>
           </Box>
           <Button
             variant="contained"
             startIcon={<AddIcon />}
-            disabled={!createOptions.length}
+            disabled={!createOptions.length && !availableAppointments.length}
             onClick={this.startCreateTemplate.bind(this)}
             sx={{ alignSelf: { xs: "stretch", sm: "center" }, whiteSpace: "nowrap" }}
           >
@@ -543,7 +609,7 @@ class SiteSale2EmployeePromos_ extends React.Component {
           </Button>
         </Box>
 
-        {!createOptions.length && templates.length ? (
+        {!createOptions.length && !availableAppointments.length && templates.length ? (
           <Alert
             severity="info"
             sx={{ mb: 2 }}
@@ -583,7 +649,7 @@ class SiteSale2EmployeePromos_ extends React.Component {
                     },
                   }}
                 >
-                  <TableCell>Территория</TableCell>
+                  <TableCell>Шаблон</TableCell>
                   <TableCell>Состояние</TableCell>
                   <TableCell>Дата действия / изменений</TableCell>
                   <TableCell align="right">Действие</TableCell>
@@ -592,25 +658,42 @@ class SiteSale2EmployeePromos_ extends React.Component {
               <TableBody>
                 {templates.map((template) => {
                   const promoCity = parseInt(template.promo_city, 10) || 0;
+                  const promoAppointment = employeePromoAppointmentId(
+                    template.promo_appointment_id,
+                  );
                   const status = this.getTemplateStatus(template);
 
                   return (
                     <TableRow
-                      key={promoCity}
+                      key={employeePromoScopeKey(template)}
                       hover
                       tabIndex={0}
                       role="button"
-                      onClick={() => this.openTemplate(promoCity)}
+                      onClick={() => this.openTemplate(promoCity, promoAppointment)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          this.openTemplate(promoCity);
+                          this.openTemplate(promoCity, promoAppointment);
                         }
                       }}
                       sx={{ cursor: "pointer" }}
                     >
                       <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>
-                        {this.getPromoCityName(promoCity)}
+                        <Typography
+                          variant="body2"
+                          sx={{ fontWeight: 700 }}
+                        >
+                          {promoAppointment > 0
+                            ? this.getAppointmentName(promoAppointment)
+                            : this.getPromoCityName(promoCity)}
+                        </Typography>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          component="div"
+                        >
+                          {promoAppointment > 0 ? "По должности" : "Территория"}
+                        </Typography>
                       </TableCell>
                       <TableCell>
                         <Chip
@@ -629,7 +712,7 @@ class SiteSale2EmployeePromos_ extends React.Component {
                           startIcon={<EditOutlinedIcon />}
                           onClick={(event) => {
                             event.stopPropagation();
-                            this.openTemplate(promoCity);
+                            this.openTemplate(promoCity, promoAppointment);
                           }}
                         >
                           Редактировать
@@ -643,8 +726,7 @@ class SiteSale2EmployeePromos_ extends React.Component {
           </TableContainer>
         ) : (
           <Alert severity="info">
-            Шаблоны ещё не созданы. Создайте общий шаблон для всей сети или отдельный шаблон для
-            города.
+            Шаблоны ещё не созданы. Создайте шаблон для всей сети, города или должности.
           </Alert>
         )}
       </>
@@ -658,10 +740,54 @@ class SiteSale2EmployeePromos_ extends React.Component {
       : "";
     const editingScheduled = !!scheduled;
     const isCreating = this.state.settingsView === "create";
-    const territoryName = this.getPromoCityName(this.state.selectedPromoCity);
-    const hasActiveCityTemplate = (this.state.templates || []).some(
-      (template) => parseInt(template.promo_city, 10) > 0 && templateHasActiveState(template),
-    );
+    const isAppointment = this.state.selectedPromoAppointment > 0;
+    const territoryName = isAppointment
+      ? this.getAppointmentName(this.state.selectedPromoAppointment)
+      : this.getPromoCityName(this.state.selectedPromoCity);
+    const createCategories = [
+      { id: "territory", name: "Территория", disabled: !this.getAvailableCreateOptions().length },
+      {
+        id: "appointment",
+        name: "По должности",
+        disabled: !this.getAvailableAppointments().length,
+      },
+    ];
+    const availabilityMessages = [];
+    if (isCreating) {
+      if (createCategories[0].disabled) {
+        const territoryTemplates = (this.state.templates || []).filter(
+          (template) => employeePromoAppointmentId(template.promo_appointment_id) === 0,
+        );
+        const occupiedTerritories = new Set(
+          territoryTemplates.map((template) => Number(template.promo_city)),
+        );
+        const allTerritoriesOccupied = this.getPromoCityOptions().every((option) =>
+          occupiedTerritories.has(Number(option.id)),
+        );
+        const hasActiveNetworkTemplate = territoryTemplates.some(
+          (template) => Number(template.promo_city) === 0 && templateHasActiveState(template),
+        );
+        const hasActiveCityTemplate = territoryTemplates.some(
+          (template) => Number(template.promo_city) > 0 && templateHasActiveState(template),
+        );
+        availabilityMessages.push(
+          allTerritoriesOccupied
+            ? "В категории шаблона «Территория» все доступные шаблоны уже созданы."
+            : hasActiveNetworkTemplate
+              ? "Есть активный шаблон «Вся сеть», поэтому создать городской нельзя."
+              : hasActiveCityTemplate
+                ? "Для всех городов шаблоны уже созданы. «Вся сеть» недоступна, пока активны городские шаблоны."
+                : "Для всей сети и доступных городов шаблоны уже созданы.",
+        );
+      }
+      if (createCategories[1].disabled) {
+        availabilityMessages.push(
+          this.state.appointments.length
+            ? "Для всех доступных должностей шаблоны уже созданы."
+            : "Список должностей пуст.",
+        );
+      }
+    }
 
     if (this.state.templateNotFound) {
       return (
@@ -674,8 +800,8 @@ class SiteSale2EmployeePromos_ extends React.Component {
             К списку шаблонов
           </Button>
           <Alert severity="warning">
-            Шаблон для территории «{territoryName}» не найден. Выберите существующий шаблон в списке
-            или создайте новый по доступным правилам.
+            Шаблон «{territoryName}» не найден. Выберите существующий шаблон в списке или создайте
+            новый по доступным правилам.
           </Alert>
         </Box>
       );
@@ -709,24 +835,68 @@ class SiteSale2EmployeePromos_ extends React.Component {
           <Typography sx={{ fontWeight: 700 }}>
             {isCreating ? "Новый шаблон" : `Шаблон: ${territoryName}`}
           </Typography>
+          {!isCreating ? (
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="div"
+            >
+              {isAppointment ? "По должности" : "Территория"}
+            </Typography>
+          ) : null}
           {isCreating ? (
             <Box sx={{ maxWidth: 480, mt: 1.5 }}>
-              <MySelect
-                data={this.getAvailableCreateOptions()}
-                value={this.state.selectedPromoCity}
-                func={this.changeCreatePromoCity.bind(this)}
-                label="Территория нового шаблона"
-                is_none={false}
+              <JacoSelect
+                options={createCategories}
+                getOptionDisabled={(option) => option.disabled}
+                value={this.state.createScope}
+                onChange={this.changeCreateScope.bind(this)}
+                label="Категория шаблона"
+                allowNone={false}
               />
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ mt: 1 }}
-              >
-                {hasActiveCityTemplate
-                  ? "Уже есть активные городские шаблоны: доступны только ещё не настроенные города, а активный шаблон «Вся сеть» создать нельзя."
-                  : "Активный шаблон «Вся сеть» нельзя совмещать с активными городскими шаблонами. Неактивные шаблоны не блокируют создание для другой территории."}
-              </Typography>
+              <Box sx={{ mt: 1.5 }}>
+                {isAppointment ? (
+                  <JacoAutocomplete
+                    options={this.getAvailableAppointments()}
+                    value={
+                      this.getAvailableAppointments().find(
+                        (appointment) =>
+                          Number(appointment.id) === this.state.selectedPromoAppointment,
+                      ) || null
+                    }
+                    onChange={this.changeCreateAppointment.bind(this)}
+                    isOptionEqualToValue={(option, value) => Number(option.id) === Number(value.id)}
+                    label="Должность"
+                    placeholder="Поиск должности"
+                    noOptionsText="Должность не найдена"
+                    openText="Показать должности"
+                    closeText="Закрыть список"
+                    disableClearable
+                    selectAppearance
+                    autocompleteSx={{
+                      "& .MuiOutlinedInput-root .MuiAutocomplete-endAdornment": { right: 12 },
+                    }}
+                    slotProps={{
+                      popupIndicator: { sx: { marginRight: 0 } },
+                      popper: { allowAdaptivePlacement: true },
+                      listbox: {
+                        sx: {
+                          maxHeight: "min(320px, calc(100dvh - 160px))",
+                          overflowY: "auto",
+                        },
+                      },
+                    }}
+                  />
+                ) : (
+                  <JacoSelect
+                    options={this.getAvailableCreateOptions()}
+                    value={this.state.selectedPromoCity}
+                    onChange={this.changeCreatePromoCity.bind(this)}
+                    label="Территория нового шаблона"
+                    allowNone={false}
+                  />
+                )}
+              </Box>
             </Box>
           ) : (
             <>
@@ -737,9 +907,11 @@ class SiteSale2EmployeePromos_ extends React.Component {
               >
                 {editingScheduled
                   ? "Редактируется запланированная версия шаблона."
-                  : "Редактируется текущий активный шаблон."}
+                  : "Редактируется текущая версия шаблона."}
               </Typography>
-              <Box sx={{ mt: 1.5, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
+              <Box
+                sx={{ mt: 1.5, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}
+              >
                 <Button
                   variant="outlined"
                   startIcon={<ScienceOutlinedIcon />}
@@ -759,11 +931,28 @@ class SiteSale2EmployeePromos_ extends React.Component {
           )}
         </Paper>
 
+        {availabilityMessages.length ? (
+          <Alert
+            severity="info"
+            sx={{ mb: 2 }}
+          >
+            {availabilityMessages.map((message) => (
+              <Typography
+                key={message}
+                variant="body2"
+              >
+                {message}
+              </Typography>
+            ))}
+          </Alert>
+        ) : null}
+
         <EmployeePromoConfigForm
           key={this.state.formKey}
           catalogs={this.getCatalogs()}
           initialData={this.getFormInitialData()}
           saveLabel="Сохранить шаблон"
+          saveDisabled={isAppointment && !this.state.appointmentTemplatesAvailable}
           onError={(text) => this.showAlert(false, text)}
           onSave={this.saveConfig.bind(this)}
         />
@@ -825,6 +1014,9 @@ class SiteSale2EmployeePromos_ extends React.Component {
                 <EmployeePromoUsagePanel
                   stats={this.state.promoStats}
                   points={this.state.points}
+                  templates={this.state.templates}
+                  cities={this.state.cities}
+                  appointments={this.state.appointments}
                   onLoad={this.loadEmployeePromoStats.bind(this)}
                 />
               ) : null}
@@ -836,14 +1028,29 @@ class SiteSale2EmployeePromos_ extends React.Component {
   }
 }
 
-export default function EmployeePromosPage({ initialPromoCity = null, mode = "list" }) {
+export default function EmployeePromosPage({
+  initialPromoCity = null,
+  initialPromoAppointment = null,
+  mode = "list",
+}) {
   const router = useRouter();
+  const parentTheme = useTheme();
+  const moduleTheme = React.useMemo(
+    () =>
+      createTheme(parentTheme, {
+        components: { MuiMenu: { defaultProps: { disableScrollLock: true } } },
+      }),
+    [parentTheme],
+  );
 
   return (
-    <SiteSale2EmployeePromos_
-      router={router}
-      initialPromoCity={initialPromoCity}
-      mode={mode}
-    />
+    <ThemeProvider theme={moduleTheme}>
+      <SiteSale2EmployeePromos_
+        router={router}
+        initialPromoCity={initialPromoCity}
+        initialPromoAppointment={initialPromoAppointment}
+        mode={mode}
+      />
+    </ThemeProvider>
   );
 }

@@ -392,6 +392,7 @@ export default function PromoNewFormContent({
   mode = "promo",
   embedded = false,
   saveLabel = "Сохранить",
+  saveDisabled = false,
   subtitleText = null,
 }) {
   const isEmployeeConfig = mode === "employee_config";
@@ -1543,6 +1544,7 @@ export default function PromoNewFormContent({
             variant="contained"
             size="large"
             onClick={onSave}
+            disabled={saveDisabled}
             sx={{ width: { xs: "100%", sm: "auto" }, minWidth: 180, fontWeight: 700 }}
           >
             {saveLabel}

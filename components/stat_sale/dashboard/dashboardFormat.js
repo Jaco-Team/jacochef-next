@@ -3,10 +3,23 @@ import { uiColors } from "@/design-system/shared/tokens";
 export const POSITIVE_COLOR = uiColors.successHover;
 export const NEGATIVE_COLOR = uiColors.danger;
 
-export const METRIC_KEYS = ["orders", "rolls", "pizza", "revenue", "avg_check", "orders_per_client"];
+export const METRIC_KEYS = ["efficiency", "orders", "rolls", "pizza", "dishes", "revenue", "avg_check"];
 
 const intFormatter = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const decimalFormatters = {};
+const trimmedDecimalFormatters = {};
+
+export function formatAccountNumber(value) {
+  return value == null ? "—" : formatDecimal(value, 2);
+}
+
+export function formatAccountCoverage(value, suffix = "") {
+  return value == null ? "—" : `${formatPercent(value)}${suffix}`;
+}
+
+export function accountCoverageText(value) {
+  return `Охват ${formatAccountCoverage(value, "%")}`;
+}
 
 export function formatInt(value) {
   return intFormatter.format(Math.round(Number(value) || 0));
@@ -18,6 +31,28 @@ export function formatDecimal(value, digits = 1) {
     maximumFractionDigits: digits,
   });
   return decimalFormatters[digits].format(Number(value) || 0).replace(",", ".");
+}
+
+export function formatDecimalComma(value, digits = 2) {
+  if (value === null || value === undefined) return "—";
+  decimalFormatters[digits] ??= new Intl.NumberFormat("ru-RU", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return decimalFormatters[digits].format(Number(value) || 0).replace(".", ",");
+}
+
+export function formatDecimalTrimmed(value, maxDigits = 2) {
+  if (value === null || value === undefined) return "—";
+  const num = Number(value) || 0;
+  const factor = 10 ** maxDigits;
+  const rounded = Math.round(num * factor) / factor;
+  const normalized = rounded === 0 ? 0 : rounded;
+  trimmedDecimalFormatters[maxDigits] ??= new Intl.NumberFormat("ru-RU", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxDigits,
+  });
+  return trimmedDecimalFormatters[maxDigits].format(normalized).replace(",", ".");
 }
 
 /** Процент до целого; −0 превращается в 0. */
@@ -76,12 +111,13 @@ export function changeColor(value) {
 }
 
 export function formatMetric(key, value) {
+  if (key === "efficiency") return value == null ? "—" : `${formatPercent(value)}%`;
+  if (key === "orders_per_client") return formatAccountNumber(value);
   const number = Number(value) || 0;
   if (key === "revenue") {
     return number >= 1e6 ? `${formatDecimal(number / 1e6, 1)} млн ₽` : `${formatInt(number)} ₽`;
   }
   if (key === "avg_check") return `${formatInt(number)} ₽`;
-  if (key === "orders_per_client") return formatDecimal(number, 2);
   return formatInt(number);
 }
 

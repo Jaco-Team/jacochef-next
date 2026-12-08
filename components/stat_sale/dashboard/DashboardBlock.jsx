@@ -71,7 +71,9 @@ export default function DashboardBlock({
         </Box>
       ) : null}
 
-      {toolbar ? <Box sx={{ mt: 1.5, display: "flex", maxWidth: "100%" }}>{toolbar}</Box> : null}
+      {toolbar ? (
+        <Box sx={{ mt: title || actions ? 1.5 : 0, display: "flex", maxWidth: "100%" }}>{toolbar}</Box>
+      ) : null}
 
       <Box
         sx={{

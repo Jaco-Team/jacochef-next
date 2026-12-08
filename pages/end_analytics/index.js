@@ -40,6 +40,7 @@ import AiAnalystTab, {
   DEFAULT_AI_COMPARISON,
 } from "@/components/end_analytics/AiAnalystTab";
 import MarketingTab from "@/components/end_analytics/MarketingTab";
+import CheckoutFunnel from "@/components/end_analytics/CheckoutFunnel";
 import {
   DEFAULT_END_ANALYTICS_VISIBLE_COLUMNS,
   END_ANALYTICS_COLUMNS,
@@ -57,10 +58,10 @@ const EMPTY_CUSTOM_COST_OPTIONS = {
   src_content: [],
 };
 
-const createEmptyCustomCostForm = () => ({
+const createEmptyCustomCostForm = (scope) => ({
   id: null,
-  city_id: 0,
-  date: dayjs().format("YYYY-MM-DD"),
+  city_id: scope?.city_id ?? 0,
+  date: scope?.dateStart ?? dayjs().format("YYYY-MM-DD"),
   src_source: "",
   src_medium: "",
   src_campaign: "",
@@ -69,6 +70,30 @@ const createEmptyCustomCostForm = () => ({
   cost: "",
   comment: "",
 });
+
+const costFormatter = new Intl.NumberFormat("ru-RU", {
+  style: "currency",
+  currency: "RUB",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const reportCostFormatter = new Intl.NumberFormat("ru-RU", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  trailingZeroDisplay: "stripIfInteger",
+});
+
+const parseCustomCost = (value) => {
+  const raw = String(value ?? "")
+    .replace(/\s/g, "")
+    .replace(",", ".");
+  return raw ? Number(raw) : NaN;
+};
+
+const displayCustomCost = (value) => {
+  const amount = parseCustomCost(value);
+  return Number.isFinite(amount) ? costFormatter.format(amount) : "—";
+};
 
 function UtmFreeSoloAutocomplete({ label, value, options, onChange }) {
   return (
@@ -537,14 +562,18 @@ function EndPage() {
   const [cities, setCities] = useState([]);
   const [form, setForm] = useState(standardForm);
   const [tableData, setTableData] = useState([]);
+  const [appliedReport, setAppliedReport] = useState(null);
+  const reportRequestRef = useRef(0);
   const [expandedRows, setExpandedRows] = useState(new Set());
   const [lastUpdate, setLastUpdate] = useState("");
   const [analyticsMeta, setAnalyticsMeta] = useState(null);
   const [openAlert, setOpenAlert] = useState(false);
   const [errStatus, setErrStatus] = useState(false);
   const [errText, setErrText] = useState("");
-  const [customCostDialogOpen, setCustomCostDialogOpen] = useState(false);
-  const [customCosts, setCustomCosts] = useState([]);
+  const [customCostScope, setCustomCostScope] = useState(null);
+  const [customCosts, setCustomCosts] = useState(null);
+  const [customCostsError, setCustomCostsError] = useState("");
+  const costListRequestRef = useRef(0);
   const [customCostOptions, setCustomCostOptions] = useState(EMPTY_CUSTOM_COST_OPTIONS);
   const [customCostForm, setCustomCostForm] = useState(createEmptyCustomCostForm);
   const [columnsDialogOpen, setColumnsDialogOpen] = useState(false);
@@ -586,48 +615,63 @@ function EndPage() {
   const canExportReport = access !== null && accessApi.userCan("access", "export");
 
   useEffect(() => {
-    getData("get_all").then((data) => {
-      const nextAccess = data.access || {};
-      const nextAccessApi = handleUserAccess(nextAccess);
+    let active = true;
+    getData("get_all")
+      .then((data) => {
+        if (!active) return;
+        const nextAccess = data.access || {};
+        const nextAccessApi = handleUserAccess(nextAccess);
 
-      document.title = data.module_info.name;
-      setModule(data.module_info);
-      setAccess(nextAccess);
-      setActiveTab(
-        nextAccessApi.userCan("access", "analytics")
-          ? 0
-          : nextAccessApi.userCan("access", "ai_analyst")
-            ? 1
-            : nextAccessApi.userCan("access", "marketing")
-              ? 2
-              : false,
-      );
-      setCities(data.cities);
-      const availableModels = Array.isArray(data.ai_models) ? data.ai_models : [];
-      if (availableModels.length) {
-        setAiModels(availableModels);
-        setAiModel(
-          availableModels.find((item) => item.id === data.default_ai_model) || availableModels[0],
+        document.title = data.module_info.name;
+        setModule(data.module_info);
+        setAccess(nextAccess);
+        setActiveTab(
+          nextAccessApi.userCan("access", "analytics")
+            ? 0
+            : nextAccessApi.userCan("access", "ai_analyst")
+              ? 1
+              : nextAccessApi.userCan("access", "marketing")
+                ? 2
+                : false,
         );
-      }
-      setSiteDataHistory(data.site_data_history || []);
-      setSiteDataHistoryTotal(Number(data.site_data_history_total) || 0);
-      if (Array.isArray(data.ai_sources) && data.ai_sources.length) {
-        setAiSourceOptions(data.ai_sources);
-      }
-      const initialThreads = Array.isArray(data.ai_chat_threads) ? data.ai_chat_threads : [];
-      if (initialThreads.length) {
-        const savedThreadId =
-          typeof window !== "undefined"
-            ? Number(window.localStorage.getItem(END_ANALYTICS_ACTIVE_CHAT_STORAGE_KEY)) || null
-            : null;
-        const initialThread = applyChatThreads(initialThreads, savedThreadId);
-        if (initialThread) {
-          loadChatThreadMessages(initialThread.id);
+        setCities(data.cities);
+        const allCities = data.cities?.find((city) => city.id === 0);
+        if (allCities) {
+          const defaults = { ...standardForm, cities: allCities };
+          setForm(defaults);
+          if (nextAccessApi.userCan("access", "analytics")) applyRequest(defaults);
         }
-      }
-      setLastUpdate(dayjs().format("HH:mm"));
-    });
+        const availableModels = Array.isArray(data.ai_models) ? data.ai_models : [];
+        if (availableModels.length) {
+          setAiModels(availableModels);
+          setAiModel(
+            availableModels.find((item) => item.id === data.default_ai_model) || availableModels[0],
+          );
+        }
+        setSiteDataHistory(data.site_data_history || []);
+        setSiteDataHistoryTotal(Number(data.site_data_history_total) || 0);
+        if (Array.isArray(data.ai_sources) && data.ai_sources.length) {
+          setAiSourceOptions(data.ai_sources);
+        }
+        const initialThreads = Array.isArray(data.ai_chat_threads) ? data.ai_chat_threads : [];
+        if (initialThreads.length) {
+          const savedThreadId =
+            typeof window !== "undefined"
+              ? Number(window.localStorage.getItem(END_ANALYTICS_ACTIVE_CHAT_STORAGE_KEY)) || null
+              : null;
+          const initialThread = applyChatThreads(initialThreads, savedThreadId);
+          if (initialThread) {
+            loadChatThreadMessages(initialThread.id);
+          }
+        }
+        setLastUpdate(dayjs().format("HH:mm"));
+      })
+      .catch(() => {
+        if (active) showError("Не удалось загрузить параметры отчёта");
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -693,7 +737,7 @@ function EndPage() {
     setIsLoad(true);
     try {
       const result = await api_laravel("end_analytics", method, data);
-      return result.data;
+      return result?.data;
     } finally {
       setIsLoad(false);
     }
@@ -733,29 +777,35 @@ function EndPage() {
     }
   };
 
-  const applyRequest = async () => {
-    if (isLoad) return;
-
-    console.log("Фильтры:", form);
+  const applyRequest = async (filters = form) => {
+    const requestId = ++reportRequestRef.current;
+    const payload = {
+      ...filters,
+      dateStart: dayjs(filters.dateStart).format("YYYY-MM-DD"),
+      dateEnd: dayjs(filters.dateEnd).format("YYYY-MM-DD"),
+    };
     setTableData([]);
+    setAppliedReport(null);
     setAnalyticsMeta(null);
 
     try {
-      const data = await getData("get_data", {
-        ...form,
-        dateStart: dayjs(form.dateStart).format("YYYY-MM-DD"),
-        dateEnd: dayjs(form.dateEnd).format("YYYY-MM-DD"),
-      });
+      const data = await getData("get_data", payload);
+      if (requestId !== reportRequestRef.current) return;
       if (data?.st) {
         const formattedData = formatApiData(data);
         setTableData(formattedData);
         setAnalyticsMeta(data.analytics_meta || null);
+        setAppliedReport({
+          filters: payload,
+          dateStart: data.analytics_meta?.effective_date_start || payload.dateStart,
+          dateEnd: data.analytics_meta?.effective_date_end || payload.dateEnd,
+        });
         setLastUpdate(dayjs().format("HH:mm"));
       } else {
         showError(data?.text || "Не удалось загрузить аналитику");
       }
     } catch (_) {
-      showError("Не удалось загрузить аналитику");
+      if (requestId === reportRequestRef.current) showError("Не удалось загрузить аналитику");
     }
   };
 
@@ -1492,15 +1542,15 @@ function EndPage() {
   };
 
   const resetFilters = () => {
-    setForm(standardForm);
-    setTableData([]);
-    setAnalyticsMeta(null);
+    const defaults = { ...standardForm, cities: cities.find((city) => city.id === 0) };
+    setForm(defaults);
+    applyRequest(defaults);
   };
 
   const resetAiFilters = () => {
     setForm((prev) => ({
       ...prev,
-      cities: {},
+      cities: cities.find((city) => city.id === 0),
       dateStart: standardForm.dateStart,
       dateEnd: standardForm.dateEnd,
     }));
@@ -1525,45 +1575,44 @@ function EndPage() {
     setOpenAlert(true);
   };
 
-  const getSelectedCityId = () => {
-    const id = form.cities?.id;
-    return id === 0 || id ? Number(id) : null;
-  };
-
-  const loadCustomCosts = async (cityId = getSelectedCityId()) => {
-    if (cityId === null) return;
-
-    const data = await getData("get_custom_costs", {
-      city_id: cityId,
-      dateStart: dayjs(form.dateStart).format("YYYY-MM-DD"),
-      dateEnd: dayjs(form.dateEnd).format("YYYY-MM-DD"),
-    });
-
-    if (data?.st) {
-      setCustomCosts(data.items || []);
+  const loadCustomCosts = async ({ city_id, dateStart, dateEnd }) => {
+    const requestId = ++costListRequestRef.current;
+    setCustomCosts(null);
+    setCustomCostsError("");
+    try {
+      const data = await getData("get_custom_costs", { city_id, dateStart, dateEnd });
+      if (requestId !== costListRequestRef.current) return;
+      if (!data?.st || !Array.isArray(data.items)) {
+        setCustomCostsError(data?.text || "Не удалось загрузить ручные расходы");
+        return;
+      }
+      setCustomCosts(data.items);
       setCustomCostOptions({
         ...EMPTY_CUSTOM_COST_OPTIONS,
         ...(data.options || {}),
       });
-    } else {
-      showError(data?.text || "Не удалось загрузить ручные расходы");
+    } catch {
+      if (requestId === costListRequestRef.current)
+        setCustomCostsError("Не удалось загрузить ручные расходы");
     }
   };
 
   const openCustomCostsDialog = async () => {
-    const cityId = getSelectedCityId();
-    if (cityId === null) {
+    const city = appliedReport ? appliedReport.filters.cities : form.cities;
+    if (city?.id == null) {
       showError("Сначала выберите город");
       return;
     }
 
-    setCustomCostForm({
-      ...createEmptyCustomCostForm(),
-      city_id: cityId,
-      date: dayjs(form.dateStart).format("YYYY-MM-DD"),
-    });
-    setCustomCostDialogOpen(true);
-    await loadCustomCosts(cityId);
+    const scope = {
+      city_id: Number(city.id),
+      cityName: city.name,
+      dateStart: appliedReport?.dateStart ?? dayjs(form.dateStart).format("YYYY-MM-DD"),
+      dateEnd: appliedReport?.dateEnd ?? dayjs(form.dateEnd).format("YYYY-MM-DD"),
+    };
+    setCustomCostForm(createEmptyCustomCostForm(scope));
+    setCustomCostScope(scope);
+    await loadCustomCosts(scope);
   };
 
   const setCustomCostField = (field, value) => {
@@ -1591,54 +1640,56 @@ function EndPage() {
   };
 
   const saveCustomCost = async () => {
-    const cityId = getSelectedCityId();
-    if (cityId === null) {
-      showError("Сначала выберите город");
-      return;
-    }
-
-    const cost = Number(customCostForm.cost);
+    const cost = parseCustomCost(customCostForm.cost);
     if (!Number.isFinite(cost) || cost <= 0) {
       showError("Укажите расход больше 0");
       return;
     }
 
-    const data = await getData("save_custom_cost", {
-      ...customCostForm,
-      city_id: cityId,
-      date: dayjs(customCostForm.date).format("YYYY-MM-DD"),
-      cost,
-    });
+    const date = dayjs(customCostForm.date).format("YYYY-MM-DD");
+    let data;
+    try {
+      data = await getData("save_custom_cost", { ...customCostForm, date, cost });
+    } catch {
+      showError(
+        "Не удалось получить подтверждение сохранения расхода. Проверьте соединение и список расходов.",
+      );
+      return;
+    }
 
     if (!data?.st) {
       showError(data?.text || "Не удалось сохранить ручной расход");
       return;
     }
 
-    setCustomCostForm({
-      ...createEmptyCustomCostForm(),
-      city_id: cityId,
-      date: dayjs(form.dateStart).format("YYYY-MM-DD"),
-    });
-    await loadCustomCosts(cityId);
-    if (tableData.length > 0) {
-      applyRequest();
+    setCustomCostForm(createEmptyCustomCostForm(customCostScope));
+    await loadCustomCosts(customCostScope);
+    if (appliedReport) await applyRequest(appliedReport.filters);
+    if (date < customCostScope.dateStart || date > customCostScope.dateEnd) {
+      showNotice(
+        `Расход сохранён за ${dayjs(date).format("DD.MM.YYYY")}. Для просмотра выберите период с этой датой.`,
+      );
     }
   };
 
   const deleteCustomCost = async (id) => {
-    const cityId = getSelectedCityId();
-    const data = await getData("delete_custom_cost", { id });
+    let data;
+    try {
+      data = await getData("delete_custom_cost", { id });
+    } catch {
+      showError(
+        "Не удалось получить подтверждение удаления расхода. Проверьте соединение и список расходов.",
+      );
+      return;
+    }
 
     if (!data?.st) {
       showError(data?.text || "Не удалось удалить ручной расход");
       return;
     }
 
-    await loadCustomCosts(cityId);
-    if (tableData.length > 0) {
-      applyRequest();
-    }
+    await loadCustomCosts(customCostScope);
+    if (appliedReport) await applyRequest(appliedReport.filters);
   };
 
   // Новая функция группировки по типам источников трафика
@@ -2317,8 +2368,9 @@ function EndPage() {
 
   const renderMetricValue = (key, row, isTotalRow) => {
     switch (key) {
-      case "visits":
       case "cost":
+        return reportCostFormatter.format(parseMetric(row.cost));
+      case "visits":
       case "orders":
       case "revenue":
       case "newClients":
@@ -2505,13 +2557,23 @@ function EndPage() {
         onReset={resetColumns}
       />
       <Dialog
-        open={customCostDialogOpen}
-        onClose={() => setCustomCostDialogOpen(false)}
+        open={Boolean(customCostScope)}
+        onClose={() => setCustomCostScope(null)}
         maxWidth="lg"
         fullWidth
       >
         <DialogTitle>Ручные расходы</DialogTitle>
         <DialogContent>
+          {customCostScope && (
+            <Typography
+              variant="subtitle2"
+              sx={{ mb: 1 }}
+            >
+              {customCostScope.cityName} · {dayjs(customCostScope.dateStart).format("DD.MM.YYYY")}
+              {customCostScope.dateEnd !== customCostScope.dateStart &&
+                ` — ${dayjs(customCostScope.dateEnd).format("DD.MM.YYYY")}`}
+            </Typography>
+          )}
           <Typography
             variant="body2"
             sx={{
@@ -2535,14 +2597,16 @@ function EndPage() {
                 label="Дата расхода"
                 customActions={true}
                 value={dayjs(customCostForm.date)}
-                minDate={dayjs(form.dateStart)}
-                maxDate={dayjs(form.dateEnd)}
+                minDate={customCostScope ? dayjs(customCostScope.dateStart) : undefined}
+                maxDate={customCostScope ? dayjs(customCostScope.dateEnd) : undefined}
                 func={(value) => setCustomCostField("date", value)}
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 3 }}>
               <MyTextInput
-                type="number"
+                isDecimalMask
+                decimalScale={2}
+                slotProps={{ htmlInput: { inputMode: "decimal" } }}
                 label="Расход"
                 value={customCostForm.cost}
                 func={({ target }) => setCustomCostField("cost", target?.value)}
@@ -2602,6 +2666,7 @@ function EndPage() {
               <TableHead>
                 <TableRow>
                   <TableCell>Дата</TableCell>
+                  {customCostScope?.city_id === 0 && <TableCell>Город</TableCell>}
                   <TableCell align="right">Расход</TableCell>
                   <TableCell>Source</TableCell>
                   <TableCell>Medium</TableCell>
@@ -2613,10 +2678,16 @@ function EndPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {customCosts.map((item) => (
+                {customCosts?.map((item) => (
                   <TableRow key={item.id}>
                     <TableCell>{dayjs(item.date).format("DD.MM.YYYY")}</TableCell>
-                    <TableCell align="right">{formatCurrency(item.cost)} ₽</TableCell>
+                    {customCostScope?.city_id === 0 && (
+                      <TableCell>
+                        {cities.find((city) => Number(city.id) === Number(item.city_id))?.name ??
+                          `Город №${item.city_id}`}
+                      </TableCell>
+                    )}
+                    <TableCell align="right">{displayCustomCost(item.cost)}</TableCell>
                     <TableCell>{item.src_source}</TableCell>
                     <TableCell>{item.src_medium}</TableCell>
                     <TableCell>{item.src_campaign}</TableCell>
@@ -2626,6 +2697,7 @@ function EndPage() {
                     <TableCell align="right">
                       <StyledButton
                         variant="outlined"
+                        disabled={isLoad}
                         onClick={() => editCustomCost(item)}
                         sx={{ mr: 1 }}
                       >
@@ -2633,6 +2705,7 @@ function EndPage() {
                       </StyledButton>
                       <IconButton
                         size="small"
+                        disabled={isLoad}
                         onClick={() => deleteCustomCost(item.id)}
                       >
                         <DeleteIcon fontSize="small" />
@@ -2640,14 +2713,17 @@ function EndPage() {
                     </TableCell>
                   </TableRow>
                 ))}
-                {customCosts.length === 0 && (
+                {!customCosts?.length && (
                   <TableRow>
                     <TableCell
-                      colSpan={9}
+                      colSpan={customCostScope?.city_id === 0 ? 10 : 9}
                       align="center"
                       sx={{ py: 3 }}
                     >
-                      Ручных расходов за выбранный период нет
+                      {customCostsError ||
+                        (customCosts === null
+                          ? "Загрузка расходов…"
+                          : "Ручных расходов за выбранный период нет")}
                     </TableCell>
                   </TableRow>
                 )}
@@ -2658,24 +2734,19 @@ function EndPage() {
         <DialogActions>
           <StyledButton
             variant="outlined"
-            onClick={() => setCustomCostDialogOpen(false)}
+            onClick={() => setCustomCostScope(null)}
           >
             Закрыть
           </StyledButton>
           <StyledButton
             variant="outlined"
-            onClick={() =>
-              setCustomCostForm({
-                ...createEmptyCustomCostForm(),
-                city_id: getSelectedCityId() ?? 0,
-                date: dayjs(form.dateStart).format("YYYY-MM-DD"),
-              })
-            }
+            onClick={() => setCustomCostForm(createEmptyCustomCostForm(customCostScope))}
           >
             Очистить
           </StyledButton>
           <StyledButton
             variant="primary"
+            disabled={isLoad}
             onClick={saveCustomCost}
           >
             Сохранить расход
@@ -3051,7 +3122,7 @@ function EndPage() {
                   </StyledButton>
                   <StyledButton
                     variant="primary"
-                    onClick={applyRequest}
+                    onClick={() => applyRequest()}
                     disabled={isLoad}
                     startIcon={<SearchIcon />}
                   >
@@ -3062,6 +3133,11 @@ function EndPage() {
             </StyledPaper>
           </Grid>
 
+          {appliedReport?.filters.typeOrder.some(({ id }) => id === 1 || id === 2) && (
+            <Grid size={{ xs: 12 }}>
+              <CheckoutFunnel report={appliedReport} />
+            </Grid>
+          )}
           <Grid size={{ xs: 12 }}>
             <Paper
               sx={{
@@ -3117,7 +3193,9 @@ function EndPage() {
                               color: "text.secondary",
                             }}
                           >
-                            Выберите фильтры и нажмите "Применить" для отображения данных
+                            {appliedReport
+                              ? "За выбранный период данных нет"
+                              : 'Выберите фильтры и нажмите "Применить" для отображения данных'}
                           </Typography>
                         </TableCell>
                       </TableRow>

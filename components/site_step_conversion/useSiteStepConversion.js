@@ -51,8 +51,10 @@ function normalizeBootstrap(res) {
   };
 }
 
-export function buildPeriodRange(filters) {
-  const end = dayjs().startOf("day");
+export function buildPeriodRange(filters, timeZone) {
+  const end = timeZone
+    ? dayjs(new Date().toLocaleDateString("sv-SE", { timeZone }))
+    : dayjs().startOf("day");
   if (filters.period === "today") {
     const day = end.format("YYYY-MM-DD");
     return { date_start: day, date_end: day };
@@ -161,12 +163,20 @@ export default function useSiteStepConversion() {
   }, [api_laravel, applyBootstrap]);
 
   useEffect(() => {
-    if (!ready || demoMode || (tab !== "auth" && tab !== "payments")) return undefined;
+    // Пока get_all не завершился, его индикатором управляет первичная загрузка.
+    if (!ready) return undefined;
     const payload = buildPayload(filters, tab);
-    if (filters.period === "custom" && (!payload.date_start || !payload.date_end)) return undefined;
-
     const key = JSON.stringify(payload);
-    if (loadedKeyRef.current[tab] === key && screens[tab]) return undefined;
+    const invalidRange = filters.period === "custom" && (
+      !/^\d{4}-\d{2}-\d{2}$/.test(payload.date_start) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(payload.date_end) ||
+      payload.date_start > payload.date_end
+    );
+    if (demoMode || (tab !== "auth" && tab !== "payments") || invalidRange ||
+        (loadedKeyRef.current[tab] === key && screens[tab])) {
+      setLoading(false);
+      return undefined;
+    }
 
     let cancelled = false;
     const run = async () => {

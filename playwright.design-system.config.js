@@ -1,5 +1,6 @@
 const fs = require("fs");
 const { defineConfig, devices } = require("@playwright/test");
+const { playwrightOutput } = require("./scripts/test-reporters/retention.cjs");
 
 const systemChromiumCandidates = [
   process.env.PLAYWRIGHT_EXECUTABLE_PATH,
@@ -12,7 +13,7 @@ const systemChromiumPath = systemChromiumCandidates.find((candidate) => fs.exist
 
 module.exports = defineConfig({
   testDir: "./tests/e2e/design-system",
-  outputDir: "./test-results/design-system",
+  outputDir: playwrightOutput(__dirname, "design-system"),
   snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}{ext}",
   timeout: 30_000,
   expect: {
@@ -25,7 +26,7 @@ module.exports = defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
-  reporter: "list",
+  reporter: [["./scripts/test-reporters/playwright.cjs"]],
   use: {
     baseURL: process.env.STORYBOOK_BASE_URL || "http://127.0.0.1:6006",
     ...devices["Desktop Chrome"],

@@ -1,15 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import { Box } from "@mui/material";
-import { JacoAlert, JacoBackdropLoader } from "@/design-system/shared/ui";
+import { JacoAlert, JacoBackdropLoader, JacoSegmentedTabs } from "@/design-system/shared/ui";
 import AuthTab from "./AuthTab";
 import PaymentsTab from "./PaymentsTab";
-import useSiteStepConversion from "./useSiteStepConversion";
+import RecommendationsTab from "./RecommendationsTab";
+import RecommendationSettings from "./RecommendationSettings";
+import useSiteStepConversion, { buildPeriodRange } from "./useSiteStepConversion";
 import { FilterBar, FlowDialog, PageTabs } from "./widgets";
 
 const TITLES = {
   auth: "Авторизация",
   payments: "Онлайн-оплата",
+  recommendations: "Рекомендации",
   orders: "Заказы",
   reviews: "Отзывы",
 };
@@ -36,6 +40,11 @@ export default function SiteStepConversion() {
     isDemo,
   } = useSiteStepConversion();
 
+  const [recommendationView, setRecommendationView] = useState("report");
+  const recommendationsActive = tab === "recommendations";
+  const showSettings = recommendationsActive && recommendationView === "settings";
+  const showPeriod = !recommendationsActive || (recommendationView !== "settings" && recommendationView !== "cart");
+  const { date_start, date_end } = recommendationsActive && showPeriod ? buildPeriodRange(filters, "Europe/Samara") : {};
   const selects =
     tab === "payments"
       ? [
@@ -90,7 +99,7 @@ export default function SiteStepConversion() {
       className="v2-module"
       sx={{ backgroundColor: "#F5F6F8", minHeight: "100vh" }}
     >
-      <JacoBackdropLoader open={loading} />
+      <JacoBackdropLoader open={loading && !recommendationsActive} />
       <JacoAlert
         isOpen={alert.open}
         onClose={closeAlert}
@@ -120,7 +129,7 @@ export default function SiteStepConversion() {
           >
             {moduleName}
           </Box>
-          {isDemo ? (
+          {isDemo && !recommendationsActive ? (
             <Box
               sx={{
                 px: 1,
@@ -145,20 +154,43 @@ export default function SiteStepConversion() {
             onChange={setTab}
           />
         </Box>
-        {tab === "auth" || tab === "payments" ? (
-          <Box sx={{ mb: 2 }}>
-            <FilterBar
-              filters={filters}
-              selects={selects}
-              onPeriod={(period) => updateFilters({ period })}
-              onDateStart={(value) =>
-                updateFilters({ date_start: value ? value.format("YYYY-MM-DD") : null })
-              }
-              onDateEnd={(value) =>
-                updateFilters({ date_end: value ? value.format("YYYY-MM-DD") : null })
-              }
-            />
-          </Box>
+        {recommendationsActive && (
+          <JacoSegmentedTabs
+            aria-label="Рекомендации сайта"
+            size="compact"
+            sx={{ maxWidth: 620, mb: 2 }}
+            tabSx={{ px: { xs: 0.5, sm: 2 } }}
+            items={[
+              { id: "report", label: "Отчёт" },
+              { id: "cart", label: "A/B корзины" },
+              { id: "funnel", label: "Воронка" },
+              { id: "settings", label: "Настройки выдачи" },
+            ]}
+            value={recommendationView}
+            onChange={(_, view) => setRecommendationView(view)}
+          />
+        )}
+        {showPeriod && <Box sx={{ mb: 2 }}>
+          <FilterBar
+            filters={filters}
+            selects={recommendationsActive ? [] : selects}
+            onPeriod={(period) => updateFilters({ period })}
+            onDateStart={(value) =>
+              updateFilters({ date_start: value ? value.format("YYYY-MM-DD") : null })
+            }
+            onDateEnd={(value) =>
+              updateFilters({ date_end: value ? value.format("YYYY-MM-DD") : null })
+            }
+          />
+        </Box>}
+        {showSettings && <RecommendationSettings />}
+        {recommendationsActive && !showSettings ? (
+          <RecommendationsTab
+            key={`${recommendationView}/${date_start}/${date_end}`}
+            view={recommendationView}
+            start={date_start}
+            end={date_end}
+          />
         ) : null}
         {tab === "auth" ? (
           <AuthTab
@@ -169,6 +201,7 @@ export default function SiteStepConversion() {
         {tab === "payments" ? (
           <PaymentsTab
             data={screens.payments}
+            showSbpExperiment={filters.payment_method === "all"}
             onRowClick={(row) => openFlow(row, "payments")}
           />
         ) : null}

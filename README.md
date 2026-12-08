@@ -5,8 +5,7 @@
 
 Development и production-запуск описаны в [Docker-инструкции](docs/docker.md). Документация модулей и планы собраны в [указателе документации](docs/README.md).
 
-- package.json declares dev, build, start, lint/format helpers, pm2 deployment flows for local/dev/prod, and a Sentry sourcemap step, so
-  releases are handled via npm run deploy:\* followed by pm2 + Sentry CLI (package.json:8, package.json:16, package.json:20).
+- package.json declares dev, build, start, lint/format/test helpers, and a Sentry sourcemap upload step; releases run as standalone Docker images.
 - Dependencies span modern React 19, Next 16, MUI 9 (core/icons/lab), rich editors (TinyMCE), drag-and-drop (@dnd-kit), Zustand, and Sentry
   tooling, reflecting an internal operations dashboard with charts, scheduling, and forms (package.json:31, package.json:35, package.json:48,
   package.json:51, package.json:62).

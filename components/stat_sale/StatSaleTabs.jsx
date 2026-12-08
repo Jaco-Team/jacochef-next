@@ -39,14 +39,6 @@ export default function StatSaleTabs({ activeTab, fullScreen, onChange, canAcces
             sx={{ minWidth: "fit-content", flex: 1 }}
           />
         )}
-        {canAccess("dynamic") && (
-          <Tab
-            value={2}
-            label="Динамика"
-            {...a11yProps(2)}
-            sx={{ minWidth: "fit-content", flex: 1 }}
-          />
-        )}
         {canAccess("sale_dynamic") && (
           <Tab
             value={3}

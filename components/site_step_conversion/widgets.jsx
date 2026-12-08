@@ -52,6 +52,7 @@ export function PageTabs({ value, onChange }) {
   const items = [
     { id: "auth", label: "Авторизация" },
     { id: "payments", label: "Онлайн-оплата" },
+    { id: "recommendations", label: "Рекомендации" },
   ];
 
   return (
@@ -62,6 +63,7 @@ export function PageTabs({ value, onChange }) {
           <ButtonBase
             key={item.id}
             disabled={item.disabled}
+            aria-pressed={active}
             onClick={() => onChange(item.id)}
             sx={{
               minHeight: 36,
@@ -450,12 +452,12 @@ export function CodeText({ children }) {
   );
 }
 
-export function MetricTable({ columns, rows, onRowClick, getRowKey }) {
+export function MetricTable({ columns, rows, onRowClick, getRowKey, compact = false }) {
   return (
     <Box sx={{ overflowX: "auto" }}>
       <Box
         component="table"
-        sx={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}
+        sx={{ width: "100%", borderCollapse: "collapse", minWidth: compact ? 0 : 720 }}
       >
         <Box
           component="thead"
@@ -474,7 +476,7 @@ export function MetricTable({ columns, rows, onRowClick, getRowKey }) {
                   pb: 1.25,
                   px: 1,
                   borderBottom: "1px solid #F1F2F4",
-                  whiteSpace: "nowrap",
+                  whiteSpace: compact ? "normal" : "nowrap",
                 }}
               >
                 {column.label}

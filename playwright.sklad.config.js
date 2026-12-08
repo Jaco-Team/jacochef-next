@@ -1,10 +1,11 @@
 const { defineConfig, devices } = require("@playwright/test");
+const { playwrightOutput } = require("./scripts/test-reporters/retention.cjs");
 const baseURL = process.env.E2E_BASE_URL || "http://localhost:3000";
 const devPort = Number(new URL(baseURL).port || 3000);
 
 module.exports = defineConfig({
   testDir: "./tests/e2e/sklad-items",
-  outputDir: "./test-results/sklad-items",
+  outputDir: playwrightOutput(__dirname, "sklad-items"),
   timeout: 45_000,
   expect: {
     timeout: 10_000,
@@ -13,7 +14,10 @@ module.exports = defineConfig({
   forbidOnly: true,
   retries: 0,
   workers: 1,
-  reporter: [["list"], ["html", { outputFolder: "playwright-report/sklad-items", open: "never" }]],
+  reporter: [
+    ["./scripts/test-reporters/playwright.cjs"],
+    ["html", { outputFolder: "playwright-report/sklad-items", open: "never" }],
+  ],
   use: {
     baseURL,
     trace: "retain-on-failure",

@@ -1,5 +1,6 @@
 const fs = require("fs");
 const { defineConfig } = require("@playwright/test");
+const { playwrightOutput } = require("./scripts/test-reporters/retention.cjs");
 
 const systemChromiumCandidates = [
   process.env.PLAYWRIGHT_EXECUTABLE_PATH,
@@ -10,6 +11,7 @@ const systemChromiumPath = systemChromiumCandidates.find((candidate) => fs.exist
 
 module.exports = defineConfig({
   testDir: "./tests/e2e",
+  outputDir: playwrightOutput(__dirname),
   timeout: 60_000,
   expect: {
     timeout: 10_000,
@@ -17,7 +19,7 @@ module.exports = defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: "list",
+  reporter: [["./scripts/test-reporters/playwright.cjs"]],
   use: {
     baseURL: process.env.E2E_BASE_URL || "http://localhost:3000",
     trace: "retain-on-failure",

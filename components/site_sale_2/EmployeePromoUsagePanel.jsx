@@ -23,6 +23,8 @@ import {
   findCatalogName,
   formatEmployeePromoDateTime,
   getEmployeePromoUsageStats,
+  getEmployeePromoStatsTemplateOptions,
+  getEmployeePromoIssueTemplatePresentation,
 } from "@/components/site_sale_2/employeePromoUsage";
 
 const EMPTY_SUMMARY = {
@@ -112,9 +114,17 @@ export function EmployeePromoUsageSummaryChips({ history }) {
   );
 }
 
-export function EmployeePromoUsagePanel({ stats = {}, points = [], onLoad }) {
+export function EmployeePromoUsagePanel({
+  stats = {},
+  points = [],
+  templates = [],
+  cities = [],
+  appointments = [],
+  onLoad,
+}) {
   const today = dayjs();
   const [filters, setFilters] = React.useState({
+    template_id: 0,
     point_id: 0,
     date_start: today.startOf("month").format("YYYY-MM-DD"),
     date_end: today.format("YYYY-MM-DD"),
@@ -125,6 +135,7 @@ export function EmployeePromoUsagePanel({ stats = {}, points = [], onLoad }) {
   const rows = Array.isArray(stats.rows) ? stats.rows : [];
   const usagePercent =
     summary.issued_count > 0 ? (summary.used_count / summary.issued_count) * 100 : 0;
+  const templateOptions = getEmployeePromoStatsTemplateOptions(templates, cities, appointments);
   const pointOptions = [
     { id: 0, name: "Все кафе" },
     ...(points || []).filter((point) => parseInt(point.id, 10) !== 0),
@@ -156,9 +167,23 @@ export function EmployeePromoUsagePanel({ stats = {}, points = [], onLoad }) {
         <Grid
           container
           spacing={2}
-          alignItems="center"
+          sx={{ alignItems: "center" }}
         >
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <Grid size={{ xs: 12, sm: 6, md: 6, lg: 3 }}>
+            <MySelect
+              data={templateOptions}
+              value={filters.template_id}
+              func={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  template_id: parseInt(event.target.value, 10) || 0,
+                }))
+              }
+              label="Шаблон"
+              is_none={false}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 6, lg: 3 }}>
             <MySelect
               data={pointOptions}
               value={filters.point_id}
@@ -172,7 +197,7 @@ export function EmployeePromoUsagePanel({ stats = {}, points = [], onLoad }) {
               is_none={false}
             />
           </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <Grid size={{ xs: 12, sm: 6, md: 4, lg: 2 }}>
             <MyDatePickerNew
               label="Дата с"
               value={filters.date_start}
@@ -184,7 +209,7 @@ export function EmployeePromoUsagePanel({ stats = {}, points = [], onLoad }) {
               }
             />
           </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <Grid size={{ xs: 12, sm: 6, md: 4, lg: 2 }}>
             <MyDatePickerNew
               label="Дата до"
               value={filters.date_end}
@@ -196,7 +221,7 @@ export function EmployeePromoUsagePanel({ stats = {}, points = [], onLoad }) {
               }
             />
           </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <Grid size={{ xs: 12, sm: 12, md: 4, lg: 2 }}>
             <Button
               variant="contained"
               onClick={submit}
@@ -285,10 +310,11 @@ export function EmployeePromoUsagePanel({ stats = {}, points = [], onLoad }) {
               <Typography color="text.secondary">За выбранный период выдач нет</Typography>
             </Box>
           ) : (
-            <TableContainer sx={{ maxHeight: 520 }}>
+            <TableContainer sx={{ maxHeight: 520, maxWidth: "100%", overflowX: "auto" }}>
               <Table
                 size="small"
                 stickyHeader
+                sx={{ minWidth: 1800 }}
               >
                 <TableHead>
                   <TableRow
@@ -300,70 +326,123 @@ export function EmployeePromoUsagePanel({ stats = {}, points = [], onLoad }) {
                       },
                     }}
                   >
-                    <TableCell>Сотрудник</TableCell>
-                    <TableCell>Телефон</TableCell>
-                    <TableCell>Промокод</TableCell>
-                    <TableCell>Кафе выдачи</TableCell>
-                    <TableCell>Выдан</TableCell>
-                    <TableCell>Использование</TableCell>
-                    <TableCell align="right">Заказов</TableCell>
-                    <TableCell align="right">Исходная стоимость</TableCell>
-                    <TableCell align="right">Со скидкой</TableCell>
-                    <TableCell align="right">Скидка</TableCell>
+                    <TableCell sx={{ minWidth: 180 }}>Сотрудник</TableCell>
+                    <TableCell sx={{ minWidth: 160 }}>Шаблон</TableCell>
+                    <TableCell sx={{ minWidth: 168 }}>Телефон</TableCell>
+                    <TableCell sx={{ minWidth: 128 }}>Промокод</TableCell>
+                    <TableCell sx={{ minWidth: 220 }}>Кафе выдачи</TableCell>
+                    <TableCell sx={{ minWidth: 176 }}>Выдан</TableCell>
+                    <TableCell sx={{ minWidth: 176 }}>Использование</TableCell>
+                    <TableCell
+                      align="right"
+                      sx={{ minWidth: 88 }}
+                    >
+                      Заказов
+                    </TableCell>
+                    <TableCell
+                      align="right"
+                      sx={{ minWidth: 184 }}
+                    >
+                      Исходная стоимость
+                    </TableCell>
+                    <TableCell
+                      align="right"
+                      sx={{ minWidth: 160 }}
+                    >
+                      Со скидкой
+                    </TableCell>
+                    <TableCell
+                      align="right"
+                      sx={{ minWidth: 140 }}
+                    >
+                      Скидка
+                    </TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {rows.map((row) => (
-                    <TableRow
-                      key={row.id}
-                      hover
-                    >
-                      <TableCell>{row.employee_name || "—"}</TableCell>
-                      <TableCell sx={{ whiteSpace: "nowrap" }}>
-                        {formatPromoPhone(row.employee_phone) || row.employee_phone || "—"}
-                      </TableCell>
-                      <TableCell sx={{ fontWeight: 700 }}>{row.promo_name || "—"}</TableCell>
-                      <TableCell>{findCatalogName(points, row.point_id)}</TableCell>
-                      <TableCell sx={{ whiteSpace: "nowrap" }}>
-                        {formatEmployeePromoDateTime(row.issued_at || row.issue_date)}
-                      </TableCell>
-                      <TableCell sx={{ whiteSpace: "nowrap" }}>
-                        <Chip
-                          size="small"
-                          color={row.is_used ? "success" : "default"}
-                          label={row.is_used ? "Использован" : "Не использован"}
-                        />
-                        {row.used_at ? (
+                  {rows.map((row) => {
+                    const template = getEmployeePromoIssueTemplatePresentation(
+                      row,
+                      cities,
+                      appointments,
+                    );
+                    return (
+                      <TableRow
+                        key={row.id}
+                        hover
+                      >
+                        <TableCell sx={{ whiteSpace: "nowrap" }}>
+                          {row.employee_name || "—"}
+                        </TableCell>
+                        <TableCell sx={{ whiteSpace: "nowrap" }}>
                           <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            sx={{ display: "block", mt: 0.5 }}
+                            variant="body2"
+                            sx={{ fontWeight: 700 }}
                           >
-                            {formatEmployeePromoDateTime(row.used_at)}
+                            {template.name}
                           </Typography>
-                        ) : null}
-                      </TableCell>
-                      <TableCell align="right">{row.orders_count || 0}</TableCell>
-                      <TableCell
-                        align="right"
-                        sx={{ whiteSpace: "nowrap" }}
-                      >
-                        {formatMoney(row.original_amount)}
-                      </TableCell>
-                      <TableCell
-                        align="right"
-                        sx={{ whiteSpace: "nowrap" }}
-                      >
-                        {formatMoney(row.discounted_amount)}
-                      </TableCell>
-                      <TableCell
-                        align="right"
-                        sx={{ whiteSpace: "nowrap" }}
-                      >
-                        {formatMoney(row.discount_amount)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                          {template.category ? (
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                              component="div"
+                            >
+                              {template.category}
+                            </Typography>
+                          ) : null}
+                        </TableCell>
+                        <TableCell sx={{ whiteSpace: "nowrap" }}>
+                          {formatPromoPhone(row.employee_phone) || row.employee_phone || "—"}
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>
+                          {row.promo_name || "—"}
+                        </TableCell>
+                        <TableCell>
+                          {row.point_id != null && Number(row.point_id) === 0
+                            ? "Без кафе"
+                            : findCatalogName(points, row.point_id)}
+                        </TableCell>
+                        <TableCell sx={{ whiteSpace: "nowrap" }}>
+                          {formatEmployeePromoDateTime(row.issued_at || row.issue_date)}
+                        </TableCell>
+                        <TableCell sx={{ whiteSpace: "nowrap" }}>
+                          <Chip
+                            size="small"
+                            color={row.is_used ? "success" : "default"}
+                            label={row.is_used ? "Использован" : "Не использован"}
+                          />
+                          {row.used_at ? (
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                              sx={{ display: "block", mt: 0.5 }}
+                            >
+                              {formatEmployeePromoDateTime(row.used_at)}
+                            </Typography>
+                          ) : null}
+                        </TableCell>
+                        <TableCell align="right">{row.orders_count || 0}</TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{ whiteSpace: "nowrap" }}
+                        >
+                          {formatMoney(row.original_amount)}
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{ whiteSpace: "nowrap" }}
+                        >
+                          {formatMoney(row.discounted_amount)}
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{ whiteSpace: "nowrap" }}
+                        >
+                          {formatMoney(row.discount_amount)}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </TableContainer>

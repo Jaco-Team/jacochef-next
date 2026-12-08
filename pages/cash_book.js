@@ -32,6 +32,7 @@ import Collapse from "@mui/material/Collapse";
 import HelpIcon from "@mui/icons-material/Help";
 
 import { MyAutocomplite, MyTextInput, MyDatePickerNew } from "@/ui/Forms";
+import JacoAlert from "@/design-system/shared/ui/JacoAlert";
 
 import queryString from "query-string";
 
@@ -728,6 +729,8 @@ class CashBook_ extends React.Component {
 
       modalDialog: false,
       modalDialogEdit: false,
+      saving: false,
+      saveError: "",
 
       summ: 0,
 
@@ -778,13 +781,13 @@ class CashBook_ extends React.Component {
     }, 50);
   }
 
-  getData = (method, data = {}) => {
+  getData = (method, data = {}, options) => {
     this.setState({
       is_load: true,
     });
 
-    let res = api_laravel(this.state.module, method, data)
-      .then((result) => result.data)
+    let res = api_laravel(this.state.module, method, data, options)
+      .then((result) => result?.data ?? result)
       .finally(() => {
         setTimeout(() => {
           this.setState({
@@ -854,70 +857,67 @@ class CashBook_ extends React.Component {
       return;
     }
 
-    this.click = true;
-
     if (
       parseInt(this.state.summ) == 0 ||
       this.state.comment.length == 0 ||
       this.state.date.length == 0
     ) {
-      alert("Необходимо указать сумму и комментарий и дату");
-
-      setTimeout(() => {
-        this.click = false;
-      }, 300);
-
+      this.setState({ saveError: "Необходимо указать сумму, комментарий и дату" });
       return;
     }
 
     if (this.state.openModalType == "transfer_cash") {
       if (!this.state.point.id || !this.state.point_to.id) {
-        alert("Необходимо указать оба кафе");
-
-        setTimeout(() => {
-          this.click = false;
-        }, 300);
-
+        this.setState({ saveError: "Необходимо указать оба кафе" });
         return;
       }
 
       if (this.state.point.id == this.state.point_to.id) {
-        alert("Необходимо указать разные кафе");
-
-        setTimeout(() => {
-          this.click = false;
-        }, 300);
-
+        this.setState({ saveError: "Необходимо указать разные кафе" });
         return;
       }
     }
 
-    let data = {
-      point_id: this.state.point?.id,
-      price: this.state.summ,
-      comment: this.state.comment,
-      type: this.state.openModalType,
-      kassa: this.state.openModalKassa,
-      date: dayjs(this.state.date).format("YYYY-MM-DD"),
-      point_from: this.state.point.id,
-      point_to: this.state.point_to.id,
-    };
-
-    let res = await this.getData("save_give", data);
-
-    if (res["st"] == true) {
-      this.setState({
-        modalDialog: false,
-      });
-
-      this.updateData();
-    } else {
-      alert(res["text"]);
+    this.click = true;
+    this.setState({ saving: true, saveError: "" });
+    try {
+      const data = {
+        point_id: this.state.point?.id,
+        price: this.state.summ,
+        comment: this.state.comment,
+        type: this.state.openModalType,
+        kassa: this.state.openModalKassa,
+        date: dayjs(this.state.date).format("YYYY-MM-DD"),
+        point_from: this.state.point?.id,
+        point_to: this.state.point_to?.id,
+      };
+      const res = await this.getData("save_give", data, { throwErrors: true });
+      if (res?.st != true) {
+        this.setState({ saveError: res?.text || "Сервер не подтвердил сохранение. Проверьте историю операций." });
+        return;
+      }
+    } catch (error) {
+      const response = error?.response;
+      const details = response?.data?.data ?? response?.data;
+      let message = details?.text || details?.message;
+      if (!message) {
+        if (response?.status === 419) {
+          message = "Сессия истекла. Обновите страницу и войдите снова.";
+        } else if (response?.status) {
+          message = `При сохранении сервер вернул ошибку HTTP ${response.status}.`;
+        } else {
+          message = "Нет ответа от сервера. Проверьте связь и историю операций перед повторной попыткой.";
+        }
+      }
+      this.setState({ saveError: message });
+      return;
+    } finally {
+      this.click = false;
+      this.setState({ saving: false });
     }
 
-    setTimeout(() => {
-      this.click = false;
-    }, 300);
+    this.setState({ modalDialog: false });
+    this.updateData();
   }
 
   toogleCollapseTable(type, kassa) {
@@ -953,6 +953,7 @@ class CashBook_ extends React.Component {
   }
 
   addData(type, kassa, hist, title) {
+    this.setState({ saveError: "" });
     if (kassa == "driver_cash") {
       this.setState({
         openModalType: type,
@@ -1123,12 +1124,13 @@ class CashBook_ extends React.Component {
           fullWidth={true}
           maxWidth={"md"}
           open={this.state.modalDialog}
-          onClose={() => this.handleCloseModal()}
+          onClose={() => !this.click && this.handleCloseModal()}
         >
           <DialogTitle>
             {this.state.openModalTitle}
             <IconButton
               onClick={() => this.handleCloseModal()}
+              disabled={this.state.saving}
               style={{ cursor: "pointer", position: "absolute", top: 0, right: 0, padding: 20 }}
             >
               <Close />
@@ -1238,6 +1240,7 @@ class CashBook_ extends React.Component {
                   sm: 12,
                 }}
               >
+                {this.state.saveError && <JacoAlert severity="error">{this.state.saveError}</JacoAlert>}
                 <TableContainer component={Paper}>
                   <Table>
                     <TableHead>
@@ -1274,11 +1277,13 @@ class CashBook_ extends React.Component {
               <Button
                 style={{ backgroundColor: "green", color: "#fff" }}
                 onClick={this.saveGivePrice.bind(this)}
+                disabled={this.state.saving}
               >
                 Сохранить
               </Button>
               <Button
                 style={{ backgroundColor: "red", color: "#fff" }}
+                disabled={this.state.saving}
                 onClick={() => {
                   this.setState({
                     modalDialog: false,

@@ -1,7 +1,7 @@
 "use client";
 
 import dayjs from "dayjs";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogActions,
@@ -41,6 +41,8 @@ export default function Lamps_Modal_Add_Active({
   showAlert,
 }) {
   const [state, setState] = useState(EMPTY_STATE);
+  const actionPending = useRef(false);
+  const [isActionPending, setIsActionPending] = useState(false);
 
   const { ConfirmDialog, withConfirm } = useConfirm();
 
@@ -59,32 +61,75 @@ export default function Lamps_Modal_Add_Active({
 
   const isEdit = typeActive === "edit";
 
-  const handleAdd = useCallback(() => {
-    const { time_start, time_end } = state;
+  const runAction = useCallback(
+    async (callback, errorText) => {
+      if (actionPending.current) return;
 
-    if (!time_start || !time_end) {
-      showAlert("Выберите оба времени!");
-      return;
-    }
+      actionPending.current = true;
+      setIsActionPending(true);
 
-    const diff = time_end.diff(time_start, "minute");
+      try {
+        await callback();
+      } catch {
+        showAlert(errorText);
+      } finally {
+        actionPending.current = false;
+        setIsActionPending(false);
+      }
+    },
+    [showAlert],
+  );
 
-    if (diff <= 0) {
-      showAlert("Конечное время должно быть позже начального!");
-      return;
-    }
+  const handleAdd = useCallback(
+    (event) => {
+      if (actionPending.current) return;
 
-    add({
-      id: state.active_id,
-      lamp_id: state.lamp_id,
-      time_start: dayjs(time_start).format("YYYY-MM-DD HH:mm"),
-      time_end: dayjs(time_end).format("YYYY-MM-DD HH:mm"),
-    });
-  }, [add, showAlert, state]);
+      const { time_start, time_end } = state;
 
-  const handleChangeLamp = useCallback(() => {
-    changeLamp({ lamp_id: state.lamp_id });
-  }, [changeLamp, state.lamp_id]);
+      if (!time_start || !time_end) {
+        showAlert("Выберите оба времени!");
+        return;
+      }
+
+      if (!time_start.isValid()) {
+        showAlert("Укажите корректные дату и время начала работы");
+        return;
+      }
+
+      if (!time_end.isValid()) {
+        showAlert("Укажите корректные дату и время окончания работы");
+        return;
+      }
+
+      const diff = time_end.diff(time_start, "minute");
+
+      if (diff <= 0) {
+        showAlert("Конечное время должно быть позже начального!");
+        return;
+      }
+
+      withConfirm(
+        () =>
+          runAction(
+            () =>
+              add({
+                id: state.active_id,
+                lamp_id: state.lamp_id,
+                time_start: dayjs(time_start).format("YYYY-MM-DD HH:mm"),
+                time_end: dayjs(time_end).format("YYYY-MM-DD HH:mm"),
+              }),
+            "Не удалось сохранить активацию",
+          ),
+        `Подтверждаете ${isEdit ? "сохранение изменений" : "добавление"} "${state.name_lamp}"?`,
+      )(event);
+    },
+    [add, isEdit, runAction, showAlert, state, withConfirm],
+  );
+
+  const handleChangeLamp = useCallback(
+    () => runAction(() => changeLamp({ lamp_id: state.lamp_id }), "Не удалось заменить лампу"),
+    [changeLamp, runAction, state.lamp_id],
+  );
 
   const handleClose = useCallback(() => {
     setState(EMPTY_STATE);
@@ -192,9 +237,10 @@ export default function Lamps_Modal_Add_Active({
           <Button
             variant="contained"
             color="warning"
+            disabled={isActionPending}
             onClick={withConfirm(
               () => handleChangeLamp(),
-              `Точно хотите ЗАМЕНИТЬ лампу "${state.lamp_id}"?`,
+              `Точно хотите ЗАМЕНИТЬ лампу "${state.name_lamp}"?`,
             )}
           >
             Замена лампы
@@ -202,10 +248,8 @@ export default function Lamps_Modal_Add_Active({
 
           <Button
             variant="contained"
-            onClick={withConfirm(
-              () => handleAdd(),
-              `Подтверждаете ${isEdit ? "сохранение изменений" : "добавление"} "${state.lamp_id}"?`,
-            )}
+            disabled={isActionPending}
+            onClick={handleAdd}
           >
             {isEdit ? "Сохранить" : "Добавить"}
           </Button>

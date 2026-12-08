@@ -27,6 +27,7 @@ export default function JacoSelect({
   multiple = false,
   selectAllLabel,
   withCheckboxes = false,
+  getOptionDisabled,
   disabled = false,
   sx,
   menuSx,
@@ -65,6 +66,14 @@ export default function JacoSelect({
       : withNone
         ? "none"
         : "";
+  const isOptionDisabled = (item) => !!item && getOptionDisabled?.(item) === true;
+  const selectableOptions = normalizedOptions.filter((item) => !isOptionDisabled(item));
+  const selectedSelectableCount = getOptionDisabled
+    ? selectableOptions.filter((item) => normalizedValue.includes(item.id)).length
+    : normalizedValue.length;
+  const allSelectableSelected = getOptionDisabled
+    ? selectableOptions.length > 0 && selectedSelectableCount === selectableOptions.length
+    : normalizedValue.length === normalizedOptions.length;
   const showCheckboxes = multiple && withCheckboxes;
   const isOpen = controlledOpen ?? internalOpen;
   const controlRadius = uiRadii.md;
@@ -84,7 +93,7 @@ export default function JacoSelect({
       if (!Array.isArray(selected) || selected.length === 0) {
         return noneLabel;
       }
-      if (selectAllLabel && selected.length === normalizedOptions.length) {
+      if (selectAllLabel && allSelectableSelected) {
         return selectAllLabel;
       }
       return items
@@ -131,13 +140,30 @@ export default function JacoSelect({
         value={normalizedValue}
         label={label}
         onChange={(event, child) => {
-          if (multiple && selectAllLabel && Array.isArray(event.target.value)) {
+          if (
+            !multiple &&
+            isOptionDisabled(items.find((item) => item.id === String(event.target.value)))
+          ) {
+            return;
+          }
+          if (multiple && Array.isArray(event.target.value)) {
             const next = event.target.value.map(String);
-            if (next.includes("__all__")) {
-              event.target.value =
-                normalizedValue.length === normalizedOptions.length
-                  ? []
-                  : normalizedOptions.map((item) => item.id);
+            const lockedSelection = getOptionDisabled
+              ? normalizedOptions
+                  .filter((item) => isOptionDisabled(item) && normalizedValue.includes(item.id))
+                  .map((item) => item.id)
+              : [];
+            if (selectAllLabel && next.includes("__all__")) {
+              event.target.value = allSelectableSelected
+                ? lockedSelection
+                : [...lockedSelection, ...selectableOptions.map((item) => item.id)];
+            } else if (getOptionDisabled) {
+              event.target.value = [
+                ...new Set([
+                  ...next.filter((id) => !isOptionDisabled(items.find((item) => item.id === id))),
+                  ...lockedSelection,
+                ]),
+              ];
             }
           }
           (onChange ?? func)?.(event, child);
@@ -235,6 +261,7 @@ export default function JacoSelect({
         {multiple && selectAllLabel ? (
           <MenuItem
             value="__all__"
+            disabled={!!getOptionDisabled && selectableOptions.length === 0}
             sx={{
               minHeight: "44px !important",
               px: showCheckboxes ? "11px" : "15px",
@@ -245,9 +272,9 @@ export default function JacoSelect({
           >
             {showCheckboxes ? (
               <Checkbox
-                checked={normalizedValue.length === normalizedOptions.length}
+                checked={allSelectableSelected}
                 indeterminate={
-                  normalizedValue.length > 0 && normalizedValue.length < normalizedOptions.length
+                  selectedSelectableCount > 0 && selectedSelectableCount < selectableOptions.length
                 }
                 size="small"
               />
@@ -259,6 +286,7 @@ export default function JacoSelect({
           <MenuItem
             key={item.id}
             value={item.id}
+            disabled={isOptionDisabled(item)}
             sx={{
               minHeight: "44px !important",
               px: "15px",
@@ -276,6 +304,7 @@ export default function JacoSelect({
             {showCheckboxes ? (
               <Checkbox
                 checked={normalizedValue.includes(item.id)}
+                disabled={isOptionDisabled(item)}
                 size="small"
               />
             ) : null}

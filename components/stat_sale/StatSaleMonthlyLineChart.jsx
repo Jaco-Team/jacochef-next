@@ -55,6 +55,9 @@ export default function StatSaleMonthlyLineChart({
   height = 560,
   collapsible = false,
   defaultExpanded = true,
+  onExpand,
+  historyPending = false,
+  historyError,
   resetKey,
 }) {
   const chartRef = useRef(null);
@@ -86,7 +89,7 @@ export default function StatSaleMonthlyLineChart({
   }, [chartSeries]);
 
   useLayoutEffect(() => {
-    if (!expanded || !chartRef.current || !chartSeries.length) return;
+    if (!expanded || historyPending || !chartRef.current || !chartSeries.length) return;
 
     let root;
     let disposed = false;
@@ -363,7 +366,7 @@ export default function StatSaleMonthlyLineChart({
       seriesByNameRef.current = new Map();
       root?.dispose();
     };
-  }, [chartSeries, expanded, valueSuffix, valueDecimals]);
+  }, [chartSeries, expanded, historyPending, valueSuffix, valueDecimals]);
 
   return (
     <Box sx={{ width: "100%", maxWidth: 1200, mx: "auto", p: 3 }}>
@@ -391,7 +394,11 @@ export default function StatSaleMonthlyLineChart({
         {collapsible ? (
           <Button
             size="small"
-            onClick={() => setExpanded((value) => !value)}
+            aria-expanded={expanded}
+            onClick={() => {
+              if (!expanded) onExpand?.();
+              setExpanded(!expanded);
+            }}
             endIcon={expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
           >
             {expanded ? "Свернуть" : "Развернуть"}
@@ -403,7 +410,12 @@ export default function StatSaleMonthlyLineChart({
         timeout="auto"
         unmountOnExit
       >
-        {chartSeries.length ? (
+        {historyPending ? (
+          <Box sx={{ py: 3, textAlign: "center" }} role="status">
+            <Typography color="text.secondary">{historyError || "Загрузка истории…"}</Typography>
+            {historyError && <Button onClick={onExpand}>Повторить</Button>}
+          </Box>
+        ) : chartSeries.length ? (
           <>
             <Box
               ref={chartRef}
