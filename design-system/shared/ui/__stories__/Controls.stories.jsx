@@ -4,7 +4,7 @@ import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import HelpOutlineRoundedIcon from "@mui/icons-material/HelpOutlineRounded";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import SaveIcon from "@mui/icons-material/Save";
-import { Box, FormControlLabel, Stack, Tooltip, Typography } from "@mui/material";
+import { Box, FormControl, FormControlLabel, Stack, Tooltip, Typography } from "@mui/material";
 
 import {
   JacoButton,
@@ -208,6 +208,86 @@ export function SelectionControls() {
           label="Недоступный выбор"
           disabled
         />
+      </Stack>
+    </StoryCanvas>
+  );
+}
+
+export function CheckboxStates() {
+  return (
+    <StoryCanvas>
+      <Stack spacing={2}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{ alignItems: "center" }}
+        >
+          <Typography>Доступны</Typography>
+          <JacoCheckbox slotProps={{ input: { "aria-label": "Доступен, не выбран" } }} />
+          <JacoCheckbox
+            defaultChecked
+            slotProps={{ input: { "aria-label": "Доступен, выбран" } }}
+          />
+          <JacoCheckbox
+            indeterminate
+            slotProps={{ input: { "aria-label": "Доступен, выбран частично" } }}
+          />
+        </Stack>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{ alignItems: "center" }}
+        >
+          <Typography>Недоступны</Typography>
+          <JacoCheckbox
+            disabled
+            slotProps={{ input: { "aria-label": "Недоступен, не выбран" } }}
+          />
+          <JacoCheckbox
+            checked
+            disabled
+            slotProps={{ input: { "aria-label": "Недоступен, выбран" } }}
+          />
+          <JacoCheckbox
+            indeterminate
+            disabled
+            slotProps={{ input: { "aria-label": "Недоступен, выбран частично" } }}
+          />
+        </Stack>
+        <JacoCheckboxField
+          checked
+          disabled
+          label="Недоступный выбранный вариант"
+        />
+        <JacoCheckboxField
+          disabled
+          label="Недоступный невыбранный вариант"
+        />
+        <FormControl disabled>
+          <Stack spacing={1.5}>
+            <Typography>Недоступность через FormControl</Typography>
+            <Stack
+              direction="row"
+              spacing={2}
+            >
+              <JacoCheckbox
+                slotProps={{ input: { "aria-label": "Наследует disabled, не выбран" } }}
+              />
+              <JacoCheckbox
+                defaultChecked
+                slotProps={{ input: { "aria-label": "Наследует disabled, выбран" } }}
+              />
+              <JacoCheckbox
+                indeterminate
+                slotProps={{ input: { "aria-label": "Наследует disabled, выбран частично" } }}
+              />
+            </Stack>
+            <JacoCheckboxField
+              checked
+              label="Подпись наследует недоступность"
+            />
+          </Stack>
+        </FormControl>
       </Stack>
     </StoryCanvas>
   );

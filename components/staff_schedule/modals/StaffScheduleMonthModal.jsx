@@ -1,11 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dayjs from "dayjs";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
-import { alpha, Box, ButtonBase, Grid, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
+import {
+  alpha,
+  Box,
+  ButtonBase,
+  Grid,
+  Stack,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
 import {
   JacoAlert,
   JacoButton,
@@ -32,6 +41,7 @@ import {
   MONTH_TYPE_PRESETS,
 } from "../staffScheduleModalViewModel";
 import StaffScheduleResponsiveModal from "./StaffScheduleResponsiveModal";
+import StaffScheduleEmployeeManagementDialog from "./StaffScheduleEmployeeManagementDialog";
 import StaffSchedulePayoutHistoryList, { usePayoutHistory } from "./StaffSchedulePayoutHistoryList";
 import { staffScheduleModalTypography } from "./staffScheduleModalTypography";
 
@@ -169,7 +179,10 @@ function FinanceRow({ item, onEdit, isLast }) {
   };
   const content = (
     <>
-      <Typography component="span" sx={{ display: "block", m: 0, fontSize: 14, lineHeight: 1.3, color: "#374151" }}>
+      <Typography
+        component="span"
+        sx={{ display: "block", m: 0, fontSize: 14, lineHeight: 1.3, color: "#374151" }}
+      >
         {item.label}
       </Typography>
       <Typography
@@ -188,8 +201,16 @@ function FinanceRow({ item, onEdit, isLast }) {
       >
         {item.value}
       </Typography>
-      <Box component="span" sx={{ display: "flex", justifyContent: "center" }}>
-        {canEdit ? <EditOutlinedIcon aria-hidden="true" sx={{ fontSize: 16, color: "#6B7280" }} /> : null}
+      <Box
+        component="span"
+        sx={{ display: "flex", justifyContent: "center" }}
+      >
+        {canEdit ? (
+          <EditOutlinedIcon
+            aria-hidden="true"
+            sx={{ fontSize: 16, color: "#6B7280" }}
+          />
+        ) : null}
       </Box>
     </>
   );
@@ -223,7 +244,9 @@ function FinanceSection({ finance, onEdit, loadPayoutHistory }) {
 
   return (
     <Stack spacing={1.5}>
-      <Typography sx={{ fontSize: 18, fontWeight: 700, color: "#A6A6A6", textTransform: "uppercase" }}>
+      <Typography
+        sx={{ fontSize: 18, fontWeight: 700, color: "#A6A6A6", textTransform: "uppercase" }}
+      >
         Расчёт{finance.periodLabel ? ` · ${finance.periodLabel}` : ""}
       </Typography>
       <Box
@@ -281,7 +304,33 @@ function FinanceSection({ finance, onEdit, loadPayoutHistory }) {
 }
 
 function hasMonthDraftChanges(left, right) {
-  return JSON.stringify(left) !== JSON.stringify(right);
+  const normalize = (value) => ({
+    ...value,
+    dates: [...(value?.dates || [])].sort((a, b) => a.date.localeCompare(b.date)),
+  });
+  return JSON.stringify(normalize(left)) !== JSON.stringify(normalize(right));
+}
+
+function mergeMonthDraftItems(previous = [], local = [], incoming = [], key) {
+  const previousByKey = new Map(previous.map((item) => [item[key], item]));
+  const localByKey = new Map(local.map((item) => [item[key], item]));
+  const incomingByKey = new Map(incoming.map((item) => [item[key], item]));
+  return [...new Set([...incomingByKey.keys(), ...localByKey.keys()])].flatMap((id) => {
+    const changed = JSON.stringify(localByKey.get(id)) !== JSON.stringify(previousByKey.get(id));
+    const item = changed ? localByKey.get(id) : incomingByKey.get(id);
+    return item ? [item] : [];
+  });
+}
+
+function mergeMonthDraft(previous, local, incoming) {
+  const next = { ...incoming };
+  for (const key of ["selectedType", "newApp", "mentorId"]) {
+    if (JSON.stringify(local[key]) !== JSON.stringify(previous[key])) next[key] = local[key];
+  }
+  next.dates = mergeMonthDraftItems(previous.dates, local.dates, incoming.dates, "date").sort(
+    (a, b) => a.date.localeCompare(b.date),
+  );
+  return next;
 }
 
 const CALENDAR_WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
@@ -342,13 +391,25 @@ function MonthOverviewCalendar({ days }) {
               borderRadius: "8px",
               border: "1px solid",
               borderColor: hasHours ? "transparent" : "#ECECEC",
-              backgroundColor: hasHours ? item.backgroundColor || "#E5E7EB" : item.isWeekend ? "#FFF8EB" : "#FFFFFF",
+              backgroundColor: hasHours
+                ? item.backgroundColor || "#E5E7EB"
+                : item.isWeekend
+                  ? "#FFF8EB"
+                  : "#FFFFFF",
               color: hasHours ? item.textColor || "#111827" : "#9CA3AF",
             }}
           >
             <Typography
               component="span"
-              sx={{ position: "absolute", top: 3, left: 6, fontSize: 11, lineHeight: 1, color: "inherit", opacity: 0.75 }}
+              sx={{
+                position: "absolute",
+                top: 3,
+                left: 6,
+                fontSize: 11,
+                lineHeight: 1,
+                color: "inherit",
+                opacity: 0.75,
+              }}
             >
               {item.dayNumber}
             </Typography>
@@ -422,7 +483,12 @@ function HourSlotCard({ slot, selected, onClick, onRemove = null }) {
         </Typography>
         <CheckRoundedIcon
           aria-hidden="true"
-          sx={{ fontSize: 18, color: "#111827", flexShrink: 0, visibility: selected ? "visible" : "hidden" }}
+          sx={{
+            fontSize: 18,
+            color: "#111827",
+            flexShrink: 0,
+            visibility: selected ? "visible" : "hidden",
+          }}
         />
       </ButtonBase>
       {onRemove ? (
@@ -626,6 +692,7 @@ function AssignmentDialog({
   onClose,
   onSave,
   onShowOverview = null,
+  onManageEmployee = null,
 }) {
   const theme = useTheme();
   const isXs = useMediaQuery(theme.breakpoints.down("sm"));
@@ -667,8 +734,24 @@ function AssignmentDialog({
         <Stack
           direction="row"
           spacing={1.25}
-          sx={{ width: "100%", justifyContent: "flex-end", alignItems: "center" }}
+          sx={{
+            width: "100%",
+            justifyContent: "flex-end",
+            alignItems: "center",
+            flexWrap: "wrap",
+            rowGap: 1,
+          }}
         >
+          {onManageEmployee ? (
+            <JacoButton
+              compact
+              tone="secondary"
+              onClick={onManageEmployee}
+              disabled={loading}
+            >
+              Персонал
+            </JacoButton>
+          ) : null}
           {onShowOverview ? (
             <JacoButton
               compact
@@ -913,6 +996,7 @@ export default function StaffScheduleMonthModal({
   finance = null,
   onEditFinance,
   loadPayoutHistory,
+  onEmployeeChanged,
 }) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
@@ -922,11 +1006,13 @@ export default function StaffScheduleMonthModal({
   const [isAssignmentOpen, setIsAssignmentOpen] = useState(false);
   // Клик по сотруднику сразу открывает заполнение часов; обзор месяца — по кнопке внутри.
   const [isOverviewMode, setIsOverviewMode] = useState(false);
+  const [isEmployeeManagementOpen, setIsEmployeeManagementOpen] = useState(false);
   const [editorDraft, setEditorDraft] = useState(() => buildMonthModalDraft(modal.data));
   const [editorCustomSlots, setEditorCustomSlots] = useState([]);
   const [hiddenRecentSlotIds, setHiddenRecentSlotIds] = useState([]);
   const [activeSlotId, setActiveSlotId] = useState("preset-0");
   const [isCustomTimeOpen, setIsCustomTimeOpen] = useState(false);
+  const serverBaselineRef = useRef(null);
   const [customTimeDraft, setCustomTimeDraft] = useState({
     type: 3,
     color: CUSTOM_HOUR_COLORS[0],
@@ -935,6 +1021,12 @@ export default function StaffScheduleMonthModal({
   });
 
   const monthValue = modal.request?.date || "";
+  const draftIdentity = JSON.stringify([
+    modal.request?.user_id,
+    modal.request?.app_id,
+    modal.request?.smena_id,
+    monthValue,
+  ]);
   const hiddenRecentSlotsKey = getHiddenRecentHourSlotsKey(
     modal.request?.user_id,
     modal.request?.app_id,
@@ -951,9 +1043,11 @@ export default function StaffScheduleMonthModal({
 
   useEffect(() => {
     if (!modal.open) {
+      serverBaselineRef.current = null;
       setIsAssignmentOpen(false);
       setIsCustomTimeOpen(false);
       setIsOverviewMode(false);
+      setIsEmployeeManagementOpen(false);
       return;
     }
 
@@ -962,13 +1056,24 @@ export default function StaffScheduleMonthModal({
     }
 
     const nextDraft = buildMonthModalDraft(modal.data);
-    setDraft(nextDraft);
-    setEditorDraft(nextDraft);
-    setEditorCustomSlots(buildCustomHourSlots(nextDraft.dates, modal.data?.recentCustomHours));
-    setActiveSlotId("preset-0");
-    setSaveError("");
-    setIsCustomTimeOpen(false);
-  }, [modal.open, modal.loading, modal.data]);
+    const nextSlots = buildCustomHourSlots(nextDraft.dates, modal.data?.recentCustomHours);
+    const previous = serverBaselineRef.current;
+    if (previous?.identity === draftIdentity) {
+      setDraft((current) => mergeMonthDraft(previous.draft, current, nextDraft));
+      setEditorDraft((current) => mergeMonthDraft(previous.draft, current, nextDraft));
+      setEditorCustomSlots((current) =>
+        mergeMonthDraftItems(previous.slots, current, nextSlots, "id"),
+      );
+    } else {
+      setDraft(nextDraft);
+      setEditorDraft(nextDraft);
+      setEditorCustomSlots(nextSlots);
+      setActiveSlotId("preset-0");
+      setSaveError("");
+      setIsCustomTimeOpen(false);
+    }
+    serverBaselineRef.current = { identity: draftIdentity, draft: nextDraft, slots: nextSlots };
+  }, [modal.open, modal.loading, modal.data, draftIdentity]);
 
   const canEditMonth =
     Boolean(modal.data?.canEditMonth) && canEditMonthByRole({ monthId: monthValue });
@@ -1077,6 +1182,8 @@ export default function StaffScheduleMonthModal({
       setIsOverviewMode(true);
     });
 
+  const openEmployeeManagement = () => setIsEmployeeManagementOpen(true);
+
   const closeAssignmentDialog = () =>
     confirmDiscardAssignment(() => {
       setIsCustomTimeOpen(false);
@@ -1086,7 +1193,6 @@ export default function StaffScheduleMonthModal({
         setIsAssignmentOpen(false);
       }
     });
-
 
   const handleEditorDayClick = (date) => {
     if (!canEditMonth || modal.loading || !activeSlot || !isEditableMonthDay(date)) {
@@ -1264,13 +1370,22 @@ export default function StaffScheduleMonthModal({
                 <Typography sx={staffScheduleModalTypography.personMeta}>
                   {modal.data.positionName || "—"}
                 </Typography>
+                <JacoButton
+                  tone="secondary"
+                  onClick={openEmployeeManagement}
+                >
+                  Персонал
+                </JacoButton>
               </Stack>
 
               <Stack spacing={1}>
                 <Stack
                   direction={isMobile ? "column" : "row"}
                   spacing={1}
-                  sx={{ alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between" }}
+                  sx={{
+                    alignItems: isMobile ? "stretch" : "center",
+                    justifyContent: "space-between",
+                  }}
                 >
                   {modal.data.hasPeriodSummary ? (
                     <Typography
@@ -1301,7 +1416,9 @@ export default function StaffScheduleMonthModal({
                     Заполнить часы
                   </JacoButton>
                 </Stack>
-                {modal.data.hasPeriodSummary && monthDays.length ? <MonthOverviewCalendar days={monthDays} /> : null}
+                {modal.data.hasPeriodSummary && monthDays.length ? (
+                  <MonthOverviewCalendar days={monthDays} />
+                ) : null}
               </Stack>
 
               {modal.data.hasPeriodSummary && finance?.items?.length ? (
@@ -1369,6 +1486,15 @@ export default function StaffScheduleMonthModal({
         onClose={closeAssignmentDialog}
         onSave={handleSaveAssignment}
         onShowOverview={isFillMode ? showOverview : null}
+        onManageEmployee={openEmployeeManagement}
+      />
+
+      <StaffScheduleEmployeeManagementDialog
+        open={modal.open && isEmployeeManagementOpen}
+        userId={modal.request?.user_id}
+        personName={modal.data?.personName}
+        onClose={() => setIsEmployeeManagementOpen(false)}
+        onChanged={onEmployeeChanged}
       />
 
       <CustomTimeDialog

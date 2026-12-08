@@ -88,6 +88,7 @@ export default function useStaffSchedulePage() {
     },
   });
   const [selectedPart, setSelectedPart] = useState(0);
+  const graphRef = useRef(graph);
   const [selectedShiftId, setSelectedShiftId] = useState("all");
   const [isCalendarHidden, setIsCalendarHidden] = useState(false);
   const [colorMode, setColorMode] = useState("default");
@@ -183,7 +184,9 @@ export default function useStaffSchedulePage() {
           throw new Error(response?.text || "Не удалось загрузить график");
         }
 
-        setGraph(buildGraphState(response));
+        const nextGraph = buildGraphState(response);
+        graphRef.current = nextGraph;
+        setGraph(nextGraph);
         setAccess((prev) => pickAccessMap(response) ?? prev);
         if (selectCurrentPeriod) {
           setSelectedPart(Math.max(Number(response?.part || 1) - 1, 0));
@@ -755,6 +758,35 @@ export default function useStaffSchedulePage() {
     ],
   );
 
+  const handleEmployeeManagementChanged = useCallback(async () => {
+    const previous = monthModalRef.current;
+    await handleReload();
+    const current = monthModalRef.current;
+    if (
+      previous.open &&
+      current.open &&
+      String(previous.request?.user_id) === String(current.request?.user_id) &&
+      String(previous.request?.app_id) === String(current.request?.app_id) &&
+      String(previous.request?.smena_id) === String(current.request?.smena_id) &&
+      previous.request?.date === current.request?.date &&
+      previous.request?.date_start === current.request?.date_start
+    ) {
+      if (previous.request.date === monthId) {
+        const rows = previous.request.date_start?.endsWith("-16")
+          ? graphRef.current.twoRows
+          : graphRef.current.oneRows;
+        const row = rows.find(
+          (item) =>
+            String(item.id) === String(previous.request.user_id) &&
+            String(item.app_id) === String(previous.request.app_id) &&
+            String(item.smena_id) === String(previous.request.smena_id),
+        );
+        monthModalSourceRowRef.current = row || monthModalSourceRowRef.current;
+      }
+      await handleNavigateMonthModal(previous.request.date);
+    }
+  }, [handleReload, handleNavigateMonthModal, monthId]);
+
   const handleSaveMonthModal = useCallback(
     async (payload) => {
       await runMutation(async () => {
@@ -999,13 +1031,7 @@ export default function useStaffSchedulePage() {
         });
       }
     },
-    [
-      monthId,
-      periodBonusState,
-      pointId,
-      selectedPart,
-      summaryActionState,
-    ],
+    [monthId, periodBonusState, pointId, selectedPart, summaryActionState],
   );
 
   const loadPayoutHistory = useCallback(
@@ -1492,6 +1518,7 @@ export default function useStaffSchedulePage() {
     handleSaveDayModal,
     handleOpenMonthModal,
     handleNavigateMonthModal,
+    handleEmployeeManagementChanged,
     handleCloseMonthModal,
     handleSaveMonthModal,
     handleOpenCreateSmena,

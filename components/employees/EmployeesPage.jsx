@@ -45,6 +45,8 @@ import CityCafeAutocomplete2 from "@/ui/CityCafeAutocomplete2";
 import MyAlert from "@/ui/MyAlert";
 import EmployeeHierarchyTab from "@/components/employees/EmployeeHierarchyTab";
 import EmployeePositionFilter from "@/components/employees/EmployeePositionFilter";
+import EmployeeDismissalDialog from "@/components/employees/EmployeeDismissalDialog";
+import { JacoButton } from "@/design-system/shared/ui";
 import {
   api_laravel,
   api_laravel_local,
@@ -365,6 +367,7 @@ const normalizeEmployeeHistory = (items) => {
 const activityEventLabels = {
   work_update: "Изменения работы",
   work_update_scheduled: "Изменения работы запланированы",
+  dismissal_schedule_detach: "График очищен с даты увольнения",
   health_book_update: "Медкнижка",
   cloth_issue: "Одежда выдана",
   cloth_return: "Одежда сдана",
@@ -986,6 +989,7 @@ export default function EmployeesPage() {
   const [sort, setSort] = useState({ by: "position", direction: "asc" });
   const [totalRows, setTotalRows] = useState(0);
   const [employeeDialog, setEmployeeDialog] = useState(false);
+  const [dismissalOpen, setDismissalOpen] = useState(false);
   const [employee, setEmployee] = useState(null);
   const [initialEmployeeUser, setInitialEmployeeUser] = useState(null);
   const [employeePhotoFile, setEmployeePhotoFile] = useState(null);
@@ -1313,6 +1317,7 @@ export default function EmployeesPage() {
   };
 
   const closeEmployeeDialog = () => {
+    setDismissalOpen(false);
     setEmployeeDialog(false);
     setEmployee(null);
     setInitialEmployeeUser(null);
@@ -2525,6 +2530,7 @@ export default function EmployeesPage() {
         onPhotoFileChange={setEmployeePhotoFile}
         onSaveBasic={saveBasic}
         onApplyWork={applyWorkChange}
+        onDismiss={() => setDismissalOpen(true)}
         onAbsenceChange={setAbsence}
         onSaveAbsence={saveAbsence}
         onEditAbsence={editAbsence}
@@ -2535,6 +2541,24 @@ export default function EmployeesPage() {
         onReturnCloth={returnCloth}
         onManageCloth={loadClothList}
         saving={isLoad || photoChecking}
+      />
+      <EmployeeDismissalDialog
+        open={employeeDialog && dismissalOpen}
+        personName={[employee?.user?.fam, employee?.user?.name, employee?.user?.otc]
+          .filter(Boolean)
+          .join(" ")}
+        onClose={() => setDismissalOpen(false)}
+        onSubmit={async (payload) => {
+          const response = await getData("dismiss_employee", {
+            ...payload,
+            user_id: employee.user.id,
+          });
+          if (response?.st !== true)
+            throw new Error(response?.text || "Не удалось уволить сотрудника");
+          showAlert(true, response.text || "Увольнение сохранено");
+          await refreshEmployees();
+          await refreshEmployee(employee.user.id);
+        }}
       />
       <CreateEmployeeDialog
         open={newDialog}
@@ -2628,6 +2652,7 @@ function EmployeeDialog({
   onPhotoFileChange,
   onSaveBasic,
   onApplyWork,
+  onDismiss,
   onAbsenceChange,
   onSaveAbsence,
   onEditAbsence,
@@ -2951,8 +2976,8 @@ function EmployeeDialog({
               <Grid size={{ xs: 12, sm: 6 }}>
                 <MyAutocomplite
                   label="Должность"
-                  data={appOptions}
-                  value={selectedApp}
+                  data={appOptions.filter((item) => Number(idOf(item)) !== 0)}
+                  value={isDismissal ? null : selectedApp}
                   multiple={false}
                   func={(_, value) => onUserChange("app_id", value)}
                 />
@@ -3020,6 +3045,18 @@ function EmployeeDialog({
                   Применить изменения
                 </Button>
               </Grid>
+              {!isDismissal ? (
+                <Grid size={12}>
+                  <Divider />
+                  <JacoButton
+                    tone="danger"
+                    disabled={saving}
+                    onClick={onDismiss}
+                  >
+                    Уволить сотрудника
+                  </JacoButton>
+                </Grid>
+              ) : null}
             </Grid>
           ) : (
             <Grid
