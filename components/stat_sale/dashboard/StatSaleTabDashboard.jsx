@@ -27,7 +27,6 @@ import DashboardOrderCompositionBlock from "./DashboardOrderCompositionBlock";
 import DashboardSalesTable from "./DashboardSalesTable";
 import DashboardTrendChart, { TrendLegend } from "./DashboardTrendChart";
 import {
-  CHART_PALETTE,
   formatAccountNumber,
   formatInt,
   formatPercent,
@@ -75,13 +74,6 @@ const HOURS_TABS = [
   { id: "rolls", label: "Роллы" },
   { id: "pizza", label: "Пицца" },
 ];
-
-// Цвета закреплены за направлениями, чтобы не менялись при переключении карточек.
-const SOURCE_COLORS = {
-  site: CHART_PALETTE[0],
-  cafe: CHART_PALETTE[1],
-  kc: CHART_PALETTE[2],
-};
 
 // Метрики, по которым считается доля направления (у среднего чека share = null).
 const ADDITIVE_METRICS = ["efficiency", "orders", "rolls", "pizza", "dishes", "revenue"];
@@ -364,7 +356,6 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
         return {
           key: `source-${source.key}`,
           name: source.name,
-          color: SOURCE_COLORS[source.key] ?? OTHER_COLOR,
           count: values.fact,
           coverage: values.coverage,
           share: additive ? values.share : null,
@@ -384,12 +375,6 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
       ...list.map((row) => row.share),
       ...(other ? [other.share] : []),
     ]);
-    const rankByIndex = new Map(
-      list
-        .map((row, index) => ({ index, count: Number(row.count) || 0 }))
-        .sort((a, b) => b.count - a.count)
-        .map((item, rank) => [item.index, rank]),
-    );
 
     return list.map((row, index) => {
       let hint;
@@ -400,7 +385,6 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
         key: `${salesTabConfig.id}-${row.key ?? row.id}`,
         name: row.name,
         hint,
-        color: CHART_PALETTE[rankByIndex.get(index) % CHART_PALETTE.length],
         count: row.count,
         share: row.share,
         shareRounded: shares[index],

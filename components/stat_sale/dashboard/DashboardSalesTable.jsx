@@ -38,8 +38,8 @@ const cellSx = {
 };
 
 const PERCENT_COLUMNS = [
-  { key: "mom", label: "М/м, %" },
-  { key: "yoy", label: "Г/г, %" },
+  { key: "mom", label: "м/м, %" },
+  { key: "yoy", label: "г/г, %" },
 ];
 
 const DEFAULT_SORT = { key: "count", direction: "desc" };
@@ -68,7 +68,7 @@ function sortRows(rows, sort) {
 /**
  * Таблица продаж: единицы — в заголовках, в ячейках только числа, проценты целые.
  * Клик по заголовку сортирует по столбцу, повторный — меняет направление.
- * rows: [{ key, name, hint?, color, count, share, shareRounded?, mom, yoy }]; пустые значения — прочерк.
+ * rows: [{ key, name, hint?, count, share, shareRounded?, mom, yoy }]; пустые значения — прочерк.
  * valueHeader и formatValue — заголовок и формат столбца значения (по умолчанию «Кол-во, шт», целое).
  * defaultSort: { key, direction } или null — оставить порядок строк как передан.
  */
@@ -135,39 +135,28 @@ export default function DashboardSalesTable({
               hover
             >
               <TableCell sx={{ ...cellSx, maxWidth: 320 }}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, minWidth: 0 }}>
-                  <Box
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography
+                    component="div"
                     sx={{
-                      flex: "none",
-                      width: 10,
-                      height: 10,
-                      borderRadius: "50%",
-                      backgroundColor: row.color,
+                      fontSize: 14,
+                      color: uiColors.textStrong,
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
                     }}
-                  />
-                  <Box sx={{ minWidth: 0 }}>
+                    title={row.name}
+                  >
+                    {row.name}
+                  </Typography>
+                  {row.hint ? (
                     <Typography
                       component="div"
-                      sx={{
-                        fontSize: 14,
-                        color: uiColors.textStrong,
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                      title={row.name}
+                      sx={{ fontSize: 12, color: uiColors.text }}
                     >
-                      {row.name}
+                      {row.hint}
                     </Typography>
-                    {row.hint ? (
-                      <Typography
-                        component="div"
-                        sx={{ fontSize: 12, color: uiColors.text }}
-                      >
-                        {row.hint}
-                      </Typography>
-                    ) : null}
-                  </Box>
+                  ) : null}
                 </Box>
               </TableCell>
               <TableCell

@@ -12,7 +12,7 @@ import Typography from "@mui/material/Typography";
 
 import { JacoSurface, uiColors } from "@/design-system/shared/ui";
 
-import { changeColor, formatChange, formatDecimalComma, formatInt } from "./dashboardFormat";
+import { changeColor, formatChange, formatDecimalTrimmed, formatInt } from "./dashboardFormat";
 
 const headCellSx = {
   py: 1.25,
@@ -33,7 +33,7 @@ const cellSx = {
 
 function formatCompositionValue(row, isDecimalTable) {
   if (isDecimalTable || row.key === "orders_per_active") {
-    return formatDecimalComma(row.value, 2);
+    return formatDecimalTrimmed(row.value, 2);
   }
   return row.value === null || row.value === undefined ? "—" : formatInt(row.value);
 }
@@ -63,13 +63,13 @@ function CompositionTable({ rows, isDecimalTable = false }) {
               align="right"
               sx={headCellSx}
             >
-              М/м, %
+              м/м, %
             </TableCell>
             <TableCell
               align="right"
               sx={headCellSx}
             >
-              Г/г, %
+              г/г, %
             </TableCell>
           </TableRow>
         </TableHead>

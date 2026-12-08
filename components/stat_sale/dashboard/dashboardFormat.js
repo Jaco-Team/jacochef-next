@@ -7,6 +7,7 @@ export const METRIC_KEYS = ["efficiency", "orders", "rolls", "pizza", "dishes", 
 
 const intFormatter = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const decimalFormatters = {};
+const trimmedDecimalFormatters = {};
 
 export function formatAccountNumber(value) {
   return value == null ? "—" : formatDecimal(value, 2);
@@ -39,6 +40,19 @@ export function formatDecimalComma(value, digits = 2) {
     maximumFractionDigits: digits,
   });
   return decimalFormatters[digits].format(Number(value) || 0).replace(".", ",");
+}
+
+export function formatDecimalTrimmed(value, maxDigits = 2) {
+  if (value === null || value === undefined) return "—";
+  const num = Number(value) || 0;
+  const factor = 10 ** maxDigits;
+  const rounded = Math.round(num * factor) / factor;
+  const normalized = rounded === 0 ? 0 : rounded;
+  trimmedDecimalFormatters[maxDigits] ??= new Intl.NumberFormat("ru-RU", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxDigits,
+  });
+  return trimmedDecimalFormatters[maxDigits].format(normalized).replace(",", ".");
 }
 
 /** Процент до целого; −0 превращается в 0. */
