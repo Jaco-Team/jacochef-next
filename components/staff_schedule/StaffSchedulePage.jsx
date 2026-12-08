@@ -139,6 +139,7 @@ export default function StaffSchedulePage() {
         finance={page.monthFinance}
         onEditFinance={page.handleEditMonthFinance}
         loadPayoutHistory={page.loadPayoutHistory}
+        onEmployeeChanged={page.handleEmployeeManagementChanged}
       />
       <StaffScheduleSmenaModal
         modal={page.smenaModal}

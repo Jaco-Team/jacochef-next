@@ -1,7 +1,7 @@
 import { FormControlLabel } from "@mui/material";
 
 import JacoCheckbox from "./JacoCheckbox";
-import { uiColors, uiTypography } from "../tokens";
+import { uiColors, uiStateColors, uiTypography } from "../tokens";
 
 export default function JacoCheckboxField({
   checked,
@@ -9,7 +9,7 @@ export default function JacoCheckboxField({
   onChange,
   func,
   label,
-  disabled = false,
+  disabled,
   sx,
   checkboxSx,
   ...props
@@ -26,13 +26,16 @@ export default function JacoCheckboxField({
       }
       label={label}
       disabled={disabled}
-      sx={{
-        m: 0,
-        gap: 1,
-        color: uiColors.textStrong,
-        "& .MuiFormControlLabel-label": uiTypography.body,
-        ...sx,
-      }}
+      sx={[
+        {
+          m: 0,
+          gap: 1,
+          color: uiColors.textStrong,
+          "& .MuiFormControlLabel-label": uiTypography.body,
+          "&.Mui-disabled .MuiFormControlLabel-label": { color: uiStateColors.disabledText },
+        },
+        ...(Array.isArray(sx) ? sx : [sx]),
+      ]}
       {...props}
     />
   );

@@ -43,6 +43,13 @@ export const STAFF_SCHEDULE_ACCESS_RULES = [
   },
   { key: "full_month", label: "Расстановка часов на месяц", area: "График", status: "useful" },
   {
+    key: "dismiss_employee",
+    label: "Увольнение сотрудника",
+    area: "График",
+    status: "useful",
+    manualOnly: true,
+  },
+  {
     key: "history_year",
     label: "Графики за прошлые годы (только просмотр)",
     area: "График",
@@ -117,13 +124,15 @@ export function buildStaffScheduleAccessSkeleton(access = {}) {
 export function applyStaffScheduleAccessPreset(access = {}, presetId) {
   const next = buildStaffScheduleAccessSkeleton(access);
 
-  STAFF_SCHEDULE_ACCESS_RULES.forEach(({ key, status }) => {
+  STAFF_SCHEDULE_ACCESS_RULES.forEach(({ key, status, manualOnly }) => {
     const canFinance = presetId === "finance" && FINANCE_RULES.has(key);
     const canSchedule = presetId === "schedule" && SCHEDULE_RULES.has(key);
     const canFast = presetId === "fast" && FAST_RULES.has(key);
     const enabled =
-      status !== "deprecated" && (presetId === "all_on" || canFinance || canSchedule || canFast);
-    const readOnly = presetId === "read_only" && status !== "deprecated";
+      !manualOnly &&
+      status !== "deprecated" &&
+      (presetId === "all_on" || canFinance || canSchedule || canFast);
+    const readOnly = !manualOnly && presetId === "read_only" && status !== "deprecated";
 
     next[`${key}_access`] = enabled ? 1 : 0;
     next[`${key}_view`] = enabled || readOnly ? 1 : 0;
