@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import dayjs from "dayjs";
+import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import CompetitorAdsChallenge from "./CompetitorAdsChallenge";
 import CompetitorAdsDashboard from "./CompetitorAdsDashboard";
@@ -25,7 +26,6 @@ import {
   JacoDatePicker,
   JacoModal,
   JacoIconButton,
-  JacoSearchField,
   JacoSelect,
   JacoTextInput,
 } from "@/design-system/shared/ui";
@@ -39,7 +39,7 @@ const DEVICES = [
   { id: "mobile", name: "Телефон" },
 ];
 const PROVIDERS = [
-  { id: "yandex_search_api", name: "Yandex Search API — рекомендуемый (по тарифу Яндекса)" },
+  { id: "yandex_search_api", name: "Yandex Search API (по тарифу Яндекса)" },
   { id: "browser_import", name: "Ручной браузер (экспериментальный)" },
 ];
 const STATUS = {
@@ -54,14 +54,21 @@ const STATUS = {
 const stamp = (value) =>
   value && dayjs(value).isValid() ? dayjs(value).format("DD.MM.YYYY HH:mm") : "—";
 const text = (value) => (value == null || value === "" ? "—" : String(value));
+const queryCount = (value) =>
+  new Set(
+    String(value || "")
+      .split("\n")
+      .map((query) => query.trim())
+      .filter(Boolean),
+  ).size;
 
 export default function CompetitorAdsReport({ api, onError, canEdit = false, canRun = false }) {
   const apiRef = useRef(api);
   const errorRef = useRef(onError);
   apiRef.current = api;
   errorRef.current = onError;
-  const [dateFrom, setDateFrom] = useState(null);
-  const [dateTo, setDateTo] = useState(null);
+  const [asOfDate, setAsOfDate] = useState(null);
+  const [device, setDevice] = useState("");
   const [region, setRegion] = useState("");
   const [query, setQuery] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -79,6 +86,8 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
   const [saveError, setSaveError] = useState("");
   const [busy, setBusy] = useState(false);
   const [runOpen, setRunOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanProvider, setScanProvider] = useState("yandex_search_api");
   const [collectorDraft, setCollectorDraft] = useState(null);
   const [challenge, setChallenge] = useState(null);
   const [receipt, setReceipt] = useState(null);
@@ -143,16 +152,10 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
       if (mounted.current) setBusy(false);
     }
   };
-  const invalidDates = Boolean(dateFrom && dateTo && dateFrom > dateTo);
-  const reportKey = JSON.stringify([dateFrom, dateTo, region, query, refresh]);
-  const effectivePeriod = reportFilterKey === reportKey ? report?.dashboard?.period : null;
+  const reportKey = JSON.stringify([asOfDate, region, device, query, refresh]);
+  const latestResults = reportFilterKey === reportKey ? report?.latest_results : null;
 
   useEffect(() => {
-    if (invalidDates) {
-      setReport(null);
-      setLoading(false);
-      return;
-    }
     let active = true;
     let timer;
     let polls = 0;
@@ -163,8 +166,8 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
     const load = async () => {
       try {
         const res = await apiRef.current("get_ads_report", {
-          date_from: dateFrom || undefined,
-          date_to: dateTo || undefined,
+          as_of_date: asOfDate || undefined,
+          device: device || undefined,
           region_id: region ? Number(region) : undefined,
           query: query || undefined,
         });
@@ -196,7 +199,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
       active = false;
       clearTimeout(timer);
     };
-  }, [dateFrom, dateTo, region, query, refresh, invalidDates, reportKey]);
+  }, [asOfDate, region, device, query, refresh, reportKey]);
 
   const downloadCollectorConfig = () => {
     const settings = report?.settings;
@@ -323,8 +326,8 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
     const from = receiptDate(receipt?.collected_at_from);
     const to = receiptDate(receipt?.collected_at_to);
     if (!from || !to) return;
-    setDateFrom(from);
-    setDateTo(to);
+    setAsOfDate(to);
+    setDevice("");
     setRegion(String(receipt.region_id));
     setQuery(receipt.query);
     setRefresh((value) => value + 1);
@@ -337,31 +340,12 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
         spacing={1.5}
       >
         <JacoDatePicker
-          label="Дата с"
-          value={dateFrom || effectivePeriod?.date_from || null}
+          label="На дату"
+          value={asOfDate || latestResults?.as_of_date || null}
+          maxDate={dayjs()}
           clearable
           onChange={(value) => {
-            if (!value) {
-              setDateFrom(null);
-              setDateTo(null);
-            } else if (value.isValid()) {
-              setDateFrom(value.format("YYYY-MM-DD"));
-              setDateTo(dateTo || effectivePeriod?.date_to || null);
-            }
-          }}
-        />
-        <JacoDatePicker
-          label="Дата по"
-          value={dateTo || effectivePeriod?.date_to || null}
-          clearable
-          onChange={(value) => {
-            if (!value) {
-              setDateFrom(null);
-              setDateTo(null);
-            } else if (value.isValid()) {
-              setDateTo(value.format("YYYY-MM-DD"));
-              setDateFrom(dateFrom || effectivePeriod?.date_from || null);
-            }
+            if (!value || value.isValid()) setAsOfDate(value ? value.format("YYYY-MM-DD") : null);
           }}
         />
         <JacoSelect
@@ -369,27 +353,46 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
           options={REGIONS}
           value={region || "none"}
           noneLabel="Все города"
-          onChange={(event) => setRegion(event.target.value === "none" ? "" : event.target.value)}
+          onChange={(event) => {
+            setRegion(event.target.value === "none" ? "" : event.target.value);
+            setQuery("");
+          }}
         />
-        <JacoSearchField
+        <JacoSelect
+          label="Устройство"
+          options={DEVICES}
+          value={device || "none"}
+          noneLabel="Все устройства"
+          onChange={(event) => {
+            setDevice(event.target.value === "none" ? "" : event.target.value);
+            setQuery("");
+          }}
+        />
+        <JacoSelect
           label="Поисковый запрос"
-          value={query}
-          onValueChange={setQuery}
-          minLength={1}
-          fullWidth
+          options={(latestResults?.query_options || (query ? [query] : [])).map((value) => ({
+            id: value,
+            name: value,
+          }))}
+          value={query || "none"}
+          noneLabel="Все запросы"
+          disabled={loading}
+          onChange={(event) => setQuery(event.target.value === "none" ? "" : event.target.value)}
         />
       </Stack>
       <Stack
         direction="row"
         sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}
       >
-        <JacoButton
-          tone="secondary"
-          loading={loading}
-          onClick={() => setRefresh((value) => value + 1)}
-        >
-          Обновить
-        </JacoButton>
+        <Tooltip title="Обновить">
+          <JacoIconButton
+            aria-label="Обновить"
+            disabled={loading}
+            onClick={() => setRefresh((value) => value + 1)}
+          >
+            <RefreshRoundedIcon />
+          </JacoIconButton>
+        </Tooltip>
         <JacoButton
           tone="secondary"
           onClick={() => setHistoryOpen(true)}
@@ -415,14 +418,13 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
           <JacoButton
             disabled={!canRun || busy || activeRun || loading || Boolean(challenge)}
             onClick={() => {
-              if (
+              setScanProvider(
                 report.settings.provider === "browser_import" &&
-                capabilities?.browser_collector_available
-              ) {
-                openCollector();
-              } else {
-                setRunOpen(true);
-              }
+                  capabilities?.browser_collector_available
+                  ? "browser_import"
+                  : "yandex_search_api",
+              );
+              setScanOpen(true);
             }}
           >
             Собрать рекламу
@@ -469,21 +471,14 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
           </Stack>
         </JacoAlert>
       )}
-      {invalidDates && (
-        <JacoAlert severity="warning">Дата начала должна быть не позже даты окончания.</JacoAlert>
-      )}
       {loadError && <JacoAlert severity="error">{loadError}</JacoAlert>}
-      {report?.truncated && (
-        <JacoAlert severity="warning">
-          Показана часть данных. Сузьте период или поисковый запрос.
-        </JacoAlert>
-      )}
       <CompetitorAdsDashboard
         dashboard={report?.dashboard}
+        latestResults={latestResults}
         loading={loading}
         api={api}
         query={query}
-        filterKey={`${dateFrom || ""}|${dateTo || ""}|${region}|${query}`}
+        filterKey={reportKey}
         onHistory={() => setHistoryOpen(true)}
         snapshotOpen={Boolean(selected)}
         onSnapshot={setSelected}
@@ -491,7 +486,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
       <JacoModal
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
-        title="Как устроена история рекламы"
+        title="Как читать отчёт"
         maxWidth="sm"
         actions={
           <JacoButton
@@ -504,9 +499,8 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
       >
         <Stack spacing={2}>
           <Typography variant="body2">
-            Таблица показывает объявления, замеченные по выбранным запросам, городам и устройствам.
-            Ячейка дня — число сохранённых наблюдений, а не показы рекламы. Пропущенный день не
-            означает, что конкурент остановил кампанию.
+            Таблица показывает последние сохранённые объявления на выбранную дату для каждого
+            запроса, города и устройства. Фильтры открывают сохранённые данные и не запускают сбор.
           </Typography>
           <Typography variant="body2">
             Откройте конкурента, чтобы сравнить версии объявлений и цены на даты сохранённых
@@ -765,6 +759,24 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
               disabled={busy}
               onChange={(event) => setDraft({ ...draft, provider: event.target.value })}
             />
+            <Typography
+              variant="body2"
+              color="text.secondary"
+            >
+              {queryCount(draft.queries)} запроса × {draft.regions.length} города ×{" "}
+              {draft.devices.length} устройства ={" "}
+              {queryCount(draft.queries) * draft.regions.length * draft.devices.length} поисковых
+              выдач.
+            </Typography>
+            {draft.provider === "yandex_search_api" &&
+              queryCount(draft.queries) * draft.regions.length * draft.devices.length >
+                Number(draft.max_requests_per_run) && (
+                <JacoAlert severity="warning">
+                  Лимит за запуск охватывает только {draft.max_requests_per_run} из{" "}
+                  {queryCount(draft.queries) * draft.regions.length * draft.devices.length} выдач.
+                  Увеличьте его для полного сбора.
+                </JacoAlert>
+              )}
             {report?.settings?.provider === "browser_import" &&
               !capabilities?.browser_collector_available && (
                 <JacoAlert severity="info">
@@ -782,8 +794,8 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
             )}
             <JacoAlert severity="info">
               {draft.provider === "browser_import"
-                ? "Ручной сбор доступен при подключённом браузерном сервисе. CAPTCHA решает оператор вручную. Отдельный CLI-импорт доступен независимо от сервиса. Неподтверждённая география сохраняется как диагностическое состояние."
-                : "Официальные запросы могут тарифицироваться Яндексом. Ручной запуск доступен только при настроенном и включённом API."}
+                ? "В браузере один запуск собирает один выбранный запрос, город и устройство. CAPTCHA решается вручную."
+                : "Полный сбор обрабатывает запросы для каждого города и устройства в пределах лимитов. Запросы оплачиваются по тарифу Яндекса."}
             </JacoAlert>
             <JacoTextInput
               label="Максимум запросов за запуск"
@@ -899,6 +911,49 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
           }}
         />
       )}
+      <JacoModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        title="Собрать рекламу"
+        maxWidth="sm"
+        actions={
+          <>
+            <JacoButton
+              tone="secondary"
+              onClick={() => setScanOpen(false)}
+            >
+              Отмена
+            </JacoButton>
+            <JacoButton
+              onClick={() => {
+                setScanOpen(false);
+                if (scanProvider === "browser_import") openCollector();
+                else setRunOpen(true);
+              }}
+            >
+              Продолжить
+            </JacoButton>
+          </>
+        }
+      >
+        <Stack spacing={2}>
+          <JacoSelect
+            label="Источник нового сбора"
+            allowNone={false}
+            options={PROVIDERS.filter(
+              (provider) =>
+                provider.id !== "browser_import" || capabilities?.browser_collector_available,
+            )}
+            value={scanProvider}
+            onChange={(event) => setScanProvider(event.target.value)}
+          />
+          <Typography variant="body2">
+            {scanProvider === "browser_import"
+              ? "Ручной запуск: на следующем шаге выберите запрос, город и устройство. CAPTCHA решает оператор."
+              : "Search API: запуск по сохранённым запросам, городам и устройствам. Возможна оплата по тарифу Яндекса; параметры доступны в настройках."}
+          </Typography>
+        </Stack>
+      </JacoModal>
       <JacoModal
         open={runOpen}
         onClose={() => {

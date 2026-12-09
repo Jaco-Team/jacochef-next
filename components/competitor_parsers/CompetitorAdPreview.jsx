@@ -1,7 +1,7 @@
 "use client";
 
 import dayjs from "dayjs";
-import { Box, Stack, Typography } from "@mui/material";
+import { Box, Stack, Tooltip, Typography } from "@mui/material";
 import { JacoSurface } from "@/design-system/shared/ui";
 
 const clean = (value) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
@@ -14,6 +14,10 @@ const withoutUrls = (value) =>
     .replace(/(?:https?:\/\/|\/\/)[^\s]+/gi, "")
     .replace(/(?:yabs|an|bs)\.yandex\.[^\s]+/gi, "")
     .trim();
+const offerTitle = (value) =>
+  withoutUrls(value)
+    .split(/\s+В магазин(?:\s|$)|\s+Цена\s+\d/iu, 1)[0]
+    .trim();
 const safeDomain = (value) => {
   const candidate = clean(value);
   return /^(?:[a-zа-яё0-9-]+\.)+[a-zа-яё0-9-]+$/iu.test(candidate) ? candidate : "";
@@ -25,7 +29,7 @@ function displayAddress(ad) {
   // Only a readable same-domain path; never expose click URLs, query tokens or fragments.
   const candidate = displayed.replace(/^https?:\/\//i, "").split(/[?#]/, 1)[0];
   if (!domain || !candidate.toLowerCase().startsWith(domain.toLowerCase())) return domain;
-  return candidate.slice(0, 150);
+  return candidate.slice(0, 150).replace(/\s*[›»]\s*/g, " › ");
 }
 function description(ad, links) {
   let body = clean(ad.text);
@@ -81,8 +85,8 @@ export default function CompetitorAdPreview({ ad }) {
   const offers = (Array.isArray(ad.advertised_offers) ? ad.advertised_offers : []).filter((offer) =>
     money(offer),
   );
-  const scalarPrice = money(ad.advertised_price);
-  const gallery = offers.some((offer) => offer.source === "product_gallery");
+  const scalarPrice = money(ad.advertised_price) || (offers.length === 1 ? money(offers[0]) : null);
+  const gallery = offers.length > 1 || offers.some((offer) => offer.source === "product_gallery");
   const body = gallery ? "" : description(ad, links);
   const observedAt =
     ad.collected_at && dayjs(ad.collected_at).isValid()
@@ -98,8 +102,11 @@ export default function CompetitorAdPreview({ ad }) {
         variant="caption"
         color="text.secondary"
       >
-        {observedAt} UTC · {clean(ad.region_name)} ·{" "}
-        {ad.device === "mobile" ? "Телефон" : "Компьютер"}
+        {observedAt} UTC ·{" "}
+        <Tooltip title="Регион, выбранный для поискового запроса; не адрес рекламодателя.">
+          <Box component="span">{clean(ad.region_name)}</Box>
+        </Tooltip>{" "}
+        · {ad.device === "mobile" ? "Телефон" : "Компьютер"}
       </Typography>
       <JacoSurface sx={{ p: { xs: 2, sm: 3 } }}>
         <Stack spacing={1.25}>
@@ -145,7 +152,7 @@ export default function CompetitorAdPreview({ ad }) {
               {callouts.join(" · ")}
             </Typography>
           )}
-          {links.length > 0 && (
+          {!gallery && links.length > 0 && (
             <Stack
               direction="row"
               sx={{ flexWrap: "wrap", gap: 1.5 }}
@@ -163,7 +170,7 @@ export default function CompetitorAdPreview({ ad }) {
           )}
         </Stack>
       </JacoSurface>
-      {offers.length > 0 && (
+      {offers.length > 1 && (
         <Stack spacing={1}>
           <Typography variant="subtitle2">Предложения в объявлении</Typography>
           <Box
@@ -183,7 +190,7 @@ export default function CompetitorAdPreview({ ad }) {
                     variant="body2"
                     sx={{ overflowWrap: "anywhere" }}
                   >
-                    {withoutUrls(offer.title) || "Предложение"}
+                    {offerTitle(offer.title) || "Предложение"}
                   </Typography>
                   <Typography
                     variant="h6"

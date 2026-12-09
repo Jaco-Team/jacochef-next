@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import dayjs from "dayjs";
 import {
-  Box,
   Stack,
   Table,
   TableBody,
@@ -14,7 +13,16 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { JacoAlert, JacoButton, JacoModal, JacoSurface } from "@/design-system/shared/ui";
+import CompetitorAdPreview from "./CompetitorAdPreview";
+import {
+  JacoAlert,
+  JacoButton,
+  JacoDatePicker,
+  JacoModal,
+  JacoStatusChip,
+  JacoSurface,
+  JacoTextAction,
+} from "@/design-system/shared/ui";
 
 const date = (value) =>
   value && dayjs(value).isValid() ? dayjs(String(value).slice(0, 10)).format("DD.MM.YYYY") : "—";
@@ -30,19 +38,6 @@ const price = (value) =>
   value && Number.isFinite(value.amount)
     ? `${value.is_from ? "от " : ""}${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value.amount)} ₽`
     : "—";
-const offerCount = (count) => {
-  const mod100 = count % 100;
-  const mod10 = count % 10;
-  const word =
-    mod100 >= 11 && mod100 <= 14
-      ? "предложений"
-      : mod10 === 1
-        ? "предложение"
-        : mod10 >= 2 && mod10 <= 4
-          ? "предложения"
-          : "предложений";
-  return `${count} ${word}`;
-};
 const priceSummary = (value, offers) => {
   if (value && Number.isFinite(value.amount)) return price(value);
   const valid = Array.isArray(offers)
@@ -50,18 +45,39 @@ const priceSummary = (value, offers) => {
         (offer) => offer?.currency === "RUB" && Number.isFinite(offer.amount) && offer.amount > 0,
       )
     : [];
-  return valid.length > 1 ? offerCount(valid.length) : valid.length === 1 ? price(valid[0]) : "—";
+  if (!valid.length) return "—";
+  const amounts = valid.map((offer) => offer.amount);
+  const minimum = Math.min(...amounts);
+  const maximum = Math.max(...amounts);
+  return minimum === maximum
+    ? price({ amount: minimum })
+    : `${new Intl.NumberFormat("ru-RU").format(minimum)}–${new Intl.NumberFormat("ru-RU").format(maximum)} ₽`;
 };
-const advertiser = (row) =>
-  row.domain ||
-  (Array.isArray(row.latest_offers) &&
-  row.latest_offers.some((offer) => offer.source === "product_gallery")
-    ? "Товарная галерея"
-    : "Рекламный блок без домена");
+const advertiser = (row) => row.advertiser_label || row.domain || "Рекламодатель не определён";
+const adTitle = (row) =>
+  row.title && !/^товарная галерея$/iu.test(row.title.trim()) ? row.title : "Объявление";
+const externalUrl = (row) =>
+  row.advertiser_url || row.advertiser_homepage_url || row.click_url || null;
+const source = (row) =>
+  row.provider === "yandex_search_api"
+    ? "Search API"
+    : row.provider === "browser_import"
+      ? "Ручной браузер"
+      : row.source_label || "Источник не указан";
 const device = (value) =>
   value === "mobile" ? "Телефон" : value === "desktop" ? "Компьютер" : value;
 
-function History({ api, competitor, period, query, snapshotOpen, onClose, onSnapshot }) {
+function History({
+  api,
+  competitor,
+  period: initialPeriod,
+  query,
+  snapshotOpen,
+  onClose,
+  onSnapshot,
+}) {
+  const [period, setPeriod] = useState(initialPeriod);
+  const invalidPeriod = period.date_from > period.date_to;
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -70,6 +86,11 @@ function History({ api, competitor, period, query, snapshotOpen, onClose, onSnap
   const apiRef = useRef(api);
   apiRef.current = api;
   useEffect(() => {
+    if (invalidPeriod) {
+      setResult(null);
+      setLoading(false);
+      return;
+    }
     let active = true;
     const abort = new AbortController();
     setLoading(true);
@@ -120,6 +141,7 @@ function History({ api, competitor, period, query, snapshotOpen, onClose, onSnap
     period.date_to,
     query,
     retry,
+    invalidPeriod,
   ]);
 
   return (
@@ -138,6 +160,45 @@ function History({ api, competitor, period, query, snapshotOpen, onClose, onSnap
       }
     >
       <Stack spacing={2}>
+        <CompetitorAdPreview ad={competitor} />
+        {externalUrl(competitor) && (
+          <JacoButton
+            component="a"
+            href={externalUrl(competitor)}
+            target="_blank"
+            rel="noopener noreferrer"
+            tone="secondary"
+          >
+            {competitor.advertiser_url || competitor.advertiser_homepage_url
+              ? "Сайт рекламодателя"
+              : "Открыть объявление через переход Яндекса"}
+          </JacoButton>
+        )}
+        <Typography variant="subtitle2">История объявлений</Typography>
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={1.5}
+        >
+          <JacoDatePicker
+            label="Дата с"
+            value={period.date_from}
+            onChange={(value) => {
+              if (value?.isValid())
+                setPeriod((current) => ({ ...current, date_from: value.format("YYYY-MM-DD") }));
+            }}
+          />
+          <JacoDatePicker
+            label="Дата по"
+            value={period.date_to}
+            onChange={(value) => {
+              if (value?.isValid())
+                setPeriod((current) => ({ ...current, date_to: value.format("YYYY-MM-DD") }));
+            }}
+          />
+        </Stack>
+        {invalidPeriod && (
+          <JacoAlert severity="warning">Дата начала должна быть не позже даты окончания.</JacoAlert>
+        )}
         <Typography
           variant="body2"
           color="text.secondary"
@@ -286,216 +347,160 @@ function History({ api, competitor, period, query, snapshotOpen, onClose, onSnap
 
 export default function CompetitorAdsDashboard({
   dashboard,
+  latestResults,
   loading,
   api,
   query,
   filterKey,
   snapshotOpen,
-  onHistory,
   onSnapshot,
 }) {
   const [selected, setSelected] = useState(null);
   useEffect(() => {
     setSelected(null);
-  }, [dashboard?.period?.date_from, dashboard?.period?.date_to, query, filterKey]);
-  if (!dashboard || !Array.isArray(dashboard.competitors) || !dashboard.period) {
+  }, [filterKey]);
+  if (!latestResults || !Array.isArray(latestResults.rows)) {
     return (
       <JacoSurface sx={{ p: 2 }}>
         <Typography role="status">
-          {loading ? "Загрузка…" : "История рекламы недоступна. Обновите отчёт."}
+          {loading ? "Загрузка…" : "Сохранённые объявления недоступны. Обновите отчёт."}
         </Typography>
       </JacoSurface>
     );
   }
-  const rows = dashboard.competitors;
-  const days = Array.isArray(dashboard.days) ? dashboard.days : [];
-  const versions = rows.reduce(
-    (total, row) => total + (Number.isInteger(row.creative_count) ? row.creative_count : 0),
-    0,
-  );
-  const coverage = dashboard.coverage || {};
-  const knownAdvertisers = rows.filter((row) => Boolean(row.domain)).length;
-  const unknownBlocks = rows.length - knownAdvertisers;
+  const rows = latestResults.rows;
+  const counts = latestResults.counts || {};
+  const period = dashboard?.period || {
+    date_from: latestResults.as_of_date,
+    date_to: latestResults.as_of_date,
+  };
   return (
     <Stack spacing={2}>
       <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={1}
+        direction="row"
+        sx={{ flexWrap: "wrap", gap: 1 }}
       >
-        {[
-          ["Рекламодателей / срезов", knownAdvertisers],
-          ["Версий объявлений", versions],
-          ["Наблюдений", dashboard.scanned_observations],
-        ].map(([label, value]) => (
-          <JacoSurface
-            key={label}
-            sx={{ p: 2, flex: 1 }}
-          >
-            <Typography
-              variant="caption"
-              color="text.secondary"
-            >
-              {label}
-            </Typography>
-            <Typography variant="h5">{value}</Typography>
-            {label === "Рекламодателей / срезов" && unknownBlocks > 0 && (
-              <Typography
-                variant="caption"
-                color="text.secondary"
-              >
-                Блоков без домена: {unknownBlocks}
-              </Typography>
-            )}
-          </JacoSurface>
-        ))}
-        <JacoSurface sx={{ p: 2, flex: 1 }}>
-          <Typography
-            variant="caption"
-            color="text.secondary"
-          >
-            Сборов с объявлениями / попыток
-          </Typography>
-          <Box>
-            <JacoButton
-              compact
-              tone="secondary"
-              onClick={onHistory}
-            >
-              {coverage.with_ads ?? "—"} / {coverage.attempts ?? "—"}
-            </JacoButton>
-          </Box>
-        </JacoSurface>
+        <JacoStatusChip
+          label={`Конкуренты · ${counts.competitors ?? "—"}`}
+          tone="neutral"
+          variant="soft"
+        />
+        <JacoStatusChip
+          label={`Объявления · ${counts.ads ?? "—"}`}
+          tone="neutral"
+          variant="soft"
+        />
+        <JacoStatusChip
+          label={`С ценой · ${counts.priced_ads ?? "—"}`}
+          tone="neutral"
+          variant="soft"
+        />
       </Stack>
-      {dashboard.truncated && (
+      {latestResults.truncated && (
         <JacoAlert severity="warning">
-          История ограничена {dashboard.scanned_observations} из {dashboard.total_observations}{" "}
-          наблюдений. Счётчики и временная шкала относятся к показанной части. Сузьте период.
+          Показана часть объявлений. Уточните город, устройство или запрос.
         </JacoAlert>
       )}
       <JacoSurface>
-        <TableContainer sx={{ maxHeight: "50dvh", overflow: "auto" }}>
+        <TableContainer sx={{ maxHeight: "60dvh", overflow: "auto" }}>
           <Table
             size="small"
             stickyHeader
-            aria-label="История наблюдений рекламы конкурентов по дням"
+            aria-label="Последние сохранённые объявления конкурентов"
+            sx={{ "& .MuiTableCell-root": { verticalAlign: "middle", py: 1.5 } }}
           >
             <TableHead>
               <TableRow>
                 {[
                   "Конкурент",
-                  "Город / устройство",
-                  "Последний замеченный оффер",
-                  "Цена в нём",
-                  "Последний раз",
-                  "Версий",
+                  "Объявление",
+                  "Цена",
+                  "Поисковый запрос",
+                  "Регион поиска / устройство",
+                  "Формат",
+                  "Источник",
+                  "Последний",
                 ].map((label) => (
                   <TableCell
                     key={label}
                     sx={{ whiteSpace: "nowrap" }}
                   >
-                    {label}
+                    {label === "Последний" ? (
+                      <Tooltip title="Дата и время сохранённого снимка, UTC">
+                        <span>{label}</span>
+                      </Tooltip>
+                    ) : (
+                      label
+                    )}
                   </TableCell>
-                ))}
-                {days.map((day) => (
-                  <Tooltip
-                    key={day.date}
-                    title={`${date(day.date)} UTC · попыток сбора: ${day.attempts} · с рекламой: ${day.with_ads}`}
-                  >
-                    <TableCell
-                      align="center"
-                      sx={{ p: 1, whiteSpace: "nowrap" }}
-                    >
-                      {dayjs(day.date).format("DD.MM")}
-                    </TableCell>
-                  </Tooltip>
                 ))}
               </TableRow>
             </TableHead>
             <TableBody>
-              {rows.map((row) => {
-                const timeline = new Map((row.timeline || []).map((point) => [point.date, point]));
-                return (
-                  <TableRow
-                    key={row.key}
-                    hover
-                  >
-                    <TableCell sx={{ minWidth: 200, maxWidth: 300, overflowWrap: "anywhere" }}>
-                      <JacoButton
-                        compact
-                        tone="secondary"
-                        sx={{ whiteSpace: "normal", textAlign: "left", overflowWrap: "anywhere" }}
-                        onClick={() => setSelected(row)}
+              {rows.map((row) => (
+                <TableRow
+                  key={row.id}
+                  hover
+                >
+                  <TableCell>
+                    <JacoTextAction onClick={() => setSelected(row)}>
+                      {advertiser(row)}
+                    </JacoTextAction>
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 240, maxWidth: 360, overflowWrap: "anywhere" }}>
+                    <JacoTextAction
+                      onClick={() => setSelected(row)}
+                      sx={{ color: "text.primary", fontWeight: 400 }}
+                    >
+                      {adTitle(row)}
+                    </JacoTextAction>
+                  </TableCell>
+                  <TableCell sx={{ whiteSpace: "nowrap" }}>
+                    {priceSummary(row.advertised_price, row.advertised_offers)}
+                  </TableCell>
+                  <TableCell sx={{ minWidth: 160 }}>{row.query || "—"}</TableCell>
+                  <TableCell sx={{ whiteSpace: "nowrap" }}>
+                    <Stack spacing={0.25}>
+                      <Typography variant="body2">{row.region_name || "—"}</Typography>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
                       >
-                        {advertiser(row)}
-                      </JacoButton>
-                    </TableCell>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>
-                      <Stack spacing={0.25}>
-                        <Box>{row.region_name}</Box>
-                        <Typography
-                          variant="caption"
-                          color="text.secondary"
-                        >
-                          {device(row.device)}
-                        </Typography>
-                      </Stack>
-                    </TableCell>
-                    <TableCell sx={{ minWidth: 240, maxWidth: 420, overflowWrap: "anywhere" }}>
-                      {row.latest_title || "—"}
-                    </TableCell>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>
-                      {priceSummary(row.latest_price, row.latest_offers)}
-                    </TableCell>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>{date(row.last_seen)}</TableCell>
-                    <TableCell>{row.creative_count}</TableCell>
-                    {days.map((day) => {
-                      const point = timeline.get(day.date);
-                      const label = point
-                        ? `${date(day.date)}: наблюдений ${point.observations}, версий ${point.creative_count}`
-                        : `${date(day.date)}: нет наблюдения, активность неизвестна`;
-                      return (
-                        <TableCell
-                          key={day.date}
-                          align="center"
-                          sx={{ p: 0.5 }}
-                        >
-                          <Tooltip title={label}>
-                            <Box
-                              component="button"
-                              type="button"
-                              aria-label={`${advertiser(row)}, ${label}`}
-                              onClick={() => setSelected(row)}
-                              sx={{
-                                cursor: "pointer",
-                                minWidth: 32,
-                                minHeight: 32,
-                                border: 0,
-                                borderRadius: 1,
-                                bgcolor: point ? "primary.main" : "action.hover",
-                                color: point ? "primary.contrastText" : "text.secondary",
-                                font: "inherit",
-                                "&:focus-visible": {
-                                  outline: "2px solid",
-                                  outlineColor: "primary.main",
-                                  outlineOffset: 2,
-                                },
-                              }}
-                            >
-                              {point ? point.observations : "—"}
-                            </Box>
-                          </Tooltip>
-                        </TableCell>
-                      );
-                    })}
-                  </TableRow>
-                );
-              })}
+                        {device(row.device)}
+                      </Typography>
+                    </Stack>
+                  </TableCell>
+                  <TableCell>{row.format_label || "Нераспознанный"}</TableCell>
+                  <TableCell>
+                    <JacoStatusChip
+                      label={source(row)}
+                      tone="neutral"
+                      variant="soft"
+                    />
+                  </TableCell>
+                  <TableCell sx={{ whiteSpace: "nowrap" }}>
+                    <Stack
+                      spacing={0.5}
+                      alignItems="flex-start"
+                    >
+                      <Tooltip title="Время снимка в UTC">
+                        <Typography variant="body2">{timestamp(row.collected_at)}</Typography>
+                      </Tooltip>
+                      {row.is_stale && (
+                        <JacoStatusChip
+                          label={`Снимок от ${date(row.collected_at)}`}
+                          tone="warning"
+                          variant="soft"
+                        />
+                      )}
+                    </Stack>
+                  </TableCell>
+                </TableRow>
+              ))}
               {!rows.length && (
                 <TableRow>
-                  <TableCell colSpan={6 + days.length}>
-                    {loading
-                      ? "Загрузка…"
-                      : "За выбранный период нет сохранённых наблюдений рекламы."}
+                  <TableCell colSpan={8}>
+                    Нет сохранённых объявлений по выбранным фильтрам.
                   </TableCell>
                 </TableRow>
               )}
@@ -505,10 +510,17 @@ export default function CompetitorAdsDashboard({
       </JacoSurface>
       {selected && (
         <History
+          key={selected.id}
           api={api}
-          competitor={selected}
-          period={dashboard.period}
-          query={query}
+          competitor={{ ...selected, unknown_observation_id: selected.domain ? null : selected.id }}
+          period={{
+            date_from:
+              selected.collected_at?.slice(0, 10) < period.date_from
+                ? selected.collected_at.slice(0, 10)
+                : period.date_from,
+            date_to: latestResults.as_of_date,
+          }}
+          query={selected.query || query}
           snapshotOpen={snapshotOpen}
           onClose={() => setSelected(null)}
           onSnapshot={onSnapshot}
