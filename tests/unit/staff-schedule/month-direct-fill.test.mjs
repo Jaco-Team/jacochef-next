@@ -7,17 +7,32 @@ const source = readFileSync(
   "utf8",
 );
 
-test("employee click opens hour filling directly and overview only on demand", () => {
-  assert.match(source, /const isFillMode = modal\.open && !isOverviewMode;/);
-  assert.match(source, /open=\{modal\.open && isOverviewMode\}/);
-  assert.match(source, /open=\{isAssignmentOpen \|\| isFillMode\}/);
-  assert.match(source, /onShowOverview=\{isFillMode \? showOverview : null\}/);
-  assert.match(source, /Обзор и расчёт/);
+test("employee card is one window with Часы, Расчёт and Персонал tabs, opening on Часы", () => {
+  assert.match(source, /const \[activeTab, setActiveTab\] = useState\("hours"\);/);
+  assert.match(source, /\{ id: "hours", label: "Часы" \}/);
+  assert.match(source, /\{ id: "finance", label: "Расчёт" \}/);
+  assert.match(source, /canManageEmployee \? \[\{ id: "personnel", label: "Персонал" \}\] : \[\]/);
+  assert.equal((source.match(/<StaffScheduleResponsiveModal\b/g) || []).length, 1);
+  assert.match(source, /open=\{modal\.open\}/);
+  assert.match(source, /actions=\{resolvedTab === "hours" \? hoursActions : null\}/);
+  assert.doesNotMatch(source, /Обзор и расчёт/);
 });
 
-test("closing hour filling in direct mode closes the whole card after discard confirmation", () => {
-  assert.match(source, /const closeAssignmentDialog = \(\) =>\s+confirmDiscardAssignment\(/);
-  assert.match(source, /if \(isFillMode\) \{\s+onClose\?\.\(\);/);
+test("card edits stay inside tabs: custom hours, finance editing and personnel", () => {
+  assert.match(source, /isCustomTimeOpen \? \(\s+<CustomTimePanel/);
+  assert.match(source, /<StaffScheduleSummaryActionDialog\s+inline/);
+  assert.match(source, /<StaffScheduleEmployeePanel/);
+  assert.match(source, /onClick=\{\(\) => handleTabChange\("hours"\)\}/);
+});
+
+test("closing the card asks before dropping unsaved hours, switching tabs keeps them", () => {
+  assert.match(source, /if \(!hasMonthChanges && !hasAssignmentChanges\) \{\s+closeCard\(\);/);
+  assert.match(source, /withConfirm\(closeCard, \{/);
+  const tabChange = source.slice(
+    source.indexOf("const handleTabChange"),
+    source.indexOf("const handleEditorDayClick"),
+  );
+  assert.doesNotMatch(tabChange, /withConfirm|setEditorDraft/);
 });
 
 test("hour range choice is an explicit radio with a selected state and hint", () => {

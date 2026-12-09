@@ -91,9 +91,9 @@ export function getVisibleSummaryColumns(access = {}) {
     },
     { key: "opening_balance", label: "Остаток на начало", accessKey: "test_all_price" },
     { key: "to_pay_sum", label: "К выплате", accessKey: "test_all_price", computed: true },
-    { key: "given", label: "Выдано", accessKey: "given" },
-    { key: "given_cart", label: "На карты", accessKey: "given_cart" },
-    { key: "salary_difference", label: "Разница", accessKey: "test_all_price" },
+    { key: "given", label: "Выдано в кассе", accessKey: "given" },
+    { key: "given_cart", label: "Выдано на карту", accessKey: "given_cart" },
+    { key: "salary_difference", label: "Остаток на конец", accessKey: "test_all_price" },
   ].filter((item) => item.public || canView(item.accessKey));
 }
 

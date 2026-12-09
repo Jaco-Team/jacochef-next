@@ -86,6 +86,8 @@ export function createApi() {
     getGraph: vi.fn().mockImplementation(async () => graphResponse()),
     getUserDay: vi.fn().mockResolvedValue(dayResponse),
     getUserMonth: vi.fn().mockResolvedValue(monthResponse),
+    getPayoutHistory: vi.fn().mockResolvedValue({ st: true, history: [] }),
+    getDopBonusHistory: vi.fn().mockResolvedValue({ st: true, history: [] }),
     downloadWS: vi.fn().mockResolvedValue({ url: "http://chef.test/schedule.xlsx" }),
     downloadHJ: vi.fn().mockResolvedValue({ url: "http://chef.test/health.xlsx" }),
     ...Object.fromEntries(
