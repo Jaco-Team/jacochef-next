@@ -1,3 +1,4 @@
+import { useId } from "react";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CloseIcon from "@mui/icons-material/Close";
 import {
@@ -59,12 +60,14 @@ export default function JacoModal({
   paperSx,
   actionsSx,
   closeButtonSx,
+  mobileCloseLabel = null,
   contentWrapper = true,
   containedDesktopScroll = false,
   desktopMaxHeight = "80dvh",
 }) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const mobileTitleId = useId();
   const titleNode = (
     <ModalTitle
       title={title}
@@ -83,6 +86,7 @@ export default function JacoModal({
         disableSwipeToOpen
         slotProps={{
           paper: {
+            ...(mobileCloseLabel ? { "aria-labelledby": mobileTitleId } : {}),
             sx: {
               borderTopLeftRadius: uiRadii.sheet,
               borderTopRightRadius: uiRadii.sheet,
@@ -102,18 +106,53 @@ export default function JacoModal({
           }}
         >
           <Box
+            component={mobileCloseLabel ? "header" : "div"}
             sx={{
               display: "flex",
               alignItems: "center",
               gap: 1,
               px: 2,
-              py: 1.5,
+              py: mobileCloseLabel ? 0.5 : 1.5,
               borderBottom: `1px solid ${uiColors.borderLight}`,
               backgroundColor: uiColors.surface,
               ...titleContainerSx,
             }}
           >
-            {titleNode}
+            {mobileCloseLabel ? (
+              <>
+                <Box
+                  id={mobileTitleId}
+                  sx={{
+                    flex: "1 1 auto",
+                    minWidth: 0,
+                    height: "auto",
+                    typography: "subtitle2",
+                    fontSize: 16,
+                    fontWeight: 600,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {titleNode}
+                </Box>
+                <IconButton
+                  aria-label={mobileCloseLabel}
+                  onClick={onClose}
+                  size="small"
+                  sx={{
+                    flexShrink: 0,
+                    width: 44,
+                    height: 44,
+                    p: 0,
+                    color: "#A6A6A6",
+                    ...closeButtonSx,
+                  }}
+                >
+                  <CloseIcon fontSize="small" />
+                </IconButton>
+              </>
+            ) : (
+              titleNode
+            )}
           </Box>
           {contentWrapper ? (
             <Box

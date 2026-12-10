@@ -11,10 +11,14 @@ import KitchenTab from "./tabs/KitchenTab";
 import LeadersTab from "./tabs/LeadersTab";
 import QualityTab from "./tabs/QualityTab";
 import DeliveryTab from "./tabs/DeliveryTab";
+import ContestTab from "./tabs/ContestTab";
 import EmployeeDetailsModal from "./components/EmployeeDetailsModal";
 import SlaCategoryDetailsModal from "./components/SlaCategoryDetailsModal";
 import MetricDetailsModal from "./components/MetricDetailsModal";
 import OrderDetailsModal from "@/components/shared/order/OrderDetailsModal";
+import ContestOrderEvidence from "./components/ContestOrderEvidence";
+import ManagerOrderEvidence from "./components/ManagerOrderEvidence";
+import CourierOrderEvidence from "./components/CourierOrderEvidence";
 import { CP_SPACE } from "./layout";
 import useCafePerformanceController from "./useCafePerformanceController";
 
@@ -43,6 +47,7 @@ export default function CafePerformance() {
     slaCategoryDetails,
     metricDetails,
     orderDetails,
+    contest,
     handleFilterChange,
     handleApply,
     handleKitchenStageChange,
@@ -58,6 +63,15 @@ export default function CafePerformance() {
     handleCloseMetricDetails,
     handleMetricDetailsPageChange,
   } = useCafePerformanceController();
+  const hasContest = tabs.some((item) => item.key === "contest");
+  const managerOrder = orderDetails.order?.contestManagerOrder;
+  const courierEvidence = orderDetails.order?.contestCourierEvidence;
+  const hasManagerOrderEvidence = Boolean(managerOrder);
+  const hasQualityOrderEvidence =
+    Array.isArray(orderDetails.order?.contestQualityEvents) &&
+    orderDetails.order.contestQualityEvents.length > 0;
+  const hasContestOrderEvidence =
+    hasQualityOrderEvidence || hasManagerOrderEvidence || Boolean(courierEvidence);
 
   return (
     <>
@@ -116,6 +130,32 @@ export default function CafePerformance() {
         open={orderDetails.open}
         onClose={orderDetails.closeOrder}
         order={orderDetails.order}
+        orderNumber={
+          managerOrder?.order_number ??
+          courierEvidence?.order_number ??
+          orderDetails.order?.contestQualityEvents?.[0]?.order_number
+        }
+        collapseOrderItems={hasContestOrderEvidence}
+        hideIntercom={hasContestOrderEvidence}
+        hideDeliveryDetails={hasManagerOrderEvidence}
+        hideCustomerDetails={hasManagerOrderEvidence}
+        showOrderType={hasManagerOrderEvidence}
+        loading={hasContestOrderEvidence && orderDetails.loading}
+        error={hasContestOrderEvidence ? orderDetails.error : undefined}
+        onRetry={hasContestOrderEvidence ? orderDetails.retry : undefined}
+        contextContent={
+          courierEvidence ? <CourierOrderEvidence order={courierEvidence} /> : undefined
+        }
+        errorContent={
+          hasManagerOrderEvidence ? (
+            <ManagerOrderEvidence order={managerOrder} />
+          ) : hasQualityOrderEvidence ? (
+            <ContestOrderEvidence
+              events={orderDetails.order.contestQualityEvents}
+              report={orderDetails.order.err_order}
+            />
+          ) : undefined
+        }
       />
       <Stack
         spacing={CP_SPACE.section}
@@ -139,45 +179,50 @@ export default function CafePerformance() {
           </Typography>
         </Stack>
 
-        <PageFilters
-          filters={filters}
-          periodPresets={periodPresets}
-          periodLabel={activePeriodLabel}
-          points={points}
-          onFilterChange={handleFilterChange}
-          onApply={handleApply}
-        />
+        <Stack spacing={hasContest ? CP_SPACE.micro : CP_SPACE.section}>
+          <PageFilters
+            filters={filters}
+            periodPresets={periodPresets}
+            periodLabel={activePeriodLabel}
+            points={points}
+            onFilterChange={handleFilterChange}
+            onApply={handleApply}
+            contestConfig={contest?.active ? contest.config : undefined}
+            reserveDateHelper={hasContest}
+          />
 
-        <Box
-          sx={{
-            borderBottom: 1,
-            borderColor: "divider",
-          }}
-        >
-          <Tabs
-            value={tab}
-            onChange={(_, value) => setTab(value)}
-            variant="scrollable"
-            scrollButtons={false}
+          <Box
             sx={{
-              minHeight: 44,
-              "& .MuiTab-root": {
-                textTransform: "none",
-                fontWeight: 600,
-                minHeight: 44,
-                py: CP_SPACE.related,
-              },
+              borderBottom: 1,
+              borderColor: "divider",
             }}
           >
-            {tabs.map((item) => (
-              <Tab
-                key={item.key}
-                label={item.label}
-                {...a11yProps(item.id)}
-              />
-            ))}
-          </Tabs>
-        </Box>
+            <Tabs
+              value={tab}
+              onChange={(_, value) => setTab(value)}
+              variant="scrollable"
+              scrollButtons={false}
+              sx={{
+                minHeight: 44,
+                "& .MuiTab-root": {
+                  textTransform: "none",
+                  fontWeight: 600,
+                  minHeight: 44,
+                  py: CP_SPACE.related,
+                },
+              }}
+            >
+              {tabs.map((item) => (
+                <Tab
+                  key={item.key}
+                  value={item.id}
+                  label={item.label}
+                  {...a11yProps(item.id)}
+                />
+              ))}
+            </Tabs>
+          </Box>
+        </Stack>
 
         {tabs.map((item) => (
           <TabPanel
@@ -239,7 +284,16 @@ export default function CafePerformance() {
                 />
               ) : null}
 
-              <WarningList warnings={screens[item.key]?.meta?.warnings || []} />
+              {item.key === "contest" ? (
+                <ContestTab
+                  contest={contest}
+                  onOrderOpen={contest.openOrder}
+                />
+              ) : null}
+
+              {item.key !== "contest" ? (
+                <WarningList warnings={screens[item.key]?.meta?.warnings || []} />
+              ) : null}
             </Stack>
           </TabPanel>
         ))}

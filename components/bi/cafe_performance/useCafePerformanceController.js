@@ -8,6 +8,14 @@ import formatTime from "@/src/helpers/ui/formatTime";
 import useOrderDetailsModal from "@/components/shared/order/useOrderDetailsModal";
 import useCafePerformanceStore from "./useCafePerformanceStore";
 import { buildOrderTypeNameMap, getStageTypeLabel } from "./config";
+import useContestController from "./contest/useContestController";
+import {
+  buildContestRelativePeriod,
+  clampContestDates,
+  contestBaseKey,
+  getContestPoints,
+  scopeContestPoints,
+} from "./contest/model";
 
 const CAFE_PERFORMANCE_TABS = [
   { id: 0, key: "dashboard", label: "Дашборд", method: "get_dashboard" },
@@ -15,6 +23,7 @@ const CAFE_PERFORMANCE_TABS = [
   { id: 2, key: "leaders", label: "Лидеры", method: "get_leaders" },
   { id: 3, key: "quality", label: "Качество", method: "get_quality" },
   { id: 4, key: "delivery", label: "Доставка", method: "get_delivery" },
+  { id: 5, key: "contest", label: "Конкурс", method: "get_contest" },
 ];
 
 const buildRequestPayload = (activeFilters, tabKey) => {
@@ -97,6 +106,10 @@ const buildPeriodFilterState = (defaults = {}, presets = []) => {
 
 export default function useCafePerformanceController() {
   const { isAlert, showAlert, closeAlert, alertStatus, alertMessage } = useMyAlert();
+  const [freshBootstrap, setFreshBootstrap] = useState(false);
+  const [contestOrderLoading, setContestOrderLoading] = useState(false);
+  const [contestOrderOwner, setContestOrderOwner] = useState(false);
+  const [contestOrderError, setContestOrderError] = useState("");
   const [employeeDetails, setEmployeeDetails] = useState({
     open: false,
     loading: false,
@@ -136,6 +149,7 @@ export default function useCafePerformanceController() {
   const orderTypes = useCafePerformanceStore((s) => s.orderTypes);
   const categories = useCafePerformanceStore((s) => s.categories);
   const defaults = useCafePerformanceStore((s) => s.defaults);
+  const contestConfig = useCafePerformanceStore((s) => s.contestConfig);
   const filters = useCafePerformanceStore((s) => s.filters);
   const appliedFilters = useCafePerformanceStore((s) => s.appliedFilters);
   const screens = useCafePerformanceStore((s) => s.screens);
@@ -145,7 +159,7 @@ export default function useCafePerformanceController() {
     setBootstrap,
     setFilters,
     setAppliedFilters,
-    setTab,
+    setTab: setStoreTab,
     setScreenResult,
     resetScreens,
   } = useCafePerformanceStore((s) => ({
@@ -166,7 +180,13 @@ export default function useCafePerformanceController() {
   const categoryRequestRef = useRef(0);
   const metricDetailsRequestRef = useRef(0);
 
-  const currentTab = CAFE_PERFORMANCE_TABS[tab] || CAFE_PERFORMANCE_TABS[0];
+  const canViewContest = freshBootstrap && contestConfig?.can_view === true;
+  const tabs = CAFE_PERFORMANCE_TABS.filter((item) => item.key !== "contest" || canViewContest);
+  const currentTab = tabs.find((item) => item.id === tab) || CAFE_PERFORMANCE_TABS[0];
+  const contestPoints = useMemo(
+    () => getContestPoints(points, contestConfig),
+    [points, contestConfig],
+  );
   const currentScreen = screens[currentTab.key];
   const currentMeta = currentScreen?.meta || null;
   const periodPresets = defaults?.period_presets || [];
@@ -199,8 +219,218 @@ export default function useCafePerformanceController() {
     setLoading,
   });
 
+  const applyContestFilters = useCallback(
+    (nextFilters) => {
+      setAppliedFilters(nextFilters);
+      if (contestBaseKey(nextFilters) !== contestBaseKey(appliedFilters)) {
+        resetScreens(
+          CAFE_PERFORMANCE_TABS.filter((item) => item.key !== "contest").map((item) => item.key),
+        );
+      }
+    },
+    [appliedFilters, setAppliedFilters, resetScreens],
+  );
+
+  const contestState = useContestController({
+    api: api_laravel,
+    config: contestConfig,
+    points,
+    active: currentTab.key === "contest",
+    bootstrapped: bootstrapped && freshBootstrap,
+    filters,
+    appliedFilters,
+    onApplyFilters: applyContestFilters,
+  });
+  const setTab = useCallback(
+    (nextTab) => {
+      const target = CAFE_PERFORMANCE_TABS.find((item) => item.id === nextTab);
+      if (!target || (target.key === "contest" && !canViewContest)) return;
+      if (target.key === "contest" && currentTab.key !== "contest") {
+        const nextFilters = scopeContestPoints(clampContestDates(filters), contestPoints);
+        const nextApplied = scopeContestPoints(clampContestDates(appliedFilters), contestPoints);
+        setFilters({
+          ...nextFilters,
+          period_label: buildPeriodLabel(nextFilters.date_start, nextFilters.date_end),
+        });
+        applyContestFilters({
+          ...nextApplied,
+          period_label: buildPeriodLabel(nextApplied.date_start, nextApplied.date_end),
+        });
+      }
+      setStoreTab(nextTab);
+    },
+    [
+      canViewContest,
+      currentTab.key,
+      filters,
+      appliedFilters,
+      contestPoints,
+      setFilters,
+      applyContestFilters,
+      setStoreTab,
+    ],
+  );
+  useEffect(() => {
+    if (tab === 5 && !canViewContest) setStoreTab(0);
+  }, [tab, canViewContest, setStoreTab]);
+
+  const contestOrderRequest = useRef(0);
+  const contestOrderContext = useRef("");
+  const contestOrderInput = useRef(null);
+  const contestOrderSignature =
+    contestState.active &&
+    !contestState.dirty &&
+    contestState.detail.open &&
+    contestState.detail.data &&
+    !contestState.detail.loading &&
+    !contestState.detail.pageLoading &&
+    !contestState.detail.error
+      ? JSON.stringify([
+          contestBaseKey(contestState.applied),
+          contestState.applied?.nomination,
+          contestState.applied?.employee_id,
+          contestState.detail.employee?.point_id,
+          contestState.detail.employee?.employee_id,
+          contestState.detail.date,
+          contestState.detail.page,
+          contestState.detail.perPage,
+        ])
+      : "";
+  contestOrderContext.current = contestOrderSignature;
+  useEffect(() => {
+    contestOrderRequest.current++;
+    setContestOrderLoading(false);
+    setContestOrderError("");
+    setContestOrderOwner(false);
+    contestOrderInput.current = null;
+    orderDetails.setOpen(false);
+    orderDetails.setOrder(null);
+    return () => {
+      contestOrderRequest.current++;
+    };
+  }, [contestOrderSignature, orderDetails.setOpen, orderDetails.setOrder]);
+  const openContestOrder = useCallback(
+    async (input) => {
+      const context = contestOrderContext.current;
+      if (
+        !context ||
+        !input?.point_id ||
+        !input?.order_id ||
+        Number(input.point_id) !== Number(contestState.detail.employee?.point_id)
+      )
+        return;
+      const basis =
+        contestState.applied?.nomination === "quality" &&
+        Array.isArray(contestState.detail.data?.rows)
+          ? contestState.detail.data.rows.flatMap((row) =>
+              Array.isArray(row.events) ? row.events : [row],
+            )
+          : [];
+      const qualityEvents = Array.isArray(input.qualityEvents)
+        ? input.qualityEvents.filter(
+            (event) => basis.includes(event) && Number(event.order_id) === Number(input.order_id),
+          )
+        : [];
+      const managerOrder =
+        contestState.applied?.nomination === "manager_speed" &&
+        Array.isArray(contestState.detail.data?.rows) &&
+        contestState.detail.data.rows.includes(input.managerOrder) &&
+        Number(input.managerOrder?.order_id) === Number(input.order_id)
+          ? input.managerOrder
+          : null;
+      if (contestState.applied?.nomination === "manager_speed" && !managerOrder) return;
+      const courierBasis =
+        contestState.applied?.nomination === "courier"
+          ? [
+              contestState.detail.data?.rows,
+              contestState.detail.data?.events,
+              contestState.detail.data?.unclassified_events,
+            ].flatMap((rows) => (Array.isArray(rows) ? rows : []))
+          : [];
+      const courierEvidence = courierBasis.find(
+        (row) =>
+          Number(row.order_id) === Number(input.order_id) &&
+          (!input.courierEvidence || row === input.courierEvidence),
+      );
+      if (contestState.applied?.nomination === "courier" && !courierEvidence) return;
+      const evidence = qualityEvents.length
+        ? { contestQualityEvents: qualityEvents }
+        : managerOrder
+          ? { contestManagerOrder: managerOrder }
+          : courierEvidence
+            ? { contestCourierEvidence: courierEvidence }
+            : {};
+      const immediate = qualityEvents.length > 0 || Boolean(managerOrder || courierEvidence);
+      const preview = immediate ? { order: { order_id: input.order_id }, ...evidence } : null;
+      const requestId = ++contestOrderRequest.current;
+      const isCurrent = () =>
+        contestOrderRequest.current === requestId && contestOrderContext.current === context;
+      setContestOrderLoading(true);
+      setContestOrderError("");
+      setContestOrderOwner(true);
+      contestOrderInput.current = input;
+      orderDetails.setOrder(preview);
+      orderDetails.setOpen(immediate);
+      try {
+        const response = await api_site_clients("get_order", {
+          point_id: input.point_id,
+          order_id: input.order_id,
+        });
+        if (!isCurrent()) return;
+        if (!response?.order) {
+          if (immediate) setContestOrderError(response?.text || "Ошибка получения заказа");
+          else showAlert(response?.text || "Ошибка получения заказа");
+          return;
+        }
+        const matchesOrder = Number(response.order.order_id) === Number(input.order_id);
+        if (immediate && !matchesOrder) {
+          setContestOrderError("Ошибка получения заказа");
+          return;
+        }
+        orderDetails.setOrder(immediate && matchesOrder ? { ...response, ...evidence } : response);
+        orderDetails.setOpen(true);
+      } catch (failure) {
+        if (isCurrent()) {
+          if (immediate) setContestOrderError("Ошибка получения заказа");
+          else showAlert("Ошибка получения заказа");
+        }
+      } finally {
+        if (isCurrent()) setContestOrderLoading(false);
+      }
+    },
+    [
+      api_site_clients,
+      contestState.applied?.nomination,
+      contestState.detail.data,
+      contestState.detail.employee?.point_id,
+      orderDetails.setOpen,
+      orderDetails.setOrder,
+      showAlert,
+    ],
+  );
+  const closeOrder = useCallback(() => {
+    if (contestOrderOwner) {
+      contestOrderRequest.current++;
+      contestOrderInput.current = null;
+      setContestOrderLoading(false);
+      setContestOrderError("");
+      setContestOrderOwner(false);
+      orderDetails.setOrder(null);
+    }
+    orderDetails.closeOrder();
+  }, [contestOrderOwner, orderDetails.closeOrder, orderDetails.setOrder]);
+  const retryContestOrder = useCallback(() => {
+    if (contestOrderInput.current) return openContestOrder(contestOrderInput.current);
+  }, [openContestOrder]);
+  const contest = {
+    ...contestState,
+    openOrder: openContestOrder,
+    orderLoading: contestOrderLoading,
+  };
+
   const loadScreen = useCallback(
     async (tabConfig, activeFilters) => {
+      if (tabConfig.key === "contest") return;
       const queryKey = buildQueryKey(tabConfig.key, activeFilters);
       const currentRequest = requestCacheRef.current.get(queryKey);
 
@@ -263,6 +493,7 @@ export default function useCafePerformanceController() {
         setBootstrap({
           moduleName: res?.module_info?.name,
           access: res.access,
+          contestConfig: res.contest,
           points: res.points,
           stageTypes: res.stage_types,
           orderTypes: res.order_types,
@@ -279,6 +510,7 @@ export default function useCafePerformanceController() {
           firstTabResponse,
           buildQueryKey(firstTab.key, normalizedFilters),
         );
+        setFreshBootstrap(true);
         document.title = res?.module_info?.name || "Эффективность кафе";
       } catch (error) {
         if (!cancelled) showAlert(error?.message || "Ошибка загрузки");
@@ -299,7 +531,7 @@ export default function useCafePerformanceController() {
   }, [moduleName]);
 
   useEffect(() => {
-    if (!bootstrapped) return;
+    if (!bootstrapped || currentTab.key === "contest") return;
 
     const expectedQueryKey = buildQueryKey(currentTab.key, appliedFilters);
     if (currentScreen?.queryKey === expectedQueryKey) return;
@@ -327,13 +559,18 @@ export default function useCafePerformanceController() {
   const handleFilterChange = useCallback(
     (key, value) => {
       if (key === "period_type") {
-        const nextRelativePeriod = buildRelativePeriod(value);
+        const nextRelativePeriod =
+          currentTab.key === "contest"
+            ? buildContestRelativePeriod(value)
+            : buildRelativePeriod(value);
 
         setFilters({
           period_type: value,
           date_start: nextRelativePeriod.date_start,
           date_end: nextRelativePeriod.date_end,
-          period_label: nextRelativePeriod.period_label,
+          period_label:
+            nextRelativePeriod.period_label ||
+            buildPeriodLabel(nextRelativePeriod.date_start, nextRelativePeriod.date_end),
         });
         return;
       }
@@ -351,10 +588,14 @@ export default function useCafePerformanceController() {
 
       setFilters({ [key]: value });
     },
-    [filters.date_end, filters.date_start, setFilters],
+    [currentTab.key, filters.date_end, filters.date_start, setFilters],
   );
 
   const handleApply = useCallback(async () => {
+    if (currentTab.key === "contest") {
+      contestState.apply(filters);
+      return;
+    }
     if (!filters.point_list?.length) {
       showAlert("Выберите хотя бы одно кафе");
       return;
@@ -388,6 +629,7 @@ export default function useCafePerformanceController() {
   }, [
     appliedFilters,
     currentTab,
+    contestState.apply,
     filters,
     loadScreen,
     resetScreens,
@@ -748,11 +990,13 @@ export default function useCafePerformanceController() {
     },
     moduleName,
     loading,
-    tab,
+    tab: currentTab.id,
     setTab,
-    tabs: CAFE_PERFORMANCE_TABS,
+    tabs,
     filters,
-    points,
+    appliedFilters,
+    contest,
+    points: currentTab.key === "contest" ? contestPoints : points,
     categories,
     stageTypes,
     orderTypes,
@@ -767,7 +1011,15 @@ export default function useCafePerformanceController() {
     employeeDetails,
     slaCategoryDetails,
     metricDetails,
-    orderDetails,
+    orderDetails: {
+      ...orderDetails,
+      closeOrder,
+      loading: contestOrderOwner && contestOrderLoading,
+      error: contestOrderOwner ? contestOrderError : "",
+      retry: retryContestOrder,
+      open: orderDetails.open && (!contestOrderOwner || Boolean(contestOrderSignature)),
+      order: contestOrderOwner && !contestOrderSignature ? null : orderDetails.order,
+    },
     handleFilterChange,
     handleApply,
     handleKitchenStageChange,

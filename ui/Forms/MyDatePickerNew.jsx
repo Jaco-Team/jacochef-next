@@ -89,6 +89,8 @@ export function MyDatePickerNew(props) {
               fullWidth: true,
               required: !!props.required,
               size: "small",
+              ...(props.error !== undefined ? { error: props.error } : {}),
+              ...(props.helperText !== undefined ? { helperText: props.helperText } : {}),
 
               sx: {
                 ...(props.customRI ? customStylesRenderInput[props.customRI] : {}),
@@ -97,6 +99,9 @@ export function MyDatePickerNew(props) {
 
               slotProps: {
                 inputLabel: props.InputLabelProps || undefined,
+                ...(props.error === true && props.helperText !== undefined
+                  ? { formHelperText: { role: "alert" } }
+                  : {}),
               },
             },
 
