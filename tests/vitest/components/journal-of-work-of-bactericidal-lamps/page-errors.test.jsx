@@ -102,6 +102,13 @@ afterEach(async () => {
     throw new AggregateError(failures, failures.map((error) => error.message).join("; "));
 });
 
+
+// new-lamp form asks to confirm an extra lamp while the cafe already has active ones
+function confirmExtraLamp() {
+  const extra = screen.queryByRole("checkbox", { name: /Это дополнительная лампа/ });
+  if (extra && !extra.checked) fireEvent.click(extra);
+}
+
 async function requestData(request) {
   const form = new URLSearchParams(await request.text());
   const data = JSON.parse(form.get("data"));
@@ -175,8 +182,9 @@ async function expectManagedError() {
 }
 
 async function openNewLamp() {
-  fireEvent.click(screen.getByRole("button", { name: "Добавить лампу", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Новая лампа", exact: true }));
   await advance(250);
+  confirmExtraLamp();
   fireEvent.change(screen.getByRole("textbox", { name: "Порядковый номер" }), {
     target: { value: "3" },
   });

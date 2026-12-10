@@ -64,6 +64,13 @@ afterEach(() => {
   vi.clearAllTimers();
 });
 
+
+// new-lamp form asks to confirm an extra lamp while the cafe already has active ones
+function confirmExtraLamp() {
+  const extra = screen.queryByRole("checkbox", { name: /Это дополнительная лампа/ });
+  if (extra && !extra.checked) fireEvent.click(extra);
+}
+
 async function requestData(request) {
   const form = new URLSearchParams(await request.text());
   const data = JSON.parse(form.get("data"));
@@ -154,10 +161,11 @@ async function selectMonth(index, month) {
 async function openLampForm(mode, point = points[1]) {
   fireEvent.click(
     mode === "new"
-      ? screen.getByRole("button", { name: "Добавить лампу", exact: true })
+      ? screen.getByRole("button", { name: "Новая лампа", exact: true })
       : screen.getByText(modelName(point)),
   );
   await advance(250);
+  if (mode === "new") confirmExtraLamp();
 }
 
 function twoLampJournal(emptySecond = false) {
@@ -924,8 +932,9 @@ test("LMP-P14 после успешного редактирования лам�
       point_id: 6,
     },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Добавить лампу", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Новая лампа", exact: true }));
   await advance(250);
+  confirmExtraLamp();
   expect(
     screen.getByRole("textbox", { name: "Модель", exact: true }),
     "В новой форме осталась ранее отредактированная лампа",
@@ -1034,8 +1043,9 @@ test("LMP-P15 повторное сохранение новой лампы во
   );
   let callsWhilePending;
   try {
-    fireEvent.click(screen.getByRole("button", { name: "Добавить лампу", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Новая лампа", exact: true }));
     await advance(250);
+    confirmExtraLamp();
     fillNewLamp();
     fireEvent.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
     await settleUntil(() => requests.some((request) => request.method === "add_lamp"));
