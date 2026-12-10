@@ -9,6 +9,7 @@ const PERMISSION_LABELS = {
   full_month: "Расстановка часов на месяц",
   create_edit_smena: "Новая смена / Редактирование смены",
   history_year: "Графики за прошлые годы (только просмотр)",
+  dismiss_employee: "Увольнение сотрудника",
   fast_hours: "Часы",
   fast_smena: "Смена",
   fast_point: "Сменить кафе",
@@ -21,9 +22,9 @@ const PERMISSION_LABELS = {
   bonus: "Бонус (директор — только себе; менеджер — по праву редактирования)",
   all_price: "Всего",
   withheld: "Удержано по исп. листу",
-  test_all_price: "Остаток на начало / К выплате / Разница",
-  given: "Выдано",
-  given_cart: "На карты",
+  test_all_price: "Остаток на начало / К выплате / Остаток на конец",
+  given: "Выдано в кассе",
+  given_cart: "Выдано на карту",
   bonus_of_day: "Дневной бонус",
   sums_all: "Сумма за период (итоги зарплат)",
   rolls: "Роллы",
@@ -62,5 +63,5 @@ test("footer, quick action and shift labels exist on the form as named in settin
   const fast = source("modals/StaffScheduleFastActionsDialog.jsx");
   for (const label of ["Часы", "Смена", "Кафе"]) assert.match(fast, new RegExp(`label="${label}"`));
   assert.match(source("modals/StaffScheduleSmenaModal.jsx"), /Редактирование смены/);
-  assert.match(source("modals/StaffScheduleMonthModal.jsx"), /Заполнение часов/);
+  assert.match(source("modals/StaffScheduleMonthModal.jsx"), /\{ id: "hours", label: "Часы" \}/);
 });

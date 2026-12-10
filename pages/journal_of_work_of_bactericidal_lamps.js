@@ -26,7 +26,20 @@ import MyAlert from "@/ui/MyAlert";
 import { formatDateMin } from "@/src/helpers/ui/formatDate";
 import Lamps_Modal_Add_Active from "@/components/journal_of_work_of_bactericidal_lamps/Lamps_Modal_Add_Active";
 import Lamps_Modal_Add from "@/components/journal_of_work_of_bactericidal_lamps/Lamps_Modal_Add";
-import { Paper } from "@mui/material";
+import Lamps_Modal_Replace from "@/components/journal_of_work_of_bactericidal_lamps/Lamps_Modal_Replace";
+import { Box, Paper, Typography } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
+import { JacoStatusChip } from "@/design-system/shared/ui";
+
+const INACTIVE_CELL_STYLE = { backgroundColor: "#F3F3F4", color: "#5F6368" };
+
+const isLampActive = (lamp) => Number(lamp?.is_active ?? 1) === 1;
+
+const lampStatus = (lamp) => {
+  if (isLampActive(lamp)) return "Работает";
+  return lamp?.removed_at ? `Заменена ${dayjs(lamp.removed_at).format("DD.MM")}` : "Выведена";
+};
 
 class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
   constructor(props) {
@@ -57,7 +70,10 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
 
       modalAddLamp: false,
       modalAddActiveLamp: false,
+      modalReplaceLamp: false,
+      replaceLamp: null,
       lampList: [],
+      restorableLamps: [],
       lampListActive: [],
       itemEdit: null,
       lampEdit: null,
@@ -194,12 +210,14 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
       this.setState({
         lampList: [],
         lampListActive: [],
+        restorableLamps: [],
       });
       return this.showAlert(res?.text || "Не удалось загрузить журнал");
     }
     this.setState({
       lampList: res.list,
       lampListActive: res.active_lamp,
+      restorableLamps: Array.isArray(res.restorable_lamps) ? res.restorable_lamps : [],
     });
   }
 
@@ -333,6 +351,8 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
       this.showAlert("Успешно сохранено!", true);
       this.setState({
         modalAddActiveLamp: false,
+        modalReplaceLamp: false,
+        replaceLamp: null,
       });
 
       setTimeout(() => {
@@ -341,6 +361,34 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
     } else {
       this.showAlert(res?.text || "Не удалось заменить лампу");
     }
+  }
+
+  openReplaceLamp(lamp) {
+    this.setState({
+      modalAddLamp: false,
+      lampEdit: null,
+      modalReplaceLamp: true,
+      replaceLamp: lamp,
+    });
+  }
+
+  async restoreLamp(lamp) {
+    const res = await this.getData("restore_lamp", {
+      lamp_id: lamp?.id,
+      point_id: this.state.point,
+    }).catch(() => null);
+
+    if (!res?.st) {
+      return this.showAlert(res?.text || "Не удалось вернуть лампу");
+    }
+    this.showAlert("Лампа возвращена в журнал", true);
+    this.setState({
+      modalAddLamp: false,
+    });
+
+    setTimeout(() => {
+      this.getLamps();
+    }, 500);
   }
 
   canAccess(key) {
@@ -374,6 +422,19 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
           onClose={() => this.setState({ modalAddLamp: false, lampEdit: null })}
           fullScreen={this.state.fullScreen}
           lampEdit={this.state.lampEdit}
+          activeLamps={this.state.lampList.filter(isLampActive)}
+          restorableLamps={this.state.restorableLamps}
+          onReplace={this.openReplaceLamp.bind(this)}
+          onRestore={this.restoreLamp.bind(this)}
+        />
+        <Lamps_Modal_Replace
+          open={this.state.modalReplaceLamp}
+          onClose={() => this.setState({ modalReplaceLamp: false, replaceLamp: null })}
+          lamp={this.state.replaceLamp}
+          canEditPastDate={this.canAccess("lamp_past_date")}
+          replace={this.changeLamp.bind(this)}
+          fullScreen={this.state.fullScreen}
+          showAlert={this.showAlert.bind(this)}
         />
         <Lamps_Modal_Add_Active
           open={this.state.modalAddActiveLamp}
@@ -450,40 +511,59 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
               sm: 6,
             }}
           >
-            <Button
-              variant="contained"
-              onClick={this.getLamps.bind(this)}
-            >
-              Обновить данные
-            </Button>
-          </Grid>
-          <Grid
-            size={{
-              xs: 12,
-              sm: 6,
-            }}
-          >
-            <Button
-              variant="contained"
-              onClick={this.openModalAddLamp.bind(this)}
-            >
-              Добавить лампу
-            </Button>
-          </Grid>
-          <Grid
-            size={{
-              xs: 12,
-              sm: 4,
-            }}
-          >
-            {this.canAccess("export_excel") && (
+            <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 }}>
               <Button
                 variant="contained"
-                onClick={this.download.bind(this)}
+                onClick={this.getLamps.bind(this)}
               >
-                Скачать файл XLS
+                Обновить данные
               </Button>
-            )}
+              {this.canAccess("export_excel") && (
+                <Button
+                  variant="text"
+                  startIcon={<FileDownloadOutlinedIcon />}
+                  onClick={this.download.bind(this)}
+                >
+                  Скачать файл XLS
+                </Button>
+              )}
+            </Box>
+          </Grid>
+
+          <Grid size={12}>
+            <Box
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 2,
+              }}
+            >
+              <Box>
+                <Typography
+                  component="h2"
+                  variant="h6"
+                  sx={{ fontWeight: 700 }}
+                >
+                  Лампы кафе
+                </Typography>
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                >
+                  Поменяли лампу на месте — нажмите «Заменить» у неё, а не «Новая лампа».
+                </Typography>
+              </Box>
+              <Button
+                variant="outlined"
+                color="inherit"
+                startIcon={<AddIcon />}
+                onClick={this.openModalAddLamp.bind(this)}
+              >
+                Новая лампа
+              </Button>
+            </Box>
           </Grid>
 
           <Grid
@@ -512,20 +592,23 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
               >
                 <TableHead>
                   <TableRow>
-                    <TableCell rowSpan={5}>Дата проверки</TableCell>
+                    <TableCell rowSpan={6}>Дата проверки</TableCell>
                   </TableRow>
                   <TableRow>
                     {this.state.lampList.map((item, key) => (
                       <TableCell
                         key={key}
                         colSpan={3}
-                        style={{ textAlign: "center" }}
+                        style={{
+                          textAlign: "center",
+                          ...(isLampActive(item) ? {} : INACTIVE_CELL_STYLE),
+                        }}
                       >
                         Размещение: {item.place}
                       </TableCell>
                     ))}
 
-                    <TableCell rowSpan={5}>Подпись менеджера смены</TableCell>
+                    <TableCell rowSpan={6}>Подпись менеджера смены</TableCell>
                   </TableRow>
                   <TableRow>
                     {this.state.lampList.map((item, key) => (
@@ -536,6 +619,7 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
                           textAlign: "center",
                           cursor: "pointer",
                           color: "red",
+                          ...(isLampActive(item) ? {} : { backgroundColor: INACTIVE_CELL_STYLE.backgroundColor }),
                         }}
                         onClick={this.editLamp.bind(this, item)}
                       >
@@ -548,9 +632,60 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
                       <TableCell
                         key={key}
                         colSpan={3}
-                        style={{ textAlign: "center" }}
+                        style={{
+                          textAlign: "center",
+                          ...(isLampActive(item) ? {} : INACTIVE_CELL_STYLE),
+                        }}
                       >
                         Ресурс лампы: {item.resource}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                  <TableRow>
+                    {this.state.lampList.map((item, key) => (
+                      <TableCell
+                        key={key}
+                        colSpan={3}
+                        style={{
+                          textAlign: "center",
+                          ...(isLampActive(item) ? {} : INACTIVE_CELL_STYLE),
+                        }}
+                      >
+                        <Box
+                          sx={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 1,
+                          }}
+                        >
+                          <JacoStatusChip
+                            label={lampStatus(item)}
+                            tone={isLampActive(item) ? "success" : "neutral"}
+                            variant="soft"
+                          />
+                          {isLampActive(item) && (
+                            <>
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                color="inherit"
+                                onClick={this.editLamp.bind(this, item)}
+                              >
+                                Изменить
+                              </Button>
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                color="warning"
+                                onClick={this.openReplaceLamp.bind(this, item)}
+                              >
+                                Заменить
+                              </Button>
+                            </>
+                          )}
+                        </Box>
                       </TableCell>
                     ))}
                   </TableRow>
@@ -626,13 +761,22 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
                         key={key}
                         style={{ textAlign: "center" }}
                       >
-                        <Button
-                          variant="contained"
-                          onClick={this.openModalAddActiveLamp.bind(this, item, "new")}
-                          sx={{ w: "100%" }}
-                        >
-                          Добавить активацию
-                        </Button>
+                        {isLampActive(item) ? (
+                          <Button
+                            variant="contained"
+                            onClick={this.openModalAddActiveLamp.bind(this, item, "new")}
+                            sx={{ w: "100%" }}
+                          >
+                            Добавить активацию
+                          </Button>
+                        ) : (
+                          <Typography
+                            variant="body2"
+                            color="text.secondary"
+                          >
+                            Только просмотр
+                          </Typography>
+                        )}
                       </TableCell>
                     ))}
                   </TableRow>

@@ -28,16 +28,75 @@ function funnelSteps(funnels, id) {
   return source?.steps || [];
 }
 
-export default function PaymentsTab({ data, onRowClick }) {
+const SBP_VARIANTS = { control: "Карта выше (контроль)", treatment: "СБП выше (тест)" };
+const perHundred = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+
+function SbpExperimentTable({ groups }) {
+  const rows = Object.keys(SBP_VARIANTS)
+    .map((variant) => groups.find((group) => group?.variant === variant))
+    .filter(Boolean);
+
+  return (
+    <SectionCard title="Порядок способов оплаты в корзине">
+      <Box sx={{ mb: 1.5, fontSize: 14, color: "text.secondary" }}>
+        В группы входят покупатели, увидевшие в корзине оба способа онлайн-оплаты — карту и СБП. Сравните оплаты СБП на
+        100 покупателей и долю оплативших онлайн или при получении. Оплаты учитываются в течение
+        7 дней после первого показа варианта. До конца этого срока результаты предварительные.
+      </Box>
+      <MetricTable
+        rows={rows}
+        getRowKey={(row) => row.variant}
+        columns={[
+          { key: "variant", label: "Вариант", render: (row) => SBP_VARIANTS[row.variant] },
+          {
+            key: "exposed_buyers",
+            label: "Увидели вариант",
+            align: "right",
+            render: (row) => formatNumber(row.exposed_buyers),
+          },
+          {
+            key: "sbp_payments",
+            label: "Оплаты СБП",
+            align: "right",
+            render: (row) => formatNumber(row.sbp_payments),
+          },
+          {
+            key: "sbp_per_100",
+            label: "Оплаты СБП на 100 покупателей",
+            align: "right",
+            render: (row) => Number.isFinite(row.sbp_per_100) ? perHundred.format(row.sbp_per_100) : "—",
+          },
+          {
+            key: "paid_buyers",
+            label: "Оплатившие покупатели",
+            align: "right",
+            render: (row) => formatNumber(row.paid_buyers),
+          },
+          {
+            key: "conversion",
+            label: "Конверсия в оплату",
+            align: "right",
+            render: (row) => Number.isFinite(row.conversion) ? formatPercent(row.conversion) : "—",
+          },
+        ]}
+      />
+    </SectionCard>
+  );
+}
+
+export default function PaymentsTab({ data, onRowClick, showSbpExperiment }) {
   const [funnel, setFunnel] = useState("all");
   const chart = data?.chart || {};
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
       <KpiGrid items={data?.kpis || []} />
+      {showSbpExperiment && Array.isArray(data?.sbp_experiment?.groups) && (
+        <SbpExperimentTable groups={data.sbp_experiment.groups} />
+      )}
       <StackedDayChart
         title={chart.title || "Успешные оплаты по способам"}
-        subtitle={chart.subtitle || "по дням, подтверждено webhook"}
+        subtitle={chart.subtitle || "по дате списания ЮKassa"}
         series={chart.series || []}
         points={chart.points || []}
       />

@@ -43,7 +43,8 @@ export default function SiteStepConversion() {
   const [recommendationView, setRecommendationView] = useState("report");
   const recommendationsActive = tab === "recommendations";
   const showSettings = recommendationsActive && recommendationView === "settings";
-  const { date_start, date_end } = recommendationsActive && !showSettings ? buildPeriodRange(filters, "Europe/Samara") : {};
+  const showPeriod = !recommendationsActive || (recommendationView !== "settings" && recommendationView !== "cart");
+  const { date_start, date_end } = recommendationsActive && showPeriod ? buildPeriodRange(filters, "Europe/Samara") : {};
   const selects =
     tab === "payments"
       ? [
@@ -157,10 +158,11 @@ export default function SiteStepConversion() {
           <JacoSegmentedTabs
             aria-label="Рекомендации сайта"
             size="compact"
-            sx={{ maxWidth: 500, mb: 2 }}
+            sx={{ maxWidth: 620, mb: 2 }}
             tabSx={{ px: { xs: 0.5, sm: 2 } }}
             items={[
               { id: "report", label: "Отчёт" },
+              { id: "cart", label: "A/B корзины" },
               { id: "funnel", label: "Воронка" },
               { id: "settings", label: "Настройки выдачи" },
             ]}
@@ -168,7 +170,7 @@ export default function SiteStepConversion() {
             onChange={(_, view) => setRecommendationView(view)}
           />
         )}
-        {!showSettings && <Box sx={{ mb: 2 }}>
+        {showPeriod && <Box sx={{ mb: 2 }}>
           <FilterBar
             filters={filters}
             selects={recommendationsActive ? [] : selects}
@@ -199,6 +201,7 @@ export default function SiteStepConversion() {
         {tab === "payments" ? (
           <PaymentsTab
             data={screens.payments}
+            showSbpExperiment={filters.payment_method === "all"}
             onRowClick={(row) => openFlow(row, "payments")}
           />
         ) : null}

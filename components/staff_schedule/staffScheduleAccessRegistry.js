@@ -25,12 +25,12 @@ export const STAFF_SCHEDULE_ACCESS_RULES = [
   },
   {
     key: "test_all_price",
-    label: "Остаток на начало / К выплате / Разница",
+    label: "Остаток на начало / К выплате / Остаток на конец",
     area: "Финансы",
     status: "useful_legacy_name",
   },
-  { key: "given", label: "Выдано", area: "Финансы", status: "useful" },
-  { key: "given_cart", label: "На карты", area: "Финансы", status: "useful" },
+  { key: "given", label: "Выдано в кассе", area: "Финансы", status: "useful" },
+  { key: "given_cart", label: "Выдано на карту", area: "Финансы", status: "useful" },
   { key: "bonus_of_day", label: "Дневной бонус", area: "Итоги", status: "useful" },
   { key: "sums_all", label: "Сумма за период (итоги зарплат)", area: "Итоги", status: "useful" },
   { key: "rolls", label: "Роллы", area: "Итоги", status: "useful" },
@@ -42,6 +42,13 @@ export const STAFF_SCHEDULE_ACCESS_RULES = [
     status: "useful",
   },
   { key: "full_month", label: "Расстановка часов на месяц", area: "График", status: "useful" },
+  {
+    key: "dismiss_employee",
+    label: "Увольнение сотрудника",
+    area: "График",
+    status: "useful",
+    manualOnly: true,
+  },
   {
     key: "history_year",
     label: "Графики за прошлые годы (только просмотр)",
@@ -117,13 +124,15 @@ export function buildStaffScheduleAccessSkeleton(access = {}) {
 export function applyStaffScheduleAccessPreset(access = {}, presetId) {
   const next = buildStaffScheduleAccessSkeleton(access);
 
-  STAFF_SCHEDULE_ACCESS_RULES.forEach(({ key, status }) => {
+  STAFF_SCHEDULE_ACCESS_RULES.forEach(({ key, status, manualOnly }) => {
     const canFinance = presetId === "finance" && FINANCE_RULES.has(key);
     const canSchedule = presetId === "schedule" && SCHEDULE_RULES.has(key);
     const canFast = presetId === "fast" && FAST_RULES.has(key);
     const enabled =
-      status !== "deprecated" && (presetId === "all_on" || canFinance || canSchedule || canFast);
-    const readOnly = presetId === "read_only" && status !== "deprecated";
+      !manualOnly &&
+      status !== "deprecated" &&
+      (presetId === "all_on" || canFinance || canSchedule || canFast);
+    const readOnly = !manualOnly && presetId === "read_only" && status !== "deprecated";
 
     next[`${key}_access`] = enabled ? 1 : 0;
     next[`${key}_view`] = enabled || readOnly ? 1 : 0;

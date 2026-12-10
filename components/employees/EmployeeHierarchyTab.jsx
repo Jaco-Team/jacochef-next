@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Alert,
   Box,
@@ -28,10 +29,14 @@ import SaveIcon from "@mui/icons-material/Save";
 import SearchIcon from "@mui/icons-material/Search";
 import UndoIcon from "@mui/icons-material/Undo";
 import { JacoButton } from "@/design-system/shared/ui";
-import EmployeeAppointmentHierarchyTree from "./EmployeeAppointmentHierarchyTree";
 import EmployeeHierarchyList from "./EmployeeHierarchyList";
 import EmployeePositionModal from "./EmployeePositionModal";
 import EmployeeUnitModal from "./EmployeeUnitModal";
+
+const EmployeeHierarchyFlow = dynamic(() => import("./EmployeeHierarchyFlow.jsx"), {
+  ssr: false,
+  loading: () => <Typography role="status">Загрузка дерева…</Typography>,
+});
 
 const getUnitPayloadItems = (items) =>
   items.map((item) => ({
@@ -114,21 +119,10 @@ export default function EmployeeHierarchyTab({ request, showAlert, onScopeChange
     loadHierarchy();
   }, []);
 
-  const handleHierarchyTreeChange = (nextAppointments, nextUnits = units) => {
+  const handleHierarchyTreeChange = (nextAppointments, nextUnits) => {
     setUndoStack((current) => [...current, { appointments, units }].slice(-20));
-
-    if (selectedUnitId === "all") {
-      setAppointments(nextAppointments);
-      setUnits(nextUnits);
-    } else {
-      const nextAppointmentsById = new Map(nextAppointments.map((item) => [Number(item.id), item]));
-      const nextUnitsById = new Map(nextUnits.map((item) => [Number(item.id), item]));
-
-      setAppointments((current) =>
-        current.map((item) => nextAppointmentsById.get(Number(item.id)) || item),
-      );
-      setUnits((current) => current.map((item) => nextUnitsById.get(Number(item.id)) || item));
-    }
+    setAppointments(nextAppointments);
+    setUnits(nextUnits);
     setDirty(true);
     setUndoNoticeOpen(true);
   };
@@ -179,24 +173,24 @@ export default function EmployeeHierarchyTab({ request, showAlert, onScopeChange
         <Stack
           direction={{ xs: "column", md: "row" }}
           spacing={2}
-          alignItems={{ xs: "stretch", md: "center" }}
-          justifyContent="space-between"
+          sx={{ alignItems: { xs: "stretch", md: "center" }, justifyContent: "space-between" }}
         >
           <Box>
             <Typography sx={{ fontSize: 18, fontWeight: 900 }}>Иерархия найма</Typography>
             <Typography sx={{ mt: 0.25, fontSize: 13, color: "text.secondary" }}>
-              Список — для быстрого поиска и открытия должности. Дерево — для настройки связей,
-              вложенных отделов и перетаскивания. Виртуальный узел «Высший уровень» не сохраняется в
-              справочниках.
+              Список помогает найти и открыть должность. В дереве можно настроить подчинение
+              должностей и вложенность отделов.
             </Typography>
           </Box>
           <Stack
             direction="row"
             spacing={1}
             useFlexGap
-            flexWrap="wrap"
-            alignItems="center"
-            justifyContent={{ xs: "center", md: "flex-end" }}
+            sx={{
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: { xs: "center", md: "flex-end" },
+            }}
           >
             <JacoButton
               tone="secondary"
@@ -265,12 +259,11 @@ export default function EmployeeHierarchyTab({ request, showAlert, onScopeChange
           иерархии должностей.
         </Alert>
       ) : null}
-      {viewMode === "tree" ? (
+      {viewMode === "tree" && tablesReady && canEdit ? (
         <Alert severity="info">
-          Перетащите должность в существующий блок, чтобы поставить её на один уровень, либо в
-          область «Новая дочерняя ветка». Отдел можно целиком вложить под группу должностей или
-          вернуть на высший уровень; отдельные должности между отделами не переносятся. Для
-          навигации включите режим руки; масштаб также меняется через Ctrl/⌘ + колесо.
+          Перетащите карточку или выберите «Переместить» на ней. Должность можно добавить в
+          существующую группу или в новую ветку своего отдела. Отдел можно перенести целиком под
+          группу должностей или на высший уровень.
         </Alert>
       ) : null}
       <Paper
@@ -284,21 +277,21 @@ export default function EmployeeHierarchyTab({ request, showAlert, onScopeChange
           <Stack
             direction="row"
             spacing={1}
-            alignItems="center"
+            sx={{ alignItems: "center" }}
           >
-            {viewMode === "tree" ? (
+            {viewMode !== "list" ? (
               <AccountTreeOutlinedIcon color="primary" />
             ) : (
               <FormatListBulletedIcon color="primary" />
             )}
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Typography sx={{ fontWeight: 900 }}>
-                {viewMode === "tree" ? "Общее дерево отделов и должностей" : "Список должностей"}
+                {viewMode === "list" ? "Список должностей" : "Общее дерево отделов и должностей"}
               </Typography>
               <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
-                {viewMode === "tree"
-                  ? "Настройка связей, вложенных отделов и уровней подчинения"
-                  : "Быстрый поиск и открытие карточек должностей"}
+                {viewMode === "list"
+                  ? "Быстрый поиск и открытие карточек должностей"
+                  : "Настройка связей, вложенных отделов и уровней подчинения"}
               </Typography>
             </Box>
             <Typography
@@ -318,7 +311,7 @@ export default function EmployeeHierarchyTab({ request, showAlert, onScopeChange
           <Stack
             direction={{ xs: "column", md: "row" }}
             spacing={1}
-            alignItems={{ xs: "stretch", md: "center" }}
+            sx={{ alignItems: { xs: "stretch", md: "center" } }}
           >
             {viewMode === "list" ? (
               <TextField
@@ -368,7 +361,7 @@ export default function EmployeeHierarchyTab({ request, showAlert, onScopeChange
             <Stack
               direction="row"
               spacing={0.5}
-              alignItems="center"
+              sx={{ alignItems: "center" }}
             >
               <FormControl
                 size="small"
@@ -423,9 +416,10 @@ export default function EmployeeHierarchyTab({ request, showAlert, onScopeChange
             onPositionClick={(position) => setPositionModal({ positionId: Number(position.id) })}
           />
         ) : (
-          <EmployeeAppointmentHierarchyTree
-            units={displayedUnits}
-            items={displayedAppointments}
+          <EmployeeHierarchyFlow
+            units={units}
+            items={appointments}
+            selectedUnitId={selectedUnitId}
             disabled={!tablesReady || !canEdit}
             onChange={handleHierarchyTreeChange}
             onInvalid={(text) => showAlert(false, text)}

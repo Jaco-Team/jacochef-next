@@ -18,7 +18,6 @@ import StatSaleTabs from "./StatSaleTabs";
 import StatSale_Modal_Graph from "./StatSaleModalGraph";
 import StatSale_Tab_Sale from "./StatSaleTabSale";
 import StatSale_Tab_Clients from "./StatSaleTabClients";
-import StatSale_Tab_Dynamic from "./StatSaleTabDynamic";
 import StatSale_Tab_DynamicSale from "./StatSaleTabDynamicSale";
 import StatSale_Tab_Sett from "./settings/StatSaleSettingsTab";
 import StatSaleTabDashboard from "./dashboard/StatSaleTabDashboard";
@@ -39,7 +38,7 @@ class StatSale_ extends React.Component {
       is_load: false,
 
       fullScreen: false,
-      activeTab: 0,
+      activeTab: false,
       data_sett_limit_dynamic: [],
       data_sett_limit_dynamic_pay: [],
       data_sett_limit_dynamic_pay_by_source: {},
@@ -69,7 +68,7 @@ class StatSale_ extends React.Component {
       points: data.points,
       cities: data.cities,
       acces: data.acces ?? {},
-      activeTab: availableTabs[0] ?? 0,
+      activeTab: availableTabs[0] ?? false,
     });
 
     document.title = data.module_info?.name;
@@ -90,7 +89,6 @@ class StatSale_ extends React.Component {
     if (canAccess("dashboard")) tabs.push(5);
     if (canAccess("sale")) tabs.push(0);
     if (canAccess("client")) tabs.push(1);
-    if (canAccess("dynamic")) tabs.push(2);
     if (canAccess("sale_dynamic")) tabs.push(3);
     if (
       canAccess("setting_sale") ||
@@ -105,8 +103,8 @@ class StatSale_ extends React.Component {
     return tabs;
   };
 
-  getData = async (method, data = {}) => {
-    this.setState({ is_load: true });
+  getData = async (method, data = {}, { background = false } = {}) => {
+    if (!background) this.setState({ is_load: true });
 
     try {
       const result = await api_laravel(this.state.module, method, data);
@@ -114,9 +112,9 @@ class StatSale_ extends React.Component {
     } catch (error) {
       return { st: false, text: error.message || "Ошибка запроса" };
     } finally {
-      setTimeout(() => {
-        this.setState({ is_load: false });
-      }, 500);
+      if (!background) {
+        setTimeout(() => this.setState({ is_load: false }), 500);
+      }
     }
   };
 
@@ -133,7 +131,8 @@ class StatSale_ extends React.Component {
   }
 
   changeTab = (event, val) => {
-    if (parseInt(val) === 4) this.getDataSet();
+    if (!this.getAvailableTabs().includes(val)) return;
+    if (val === 4) this.getDataSet();
     this.setState({ activeTab: val });
   };
 
@@ -465,20 +464,6 @@ class StatSale_ extends React.Component {
               canExport={this.canAccess("export")}
             />
           )}
-          {/* Динамика */}
-          {this.state.activeTab === 2 && (
-            <StatSale_Tab_Dynamic
-              activeTab={this.state.activeTab}
-              fullScreen={this.state.fullScreen}
-              points={this.state.points}
-              openAlert={this.openAlert}
-              getData={this.getData}
-              rates={this.state.data_sett_rate_clients}
-              openGraphModal={this.openGraphModal}
-              canExport={this.canAccess("export_dynamic")}
-            />
-          )}
-          {/* Динамика продаж */}
           {this.state.activeTab === 3 && (
             <StatSale_Tab_DynamicSale
               activeTab={this.state.activeTab}

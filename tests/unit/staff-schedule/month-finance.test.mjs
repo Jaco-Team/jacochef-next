@@ -55,7 +55,7 @@ test("overview opens the table edit dialogs and the table itself is untouched", 
   const hook = readFileSync(new URL("../../../components/staff_schedule/useStaffSchedulePage.js", import.meta.url), "utf8");
   assert.match(modal, /modal\.data\.hasPeriodSummary && finance\?\.items\?\.length \?/);
   assert.match(modal, /if \(!canEdit\) \{\n    return <Box sx=\{rowSx\}>/);
-  assert.match(modal, /\{canEdit \? <EditOutlinedIcon/);
+  assert.match(modal, /\{canEdit \?\s*\(?\s*<EditOutlinedIcon/);
   assert.match(page, /finance=\{page\.monthFinance\}/);
   assert.match(page, /onEditFinance=\{page\.handleEditMonthFinance\}/);
   assert.match(hook, /handleChangeTeamBonusForUser\(row\);/);

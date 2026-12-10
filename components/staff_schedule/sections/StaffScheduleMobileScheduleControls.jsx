@@ -1,15 +1,16 @@
 import HelpOutlineRoundedIcon from "@mui/icons-material/HelpOutlineRounded";
-import { Stack } from "@mui/material";
+import { ButtonBase, Stack, Typography } from "@mui/material";
+import StaffScheduleEditRulesModal from "../modals/StaffScheduleEditRulesModal";
 import StaffScheduleColorLegendModal from "./StaffScheduleColorLegendModal";
 import {
   JacoButton,
   JacoFieldSwitch,
   JacoIconButton,
-  JacoSurface,
   uiColors,
+  uiControl,
   uiRadii,
+  uiStateColors,
 } from "@/design-system/shared/ui";
-import { CONTROL_RADIUS } from "../staffScheduleConstants";
 import { useState } from "react";
 
 export default function StaffScheduleMobileScheduleControls({
@@ -21,6 +22,7 @@ export default function StaffScheduleMobileScheduleControls({
   onOpenCreateSmena,
 }) {
   const [isColorLegendOpen, setIsColorLegendOpen] = useState(false);
+  const [isEditRulesOpen, setIsEditRulesOpen] = useState(false);
 
   return (
     <>
@@ -74,11 +76,48 @@ export default function StaffScheduleMobileScheduleControls({
             </JacoIconButton>
           }
         />
+
+        <ButtonBase
+          onClick={() => setIsEditRulesOpen(true)}
+          aria-label="Сроки редактирования"
+          sx={{
+            boxSizing: "border-box",
+            width: "100%",
+            minHeight: uiControl.height,
+            borderRadius: uiRadii.md,
+            border: `1px solid ${uiColors.border}`,
+            backgroundColor: uiColors.surface,
+            px: 2,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 1.5,
+            textAlign: "left",
+            transition: "background-color 0.15s ease",
+            "&:hover": { backgroundColor: uiStateColors.hover },
+            "&.Mui-focusVisible": {
+              outline: `2px solid ${uiColors.primary}`,
+              outlineOffset: 1,
+            },
+          }}
+        >
+          <Typography
+            component="span"
+            sx={{ fontSize: 14, lineHeight: 1.25, fontWeight: 500, color: "#666666" }}
+          >
+            Сроки редактирования
+          </Typography>
+          <HelpOutlineRoundedIcon sx={{ fontSize: 18, color: "#666666", flexShrink: 0 }} />
+        </ButtonBase>
       </Stack>
 
       <StaffScheduleColorLegendModal
         open={isColorLegendOpen}
         onClose={() => setIsColorLegendOpen(false)}
+      />
+      <StaffScheduleEditRulesModal
+        open={isEditRulesOpen}
+        onClose={() => setIsEditRulesOpen(false)}
       />
     </>
   );

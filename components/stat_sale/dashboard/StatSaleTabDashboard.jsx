@@ -19,22 +19,42 @@ import {
 
 import DashboardBlock from "./DashboardBlock";
 import DashboardCafeRating from "./DashboardCafeRating";
+import DashboardClientsBlock from "./DashboardClientsBlock";
 import DashboardDonut from "./DashboardDonut";
 import DashboardHoursHeatmap from "./DashboardHoursHeatmap";
 import DashboardKpiCards from "./DashboardKpiCards";
+import DashboardOrderCompositionBlock from "./DashboardOrderCompositionBlock";
 import DashboardSalesTable from "./DashboardSalesTable";
 import DashboardTrendChart, { TrendLegend } from "./DashboardTrendChart";
 import {
-  CHART_PALETTE,
-  formatDecimal,
+  formatAccountNumber,
   formatInt,
+  formatPercent,
   OTHER_COLOR,
   pluralRu,
   roundShares,
+  splitPointName,
 } from "./dashboardFormat";
 
 const MODULE = "stat_sale";
 const MONTHS = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+
+const SOURCE_FILTER_OPTIONS = [
+  { id: "site", name: "Сайт" },
+  { id: "cafe", name: "Кафе" },
+  { id: "kc", name: "КЦ" },
+];
+const ALL_SOURCE_KEYS = ["site", "cafe", "kc"];
+
+const CHART_MODE_TABS = [
+  { id: "yoy", label: "г/г" },
+  { id: "ytd", label: "п/ф за год" },
+];
+
+const LOCATION_TABS = [
+  { id: "cities", label: "Города" },
+  { id: "cafes", label: "Кафе" },
+];
 
 const SALES_TABS = [
   { id: "categories", label: "Категории", header: "Категория" },
@@ -55,37 +75,19 @@ const HOURS_TABS = [
   { id: "pizza", label: "Пицца" },
 ];
 
-const CHART_SOURCE_TABS = [
-  { id: "total", label: "Общие" },
-  { id: "site", label: "Сайт" },
-  { id: "cafe", label: "Кафе" },
-  { id: "kc", label: "КЦ" },
-];
-
-// Цвета закреплены за направлениями, чтобы не менялись при переключении карточек.
-const SOURCE_COLORS = {
-  site: CHART_PALETTE[0],
-  cafe: CHART_PALETTE[1],
-  kc: CHART_PALETTE[2],
-};
-
-// Метрики-суммы: по ним считается доля направления. У средних доли нет, в кольце — доля заказов.
-const ADDITIVE_METRICS = ["orders", "rolls", "pizza", "revenue"];
+// Метрики, по которым считается доля направления (у среднего чека share = null).
+const ADDITIVE_METRICS = ["efficiency", "orders", "rolls", "pizza", "dishes", "revenue"];
 
 const COUNT_COLUMN = { header: "Кол-во, шт", format: formatInt };
 const SOURCE_VALUE_COLUMNS = {
+  efficiency: { header: "Эффективность, %", format: formatPercent },
   revenue: { header: "Выручка, ₽", format: formatInt },
   avg_check: { header: "Ср. чек, ₽", format: formatInt },
   orders_per_client: {
     header: "Ср. заказ на акт. акк.",
-    format: (value) => formatDecimal(value, 2),
+    format: formatAccountNumber,
   },
 };
-
-function sourceUnit(metric, count) {
-  if (metric === "orders") return pluralRu(count, ["заказ", "заказа", "заказов"]);
-  return metric === "revenue" ? "₽" : "шт";
-}
 
 const DAYPART_COLORS = {
   morning: "#F7B8C0",
@@ -152,14 +154,18 @@ const segmentedSx = (width) => ({
 export default function StatSaleTabDashboard({ points, openAlert }) {
   const initial = useMemo(defaultPeriod, []);
   const [selectedPoints, setSelectedPoints] = useState(points ?? []);
+  const [appliedPoints, setAppliedPoints] = useState(points ?? []);
   const [dateStart, setDateStart] = useState(initial.start);
   const [dateEnd, setDateEnd] = useState(initial.end);
-  const [metric, setMetric] = useState("orders");
+  const [selectedSources, setSelectedSources] = useState(ALL_SOURCE_KEYS);
+  const [metric, setMetric] = useState("efficiency");
+  const [chartMode, setChartMode] = useState("yoy");
+  const [locationTab, setLocationTab] = useState("cities");
   const [salesTab, setSalesTab] = useState("categories");
   const [hoursMetric, setHoursMetric] = useState("orders");
-  const [chartSource, setChartSource] = useState("total");
   const [granularity, setGranularity] = useState(GRANULARITY_AUTO);
   const [overview, setOverview] = useState(emptyBlock);
+  const [clients, setClients] = useState(emptyBlock);
   const [sales, setSales] = useState(emptyBlock);
   const [hours, setHours] = useState(emptyBlock);
   const requestId = useRef(0);
@@ -177,7 +183,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
   );
 
   const load = useCallback(
-    (pointList, start, end) => {
+    (pointList, start, end, sourceList) => {
       if (!pointList?.length) {
         openAlert?.(false, "Выберите кафе");
         return;
@@ -187,11 +193,18 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
         return;
       }
 
+      const activeSources = sourceList?.length ? sourceList : ALL_SOURCE_KEYS;
+      if (!sourceList?.length) {
+        setSelectedSources(ALL_SOURCE_KEYS);
+      }
+      setAppliedPoints(pointList);
+
       const id = ++requestId.current;
       const payload = {
         points: pointList.map((point) => ({ id: point.id })),
         date_start: start,
         date_end: end,
+        ...(activeSources.length < ALL_SOURCE_KEYS.length ? { sources: activeSources } : {}),
       };
       let alerted = false;
       lastQuery.current = payload;
@@ -220,6 +233,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
         buildOverviewPayload(payload),
         () => overviewId === overviewRequestId.current,
       );
+      run("get_dashboard_clients", setClients, payload, isCurrent);
       run("get_dashboard_sales", setSales, payload, isCurrent);
       run("get_dashboard_hours", setHours, payload, isCurrent);
     },
@@ -254,8 +268,40 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
     if (loadedOnce.current || !points?.length) return;
     loadedOnce.current = true;
     setSelectedPoints(points);
-    load(points, initial.start, initial.end);
+    setAppliedPoints(points);
+    load(points, initial.start, initial.end, ALL_SOURCE_KEYS);
   }, [points, load, initial]);
+
+  const sliceTitle = useMemo(() => {
+    const allPoints = points ?? [];
+    const current = appliedPoints?.length ? appliedPoints : allPoints;
+    if (!allPoints.length || !current.length) return "Вся сеть";
+
+    const selectedIds = new Set(current.map((point) => String(point.id)));
+    if (allPoints.every((point) => selectedIds.has(String(point.id)))) {
+      return "Вся сеть";
+    }
+    if (current.length === 1) {
+      return current[0].name || "Кафе";
+    }
+
+    const firstCityId = current[0]?.city_id;
+    if (
+      firstCityId !== undefined &&
+      firstCityId !== null &&
+      current.every((point) => String(point.city_id) === String(firstCityId))
+    ) {
+      const cityPoints = allPoints.filter((point) => String(point.city_id) === String(firstCityId));
+      if (
+        cityPoints.length > 0 &&
+        cityPoints.every((point) => selectedIds.has(String(point.id)))
+      ) {
+        return splitPointName(current[0].name).city || "Город";
+      }
+    }
+
+    return `Выбрано кафе: ${current.length}`;
+  }, [points, appliedPoints]);
 
   const overviewData = overview.data;
   const cards = overviewData?.cards ?? [];
@@ -264,17 +310,43 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
   const periodLabel = rangeLabel(overviewData?.period);
   const prevYearLabel = rangeLabel(overviewData?.period?.yoy);
   const ratingByEfficiency = selectedCard?.rating_by === "efficiency";
-  const anyLoading = overview.loading || sales.loading || hours.loading;
+  const anyLoading = overview.loading || clients.loading || sales.loading || hours.loading;
+
+  const ytdMetrics = overviewData?.chart?.ytd?.metrics ?? ["orders", "rolls", "pizza"];
+  const canShowYtd = ytdMetrics.includes(metricKey);
+  const effectiveChartMode = canShowYtd ? chartMode : "yoy";
+
+  useEffect(() => {
+    if (!canShowYtd && chartMode !== "yoy") {
+      setChartMode("yoy");
+    }
+  }, [canShowYtd, chartMode]);
+
+  const chartTitle =
+    metricKey === "efficiency"
+      ? "Динамика · Эффективность, %"
+      : `Динамика · ${selectedCard?.title ?? "Эффективность"}`;
+  const chartSubtitle =
+    effectiveChartMode === "ytd"
+      ? "По месяцам · план и факт нарастающим итогом с начала года"
+      : overviewData
+        ? `${GRANULARITY_LABELS[overviewData.chart?.granularity] ?? ""} · выбранный период и тот же период прошлого года`
+        : undefined;
+  const chartCurrentLabel = effectiveChartMode === "ytd" ? "Факт с начала года" : periodLabel;
+  const chartPrevLabel = effectiveChartMode === "ytd" ? "План с начала года" : prevYearLabel;
+  const hasChartData = Boolean(
+    effectiveChartMode === "ytd"
+      ? overviewData?.chart?.ytd?.points?.length
+      : overviewData?.chart?.points?.length,
+  );
 
   // Блок «Продажи по направлениям» следует за выбранной карточкой.
   const sourceView = useMemo(() => {
     const list = overviewData?.sources ?? [];
     const additive = ADDITIVE_METRICS.includes(metricKey);
-    const shareMetric = additive ? metricKey : "orders";
     const tableShares = additive
       ? roundShares(list.map((source) => source.metrics?.[metricKey]?.share))
       : [];
-    const donutShares = roundShares(list.map((source) => source.metrics?.[shareMetric]?.share));
 
     return {
       additive,
@@ -284,43 +356,27 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
         return {
           key: `source-${source.key}`,
           name: source.name,
-          color: SOURCE_COLORS[source.key] ?? OTHER_COLOR,
           count: values.fact,
+          coverage: values.coverage,
           share: additive ? values.share : null,
           shareRounded: additive ? tableShares[index] : null,
           mom: values.mom,
           yoy: values.yoy,
         };
       }),
-      donutItems: list.map((source, index) => {
-        const values = source.metrics?.[shareMetric] ?? {};
-        return {
-          key: `source-${source.key}`,
-          name: source.name,
-          color: SOURCE_COLORS[source.key] ?? OTHER_COLOR,
-          share: values.share ?? 0,
-          shareRounded: donutShares[index],
-          count: values.fact,
-          unit: sourceUnit(shareMetric, values.fact),
-        };
-      }),
     };
   }, [overviewData, metricKey]);
 
   const salesTabConfig = SALES_TABS.find((tab) => tab.id === salesTab) ?? SALES_TABS[0];
-  const { salesRows, salesOther } = useMemo(() => {
+  const salesRows = useMemo(() => {
     const list = sales.data?.[salesTabConfig.id] ?? [];
     const other = salesTabConfig.id === "items" ? (sales.data?.items_other ?? null) : null;
-    // Целые доли считаются по всему списку сразу, вместе с «Остальными», чтобы сумма оставалась 100.
-    const shares = roundShares([...list.map((row) => row.share), ...(other ? [other.share] : [])]);
-    // Цвет по месту в рейтинге: самая крупная строка — основной красный, точки таблицы совпадают с кольцом.
-    const rankByIndex = new Map(
-      list
-        .map((row, index) => ({ index, count: Number(row.count) || 0 }))
-        .sort((a, b) => b.count - a.count)
-        .map((item, rank) => [item.index, rank]),
-    );
-    const rows = list.map((row, index) => {
+    const shares = roundShares([
+      ...list.map((row) => row.share),
+      ...(other ? [other.share] : []),
+    ]);
+
+    return list.map((row, index) => {
       let hint;
       if (salesTabConfig.id === "items") hint = row.category_name;
       if (salesTabConfig.id === "subcategories" && row.parent_name !== row.name)
@@ -329,7 +385,6 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
         key: `${salesTabConfig.id}-${row.key ?? row.id}`,
         name: row.name,
         hint,
-        color: CHART_PALETTE[rankByIndex.get(index) % CHART_PALETTE.length],
         count: row.count,
         share: row.share,
         shareRounded: shares[index],
@@ -337,36 +392,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
         yoy: row.yoy,
       };
     });
-
-    return {
-      salesRows: rows,
-      salesOther: other ? { ...other, shareRounded: shares[list.length] } : null,
-    };
   }, [sales.data, salesTabConfig.id]);
-
-  const salesDonutItems = useMemo(() => {
-    const items = salesRows.map((row) => ({
-      key: row.key,
-      name: row.name,
-      detail: row.hint,
-      share: row.share,
-      shareRounded: row.shareRounded,
-      count: row.count,
-      color: row.color,
-    }));
-    if (salesOther) {
-      items.push({
-        key: "items-other",
-        name: "Остальные товары",
-        share: salesOther.share,
-        shareRounded: salesOther.shareRounded,
-        count: salesOther.count,
-        color: OTHER_COLOR,
-        last: true,
-      });
-    }
-    return items;
-  }, [salesRows, salesOther]);
 
   const hoursData = hours.data?.metrics?.[hoursMetric];
   const dayparts = hoursData?.dayparts ?? [];
@@ -430,14 +456,41 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
               onChange={(value) => setDateEnd(value?.format?.("YYYY-MM-DD") || "")}
             />
           </Box>
+          <Box sx={fieldBoxSx}>
+            <JacoSelect
+              label="По направлениям"
+              multiple
+              withCheckboxes
+              allowNone={false}
+              selectAllLabel="Все"
+              noneLabel="Все"
+              options={SOURCE_FILTER_OPTIONS}
+              value={selectedSources}
+              onChange={(event) =>
+                setSelectedSources(
+                  Array.isArray(event.target.value) ? event.target.value : [],
+                )
+              }
+              onClose={() => {
+                if (!selectedSources.length) setSelectedSources(ALL_SOURCE_KEYS);
+              }}
+            />
+          </Box>
           <JacoButton
             loading={anyLoading}
-            onClick={() => load(selectedPoints, dateStart, dateEnd)}
+            onClick={() => load(selectedPoints, dateStart, dateEnd, selectedSources)}
             sx={{ minWidth: 140, width: { xs: "100%", sm: "auto" } }}
           >
             Показать
           </JacoButton>
         </JacoSurface>
+
+        <Typography
+          component="h2"
+          sx={{ fontSize: 20, lineHeight: 1.25, fontWeight: 700, color: uiColors.textStrong }}
+        >
+          {sliceTitle}
+        </Typography>
 
         <DashboardKpiCards
           cards={cards}
@@ -450,39 +503,26 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
           container
           spacing={2.5}
         >
-          <Grid size={{ xs: 12, lg: 8 }}>
+          <Grid
+            size={{ xs: 12, lg: 8 }}
+            sx={{ height: "max-content" }}
+          >
             <DashboardBlock
-              title={`Динамика · ${selectedCard?.title ?? "Заказы"}`}
-              subtitle={
-                overviewData
-                  ? `${GRANULARITY_LABELS[overviewData.chart?.granularity] ?? ""} · выбранный период и тот же период прошлого года`
-                  : undefined
-              }
+              title={chartTitle}
+              subtitle={chartSubtitle}
               actions={
-                overviewData ? (
-                  <TrendLegend
-                    currentLabel={periodLabel}
-                    prevLabel={prevYearLabel}
+                canShowYtd ? (
+                  <JacoSegmentedTabs
+                    size="compact"
+                    items={CHART_MODE_TABS}
+                    value={effectiveChartMode}
+                    onChange={(_, value) => setChartMode(value)}
+                    sx={segmentedSx(220)}
                   />
                 ) : null
               }
               toolbar={
-                <Box
-                  sx={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    gap: 1.5,
-                    width: "100%",
-                  }}
-                >
-                  <JacoSegmentedTabs
-                    size="compact"
-                    items={CHART_SOURCE_TABS}
-                    value={chartSource}
-                    onChange={(_, value) => setChartSource(value)}
-                    sx={segmentedSx(420)}
-                  />
+                effectiveChartMode === "yoy" ? (
                   <JacoSelect
                     label="Группировка"
                     allowNone={false}
@@ -491,64 +531,120 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
                     onChange={(event) => changeGranularity(event.target.value)}
                     sx={{ width: { xs: "100%", sm: 200 } }}
                   />
+                ) : null
+              }
+              loading={overview.loading}
+              error={overview.error}
+              hasData={hasChartData}
+              minHeight={300}
+              sx={{ height: "auto" }}
+            >
+              <DashboardTrendChart
+                mode={effectiveChartMode}
+                points={overviewData?.chart?.points}
+                ytdPoints={overviewData?.chart?.ytd?.points}
+                metric={metricKey}
+                currentName={chartCurrentLabel}
+                prevName={chartPrevLabel}
+              />
+              {chartCurrentLabel || chartPrevLabel ? (
+                <Box sx={{ mt: 1.5 }}>
+                  <TrendLegend
+                    currentLabel={chartCurrentLabel}
+                    prevLabel={chartPrevLabel}
+                  />
+                </Box>
+              ) : null}
+            </DashboardBlock>
+          </Grid>
+
+          <Grid
+            size={{ xs: 12, lg: 4 }}
+            sx={{ height: "max-content" }}
+          >
+            <DashboardBlock
+              toolbar={
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, width: "100%" }}>
+                  <JacoSegmentedTabs
+                    size="compact"
+                    items={LOCATION_TABS}
+                    value={locationTab}
+                    onChange={(_, value) => setLocationTab(value)}
+                    sx={{
+                      ...segmentedSx("100%"),
+                      "& .MuiTab-root.Mui-selected": {
+                        backgroundColor: uiColors.primarySoft,
+                        border: `1px solid ${uiColors.primary}`,
+                        color: `${uiColors.textStrong} !important`,
+                        boxShadow: "none",
+                      },
+                    }}
+                  />
+                  <Typography
+                    component="div"
+                    sx={{ fontSize: 13, lineHeight: 1.4, color: uiColors.text }}
+                  >
+                    {metricKey === "efficiency"
+                      ? "Эффективность, %"
+                      : `${selectedCard?.title ?? ""} · ${ratingByEfficiency ? "выполнение плана, %" : "г/г, %"}`}
+                  </Typography>
                 </Box>
               }
               loading={overview.loading}
               error={overview.error}
-              hasData={Boolean(overviewData?.chart?.points?.length)}
+              hasData={Boolean(
+                locationTab === "cities"
+                  ? overviewData?.cities?.length
+                  : overviewData?.cafes?.length,
+              )}
               minHeight={300}
-            >
-              <DashboardTrendChart
-                points={overviewData?.chart?.points}
-                metric={metricKey}
-                source={chartSource}
-                currentName={periodLabel}
-                prevName={prevYearLabel}
-              />
-            </DashboardBlock>
-          </Grid>
-
-          <Grid size={{ xs: 12, lg: 4 }}>
-            <DashboardBlock
-              title="Выполнение плана по кафе"
-              subtitle={
-                selectedCard
-                  ? `${selectedCard.title} · ${ratingByEfficiency ? "факт к плану, %" : "г/г, %"}`
-                  : undefined
-              }
-              loading={overview.loading}
-              error={overview.error}
-              hasData={Boolean(overviewData?.cafes?.length)}
-              minHeight={300}
+              sx={{ height: "auto" }}
             >
               <DashboardCafeRating
+                mode={locationTab}
+                cities={overviewData?.cities}
                 cafes={overviewData?.cafes}
                 metric={metricKey}
                 ratingBy={selectedCard?.rating_by}
               />
-              <Typography
-                component="div"
-                sx={{ mt: 2, fontSize: 12, lineHeight: 1.45, color: uiColors.text }}
-              >
-                {ratingByEfficiency
-                  ? "Черта показывает 100% доли кафе в месячном плане сети за выбранные дни."
-                  : "Для показателей без цели — изменение к тому же периоду прошлого года."}
-              </Typography>
             </DashboardBlock>
           </Grid>
+        </Grid>
 
-          <Grid size={{ xs: 12, lg: 8 }}>
+        <DashboardClientsBlock
+          data={clients.data}
+          loading={clients.loading}
+          error={clients.error}
+        />
+
+        <DashboardOrderCompositionBlock
+          data={clients.data}
+          loading={clients.loading}
+          error={clients.error}
+        />
+
+        <Grid
+          container
+          spacing={2.5}
+        >
+          <Grid
+            size={{ xs: 12, lg: 6 }}
+            sx={{ height: "max-content" }}
+          >
             <DashboardBlock
               title="Продажи по направлениям"
               subtitle={
-                selectedCard
-                  ? `${selectedCard.title} · ${sourceView.additive ? "сайт, кафе и колл-центр" : "доля для средних показателей не считается"}`
-                  : undefined
+                metricKey === "orders_per_client"
+                  ? "Охват — доля заказов с найденным аккаунтом. При охвате ниже 5% среднее скрыто."
+                  : selectedCard
+                    ? `${selectedCard.title} · ${sourceView.additive ? "сайт, кафе и колл-центр" : "доля для средних показателей не считается"}`
+                    : undefined
               }
               loading={overview.loading}
               error={overview.error}
               hasData={sourceView.rows.length > 0}
               minHeight={160}
+              sx={{ height: "auto" }}
             >
               <DashboardSalesTable
                 key={`sources-${metricKey}`}
@@ -556,34 +652,16 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
                 nameHeader="Направление"
                 valueHeader={sourceView.column.header}
                 formatValue={sourceView.column.format}
+                showCoverage={metricKey === "orders_per_client"}
                 defaultSort={null}
               />
             </DashboardBlock>
           </Grid>
 
-          <Grid size={{ xs: 12, lg: 4 }}>
-            <DashboardBlock
-              title="Структура по направлениям"
-              subtitle={
-                selectedCard
-                  ? sourceView.additive
-                    ? `Доля · ${selectedCard.title}`
-                    : "Доля заказов"
-                  : undefined
-              }
-              loading={overview.loading}
-              error={overview.error}
-              hasData={sourceView.donutItems.length > 0}
-              minHeight={160}
-            >
-              <DashboardDonut
-                items={sourceView.donutItems}
-                ariaLabel="Структура продаж по направлениям"
-              />
-            </DashboardBlock>
-          </Grid>
-
-          <Grid size={{ xs: 12, lg: 8 }}>
+          <Grid
+            size={{ xs: 12, lg: 6 }}
+            sx={{ height: "max-content" }}
+          >
             <DashboardBlock
               title="Продажи по категориям и блюдам"
               subtitle={SALES_NOTES[salesTabConfig.id]}
@@ -600,6 +678,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
               error={sales.error}
               hasData={salesRows.length > 0}
               minHeight={220}
+              sx={{ height: "auto" }}
             >
               <DashboardSalesTable
                 key={salesTabConfig.id}
@@ -608,24 +687,16 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
               />
             </DashboardBlock>
           </Grid>
+        </Grid>
 
-          <Grid size={{ xs: 12, lg: 4 }}>
-            <DashboardBlock
-              title="Структура продаж"
-              subtitle={`Доля в количестве · ${salesTabConfig.label}`}
-              loading={sales.loading}
-              error={sales.error}
-              hasData={salesDonutItems.length > 0}
-              minHeight={220}
-            >
-              <DashboardDonut
-                items={salesDonutItems}
-                ariaLabel={`Структура продаж: ${salesTabConfig.label}`}
-              />
-            </DashboardBlock>
-          </Grid>
-
-          <Grid size={{ xs: 12, lg: 8 }}>
+        <Grid
+          container
+          spacing={2.5}
+        >
+          <Grid
+            size={{ xs: 12, lg: 8 }}
+            sx={{ height: "max-content" }}
+          >
             <DashboardBlock
               title="Продажи по дням недели и часам, г/г"
               subtitle={
@@ -646,6 +717,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
               error={hours.error}
               hasData={Boolean(hoursData?.grid?.length)}
               minHeight={340}
+              sx={{ height: "auto" }}
             >
               <DashboardHoursHeatmap
                 grid={hoursData?.grid ?? []}
@@ -655,7 +727,10 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
             </DashboardBlock>
           </Grid>
 
-          <Grid size={{ xs: 12, lg: 4 }}>
+          <Grid
+            size={{ xs: 12, lg: 4 }}
+            sx={{ height: "max-content" }}
+          >
             <DashboardBlock
               title="Доля по времени суток"
               subtitle={`${hoursMetricLabel} · доля объёма выбранного периода`}
@@ -663,6 +738,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
               error={hours.error}
               hasData={daypartItems.length > 0}
               minHeight={220}
+              sx={{ height: "auto" }}
             >
               <DashboardDonut
                 items={daypartItems}
