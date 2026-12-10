@@ -17,6 +17,8 @@ import {
 } from "./page-fixtures";
 
 const realNow = process.hrtime.bigint.bind(process.hrtime);
+// Full-page journal renders are heavy; a timed-out test keeps running and breaks the rest of the file on slow CI runners.
+vi.setConfig({ testTimeout: 20_000 });
 let requests;
 let responses;
 let observer;

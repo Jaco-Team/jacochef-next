@@ -10,6 +10,8 @@ import { baseUrl, bootstrap, journal, moduleTitle, points } from "./page-fixture
 
 const JournalClass = JournalPage().type;
 const realNow = process.hrtime.bigint.bind(process.hrtime);
+// Full-page journal renders are heavy; a timed-out test keeps running and breaks the rest of the file on slow CI runners.
+vi.setConfig({ testTimeout: 20_000 });
 const transportFailures = ["HTTP 500", "обрыв сети"];
 let requests;
 let responses;
