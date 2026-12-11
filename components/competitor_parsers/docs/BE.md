@@ -69,3 +69,9 @@ POST `export_comparison`: `{city_id, snapshot_date?, item_ids?, source_codes?}`.
 ## Excel рекламы — 11.12.2026
 
 POST `export_ads`: `{as_of_date?, region_id?, device?, query?}`. Общий LatestAdsReadModel возвращает ту же latest-observation выборку, что экран; FE отправляет effective as_of_date из показанного ответа, а не невыбранную сегодняшнюю дату. Только сохранённые наблюдения; никакой collection/AI job, collector probe или paid request. Файл содержит ads/offers/additions/parameters, реальные UTC timestamps и provider labels, exact/from цены раздельно, gallery offers связаны с observation ID. При truncation явно указан limit; JSON errors обрабатываются общим workbook hook. Menu/comparison/Ads artifacts теперь используют shared private path/retention инфраструктуру без изменения download response shape.
+
+## Excel изменений меню — 11.12.2026
+
+POST `export_changes`: `{source_code, city_id, run_id, previous_run_id?}`. Это весь выбранный archive diff (не local category/search фильтры таблицы). Expected previous ID фиксирует пару, показанную modal; несовпадение требует refresh, не fallback. Город проверяется через market assignment. Source отключённый для будущих сборов по-прежнему может иметь доступную сохранённую историю. Два полных сопоставимых снимка обязательны; partial/failed/empty или неполный archive не публикуется как сравнение. Sheets: изменения полей, ассортимент только при trusted IDs, параметры с actual run timestamps/IDs. From-цена не считается точной. Daily-only история не получает синтетический run ID.
+
+`get_last_run_items` с run_id теперь делегирует общий CompetitorArchivedCatalog. Прежние source/run/items/previous/comparison/presence/missing поля сохранены; missing_items дополнен weight/product_url/starting_price. Размер сравниваемого архива ограничен 5000; previous_too_large отключает сравнение, не чтение текущего каталога. UI проверяет готовность пары и отправляет оба ID, сохраняя native scrolling/DS controls.

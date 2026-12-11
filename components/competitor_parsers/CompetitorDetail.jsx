@@ -81,6 +81,9 @@ export default function CompetitorDetail({
     : null;
   const run = snapshot || source?.catalog_run;
   const coverage = menu?.run?.coverage || (!snapshot ? source?.catalog_coverage : null);
+  const canExportChanges = Boolean(
+    run?.id && Number(menu?.run?.id) === Number(run.id) && menu?.comparison_status === "available",
+  );
   useEffect(() => {
     setMenu(null);
     setMenuError("");
@@ -173,19 +176,28 @@ export default function CompetitorDetail({
                 {source && run && canExport && (
                   <JacoExcelButton
                     loading={exporting}
-                    disabled={menuLoading}
-                    label="Выгрузить выбранное меню"
+                    disabled={menuLoading || (section === "changes" && !canExportChanges)}
+                    label={
+                      section === "changes"
+                        ? canExportChanges
+                          ? "Выгрузить изменения снимка"
+                          : "Нужны два полных архивных снимка"
+                        : "Выгрузить выбранное меню"
+                    }
                     onClick={() =>
                       exportCatalog(
-                        "export",
+                        section === "changes" ? "export_changes" : "export",
                         {
                           source_code: source.code,
                           city_id: Number(marketCityId),
+                          ...(section === "changes"
+                            ? { previous_run_id: menu.previous_run_id }
+                            : {}),
                           ...(run.id
                             ? { run_id: Number(run.id) }
                             : { snapshot_date: run.snapshot_date }),
                         },
-                        `competitor_${source.code}_${run.snapshot_date}.xlsx`,
+                        `competitor_${section === "changes" ? "changes_" : ""}${source.code}_${run.snapshot_date}.xlsx`,
                       )
                     }
                   />
