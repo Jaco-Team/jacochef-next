@@ -283,8 +283,7 @@ export default function CompetitorParsersPage() {
           <JacoSegmentedTabs
             size="compact"
             variant="scrollable"
-            scrollButtons="auto"
-            allowScrollButtonsMobile
+            scrollButtons={false}
             tabSx={{
               flex: { xs: "0 0 auto", sm: 1 },
               whiteSpace: "nowrap",
