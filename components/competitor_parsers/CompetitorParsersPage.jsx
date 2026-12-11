@@ -10,6 +10,8 @@ import useMyAlert from "@/src/hooks/useMyAlert";
 import handleUserAccess from "@/src/helpers/access/handleUserAccess";
 
 import CompetitorCatalogTree from "./CompetitorCatalogTree";
+import CompetitorDirectory from "./CompetitorDirectory";
+import { downloadCatalogWorkbook } from "./useCatalogExport";
 import CompetitorSources from "./CompetitorSources";
 import CompetitorParserItemsModal from "./CompetitorParserItemsModal";
 import CompetitorPriceReport from "./CompetitorPriceReport";
@@ -146,35 +148,24 @@ export default function CompetitorParsersPage() {
   };
 
   const exportSource = async (source) => {
-    const snapshotDate = source?.last_good_run?.snapshot_date || source?.last_run?.snapshot_date;
-    if (!snapshotDate) {
-      showAlert?.("Нет снимка для экспорта");
+    const run = source?.catalog_run || source?.last_good_run;
+    if (!run?.snapshot_date) {
+      showAlert?.("Нет пригодного снимка для экспорта");
       return;
     }
-
     setLoading(true);
     try {
-      const res = await api_laravel(
+      await downloadCatalogWorkbook(
+        api_laravel,
         "export",
         {
           source_code: source.code,
-          snapshot_date: snapshotDate,
-          disk: "public",
+          ...(run.id ? { run_id: Number(run.id) } : { snapshot_date: run.snapshot_date }),
         },
-        { responseType: "blob" },
+        `competitor_${source.code}_${run.snapshot_date}.xlsx`,
       );
-
-      const blob = new Blob([res], { type: res?.type || "application/octet-stream" });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `competitor_parsers_${source.code}_${snapshotDate}.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
     } catch (error) {
-      showAlert?.(error?.message || "Ошибка");
+      showAlert?.(error.message || "Ошибка экспорта");
     } finally {
       setLoading(false);
     }
@@ -183,21 +174,14 @@ export default function CompetitorParsersPage() {
   const exportAll = async () => {
     setLoading(true);
     try {
-      const res = await api_laravel("export_all", {}, { responseType: "blob" });
-      if (!res) {
-        throw new Error("Ошибка экспорта");
-      }
-      const blob = new Blob([res], { type: res?.type || "application/octet-stream" });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `competitor_parsers_export_${Date.now()}.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
+      await downloadCatalogWorkbook(
+        api_laravel,
+        "export_all",
+        {},
+        `competitor_catalogs_${Date.now()}.xlsx`,
+      );
     } catch (error) {
-      showAlert?.(error?.message || "Ошибка");
+      showAlert?.(error.message || "Ошибка экспорта");
     } finally {
       setLoading(false);
     }
@@ -298,20 +282,39 @@ export default function CompetitorParsersPage() {
         >
           <JacoSegmentedTabs
             size="compact"
-            variant="fullWidth"
-            tabSx={{ flex: 1, whiteSpace: "normal", px: { xs: 0.5, sm: 2 } }}
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
+            tabSx={{
+              flex: { xs: "0 0 auto", sm: 1 },
+              whiteSpace: "nowrap",
+              px: { xs: 1.5, sm: 2 },
+            }}
             value={tab}
             onChange={(_, value) => {
               setTab(value);
             }}
             items={[
               { id: "comparison", label: "Сравнение цен" },
-              { id: "sources", label: "Сайты" },
-              { id: "summary", label: "Категории" },
+              { id: "competitors", label: "Конкуренты" },
+              { id: "sources", label: "Парсинг" },
+              { id: "summary", label: "Каталог JACO" },
               { id: "ads", label: "Реклама" },
             ]}
           />
         </Grid>
+        {tab === "competitors" && (
+          <Grid
+            size={12}
+            sx={tabContentSx}
+          >
+            <CompetitorDirectory
+              api={api_laravel}
+              canViewItems={canViewItems}
+              canExport={canExport}
+            />
+          </Grid>
+        )}
         {tab === "ads" && (
           <Grid
             size={12}

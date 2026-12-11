@@ -140,7 +140,7 @@ export default function CompetitorSources({
         <JacoSelect
           label="Город"
           noneLabel="Все города"
-          options={[...(cities || []), { id: 0, name: "Без города" }]}
+          options={[...(cities || []), { id: 0, name: "География не подтверждена" }]}
           value={filters.city_id ?? ""}
           onChange={(event) =>
             setFilters({
@@ -207,7 +207,7 @@ export default function CompetitorSources({
                       </Typography>
                     </Stack>
                   </TableCell>
-                  <TableCell>{formatValue(source.city_name)}</TableCell>
+                  <TableCell>{source.city_name || "География не подтверждена"}</TableCell>
                   <TableCell>
                     <JacoSwitch
                       size="small"

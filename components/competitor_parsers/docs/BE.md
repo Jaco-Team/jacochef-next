@@ -53,3 +53,11 @@ Competitor dashboard summaries additionally expose `latest_title` and `latest_pr
 Unknown-domain blocks retain individual identity for requests and history but display as “Товарная галерея” when gallery offers exist, otherwise “Рекламный блок без домена”. Advertiser scope KPI counts only known-domain scopes; unknown block count is separate. Technical observation IDs are not shown as marketer-facing advertiser names.
 
 The competitor history component keeps its loaded state while a snapshot preview is open; only the top modal backdrop is visible. Closing preview restores the prior version/snapshot list without another history request. Diagnostics similarly hides the ad preview until closed.
+
+## Каталоги и Excel — 11.12.2026
+
+`export`: прежние `source_code`, `snapshot_date` сохранены; дополнительно `run_id` (точный архивный запуск этого источника), `city_id` (подтверждённый рынок Chef). При run_id нельзя подменять архив другой датой/источником; несовместимый или неполный запуск даёт `st=false`, а не fallback на другое меню. Источник может быть выключен для будущих сборов, но его сохранённые данные доступны для экспорта. Без явного запуска выбирается последний пригодный каталог с сохранением ограничений partial Fuji.
+
+`export_all`: без payload остаётся техническая выгрузка активных источников. Переданные `search` (включая пустую строку) и optional `city_id` включают бизнес-выборку той же directory; фильтр применяется к названию конкурента. Отдельный sheet на competitor–city, сводка содержит actual snapshot date/time, run ID и coverage. Это catalog export, не workbook сравнения цен/Ads.
+
+`get_all` source payload дополнен `catalog_run`, `catalog_coverage` без удаления last_run/last_good_run. `get_last_run_items` без явной даты/запуска выбирает тот же пригодный catalog; явный run_id по-прежнему позволяет историю/диагностику. Binary Excel response остаётся прежним; FE проверяет ZIP header и показывает structured JSON error вместо загрузки ошибки как .xlsx. Новые кнопки используют JacoExcelButton и локальное состояние экспорта, без глобального backdrop.
