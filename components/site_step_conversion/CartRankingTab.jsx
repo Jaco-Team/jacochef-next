@@ -81,8 +81,30 @@ function ComparisonCard({ report }) {
           ]}
         />
         <Box sx={{ fontSize: 14, color: "text.secondary" }}>
-          Главный показатель — выручка из ленты на посетителя: меняется только порядок ленты. Средний чек и выручка на посетителя показывают, не падает ли заказ в целом; они посчитаны с поправкой на корзину при назначении группы, когда её можно посчитать. Под разницей — возможный разброс с надёжностью {formatPercent(report.confidence * 100)}: групп три, поэтому он шире обычного. Разница корзин при назначении — случайный перекос групп до теста, а не результат.
+          Главный показатель — выручка из ленты на посетителя: меняется только порядок ленты. Средний чек и выручка на посетителя показывают, не падает ли заказ в целом; они посчитаны с поправкой на корзину при назначении группы, когда её можно посчитать. Под разницей — возможный разброс с поправкой Холма на три сравнения: вероятность хотя бы одного ложного «Рост» или «Снижение» по показателю не больше {formatPercent((1 - report.confidence) * 100)}. Разница корзин при назначении — случайный перекос групп до теста, а не результат.
         </Box>
+      </Stack>
+    </SectionCard>
+  );
+}
+
+function SampleRatioCard({ ratio }) {
+  const shares = ARMS.map(({ key, label }) => `${label.split(" ")[0]} — ${formatPercent((ratio.shares?.[key] ?? NaN) * 100)}`).join(", ");
+  let status = <ToneChip tone="success">Доли в норме</ToneChip>;
+  let text = "Отклонения от равных долей в пределах случайных.";
+  if (ratio.mismatch) {
+    status = <ToneChip tone="danger">Группы неравные</ToneChip>;
+    text = "Доли расходятся сильнее, чем бывает случайно. Скорее всего, ошибка в распределении по группам или в записи участников: сравнениям групп пока доверять нельзя.";
+  } else if (!Number.isFinite(ratio.p_value)) {
+    status = <ToneChip tone="muted">Пока не проверить</ToneChip>;
+    text = "Для проверки пока мало участников.";
+  }
+  return (
+    <SectionCard title="Доли групп" note={`Ожидается по ${formatPercent(ratio.expected_share * 100)}`}>
+      <Stack spacing={1} sx={{ alignItems: "flex-start" }} role={ratio.mismatch ? "alert" : undefined}>
+        {status}
+        <Box>{shares}</Box>
+        <Box sx={{ fontSize: 14, color: "text.secondary" }}>{text}</Box>
       </Stack>
     </SectionCard>
   );
@@ -162,6 +184,7 @@ export default function CartRankingTab() {
   return (
     <Stack spacing={2}>
       {progress}
+      {report.sample_ratio && <SampleRatioCard ratio={report.sample_ratio} />}
       <Box>
         Группа закрепляется за посетителем при первой выдаче ленты в корзине. Товары в ленте те же, меняется только порядок: A — текущий, B — сначала товары с наибольшей ожидаемой выручкой, C — сначала дополнения, блюда тех же видов, что уже в корзине, ниже, D — сначала дорогие позиции. Учитываются завершённые заказы после назначения группы.
       </Box>

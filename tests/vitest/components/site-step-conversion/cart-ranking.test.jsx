@@ -21,7 +21,12 @@ const report = {
   experiment: "cart_ranking_v2",
   host: "jacofood.ru",
   arms: ["control", "revenue", "complements", "premium"],
-  confidence: 0.9833,
+  confidence: 0.95,
+  correction: "holm",
+  sample_ratio: {
+    expected_share: 0.25, shares: { control: 0.25, revenue: 0.25, complements: 0.25, premium: 0.25 },
+    chi_square: 0, p_value: 1, threshold: 0.001, mismatch: false,
+  },
   progress: { started_at: "2026-12-11 12:00:00", elapsed_days: 2, target_days: 35, completed_orders: 640, target_orders: 28400, targets_reached: true },
   groups: { control: group(100, 0), revenue: group(100, 1500), complements: group(100, 300), premium: group(100, 0) },
   comparisons: { revenue: comparison(15, [4, 26]), complements: comparison(3, [-5, 11]), premium: comparison(-6, [-12, -1]) },
@@ -49,7 +54,9 @@ test("opens the four-group test from the page and compares every order with the 
   expect(within(listRow).getByText("Рост")).toBeInTheDocument();
   expect(within(listRow).getByText("Снижение")).toBeInTheDocument();
   expect(screen.getByText("Корзина при назначении группы").closest("tr")).toHaveTextContent(/\+12,00\s₽/);
-  expect(screen.getByText(/надёжностью 98,3%/)).toBeInTheDocument();
+  expect(screen.getByText(/поправкой Холма.*не больше 5,0%/)).toBeInTheDocument();
+  expect(screen.getByText("Доли в норме")).toBeInTheDocument();
+  expect(screen.getByText("A — 25,0%, B — 25,0%, C — 25,0%, D — 25,0%")).toBeInTheDocument();
   expect(screen.getByText("Выручка из ленты").closest("tr")).toHaveTextContent(/1\s500,00\s₽/);
   expect(screen.queryByText("Товары из ленты: дополняют или заменяют")).not.toBeInTheDocument();
 
@@ -109,4 +116,18 @@ test("requests the AI comment for this test and shows a verdict for each group",
   expect(screen.getByText("B — лучше")).toBeInTheDocument();
   expect(screen.getByText("C — пока не ясно")).toBeInTheDocument();
   expect(screen.getByText("D — хуже")).toBeInTheDocument();
+});
+
+test("warns when the groups fill unevenly and waits for enough participants", async () => {
+  api.mockReset();
+  api.mockResolvedValueOnce({ st: true, report: { ...report, sample_ratio: {
+    ...report.sample_ratio, shares: { control: 0.4, revenue: 0.2, complements: 0.2, premium: 0.2 }, chi_square: 60, p_value: 1e-12, mismatch: true,
+  } } }).mockResolvedValueOnce({ st: true, report: { ...report, sample_ratio: { ...report.sample_ratio, chi_square: null, p_value: null } } });
+  const { unmount } = renderWithProviders(<CartRankingTab />);
+  expect(await screen.findByText("Группы неравные")).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent(/A — 40,0%.*сравнениям групп пока доверять нельзя/);
+  unmount();
+  renderWithProviders(<CartRankingTab />);
+  expect(await screen.findByText("Пока не проверить")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
