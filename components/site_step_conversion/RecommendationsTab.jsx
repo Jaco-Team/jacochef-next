@@ -5,7 +5,7 @@ import { Box, CircularProgress, Stack } from "@mui/material";
 import { JacoButton } from "@/design-system/shared/ui";
 import useApi from "@/src/hooks/useApi";
 import RecommendationFunnel, { isFunnelReport } from "./RecommendationFunnel";
-import { formatNumber } from "./format";
+import { formatNumber, formatPercent } from "./format";
 import { MetricTable, SectionCard, ToneChip } from "./widgets";
 
 const decimal = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
@@ -65,6 +65,53 @@ function groupValue(group, { key, unit }) {
   return amount(unit === "%" ? value * 100 : value, unit);
 }
 
+const cartChangeRows = [
+  { key: "with", label: "Заказы с покупкой из ленты", render: g => `${formatNumber(g.with_recommended.orders)} из ${formatNumber(g.orders)}` },
+  { key: "replaced_with", label: "Что-то убрали из корзины — при покупке из ленты", render: g => replacedShare(g.with_recommended) },
+  { key: "replaced_without", label: "Что-то убрали из корзины — без ленты", render: g => replacedShare(g.without_recommended) },
+  { key: "recommended", label: "Купили из ленты на сумму", render: g => amount(g.with_recommended.average_recommended, "₽") },
+  { key: "removed_with", label: "Убрали из корзины на сумму — при покупке из ленты", render: g => amount(g.with_recommended.average_removed, "₽") },
+  { key: "removed_without", label: "Убрали из корзины на сумму — без ленты", render: g => amount(g.without_recommended.average_removed, "₽") },
+  { key: "growth_with", label: "Корзина изменилась к заказу — при покупке из ленты", render: g => amount(g.with_recommended.average_growth, "₽", true) },
+  { key: "growth_without", label: "Корзина изменилась к заказу — без ленты", render: g => amount(g.without_recommended.average_growth, "₽", true) },
+  { key: "dropped", label: "Добавили из ленты, но потом убрали", render: g => formatNumber(g.dropped_recommended.orders) },
+];
+
+function replacedShare(group) {
+  if (!Number.isFinite(group.replaced_share)) return "—";
+  return `${formatPercent(group.replaced_share * 100)} (${formatNumber(group.replaced)} из ${formatNumber(group.orders)})`;
+}
+
+function isCartChanges(changes) {
+  return ["control", "treatment"].every(arm => {
+    const group = changes?.[arm];
+    return Number.isInteger(group?.orders) && Number.isInteger(group?.with_recommended?.orders) &&
+      Number.isInteger(group?.without_recommended?.orders) && Number.isInteger(group?.dropped_recommended?.orders);
+  });
+}
+
+function CartChangesCard({ changes }) {
+  return (
+    <SectionCard title="Товары из ленты: дополняют или заменяют" note="Корзина при открытии ленты → итоговый заказ, суммы в среднем на заказ">
+      <Stack spacing={1.5}>
+        <MetricTable
+          compact
+          rows={cartChangeRows}
+          getRowKey={row => row.key}
+          columns={[
+            { key: "label", label: "Показатель" },
+            { key: "control", label: "A · Текущая выдача", align: "right", render: row => row.render(changes.control) },
+            { key: "treatment", label: "B · Дополнение до 300 ₽", align: "right", render: row => row.render(changes.treatment) },
+          ]}
+        />
+        <Box sx={{ fontSize: 14, color: "text.secondary" }}>
+          Корзину меняют и без ленты, поэтому сравнивайте строки «при покупке из ленты» и «без ленты». Если при покупке из ленты из корзины убирают заметно чаще и на большую сумму, товар из ленты заменяет то, что там уже было.
+        </Box>
+      </Stack>
+    </SectionCard>
+  );
+}
+
 function EffectCard({ report, metric, title, preliminary = false }) {
   const effect = report.effects[metric];
   const delta = report.treatment_minus_control[metric];
@@ -100,6 +147,57 @@ function EffectCard({ report, metric, title, preliminary = false }) {
   );
 }
 
+const verdicts = {
+  better: { tone: "success", label: "Лучше" },
+  worse: { tone: "danger", label: "Хуже" },
+  unclear: { tone: "muted", label: "Пока не ясно" },
+};
+
+function isAiComment(comment) {
+  return Boolean(verdicts[comment?.verdict]) && typeof comment.headline === "string" &&
+    Array.isArray(comment.details) && comment.details.every(item => typeof item === "string") &&
+    Number.isInteger(comment.based_on?.completed_orders);
+}
+
+function AiCommentCard({ comment, loading, error, onRequest }) {
+  const verdict = comment && verdicts[comment.verdict];
+  const generatedAt = comment?.generated_at?.replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}):\d{2}$/, "$3.$2.$1 $4");
+  return (
+    <SectionCard
+      title="Комментарий ИИ"
+      note={comment && `По данным на ${generatedAt} · ${formatNumber(comment.based_on.completed_orders)} заказов`}
+    >
+      <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
+        {comment ? (
+          <>
+            <Stack direction="row" spacing={1}>
+              <ToneChip tone={verdict.tone}>{verdict.label}</ToneChip>
+              {!comment.based_on.targets_reached && <ToneChip tone="muted">Предварительно</ToneChip>}
+            </Stack>
+            <Box sx={{ fontWeight: 700 }}>{comment.headline}</Box>
+            <Box component="ul" sx={{ m: 0, pl: 2.5, display: "grid", gap: 0.75 }}>
+              {comment.details.map((item, index) => <li key={index}>{item}</li>)}
+            </Box>
+            {comment.recommendation && <Box>{comment.recommendation}</Box>}
+            <Box sx={{ fontSize: 14, color: "text.secondary" }}>
+              Текст написал ИИ{comment.model ? ` (${comment.model})` : ""}. Итог «лучше» или «хуже» посчитан по интервалам, цифры сверяйте с таблицами.
+            </Box>
+          </>
+        ) : (
+          <Box>ИИ разберёт результаты теста: стало лучше или хуже, почему и что делать дальше.</Box>
+        )}
+        {error && <Box role="alert" sx={{ color: "error.main" }}>{error}</Box>}
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+          <JacoButton tone={comment ? "secondary" : "primary"} loading={loading} onClick={onRequest}>
+            {comment ? "Обновить комментарий" : "Получить комментарий ИИ"}
+          </JacoButton>
+          {loading && <Box role="status" sx={{ fontSize: 14, color: "text.secondary" }}>ИИ разбирает отчёт, это займёт до минуты…</Box>}
+        </Stack>
+      </Stack>
+    </SectionCard>
+  );
+}
+
 export default function RecommendationsTab({ start, end, view = "report" }) {
   const funnel = view === "funnel";
   const cart = view === "cart";
@@ -107,6 +205,9 @@ export default function RecommendationsTab({ start, end, view = "report" }) {
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [aiComment, setAiComment] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState("");
   const validRange = cart || (/^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(end) && start <= end);
 
   useEffect(() => {
@@ -126,6 +227,7 @@ export default function RecommendationsTab({ start, end, view = "report" }) {
           throw new Error("Сервер вернул неполный отчёт.");
         }
         setReport(data);
+        if (cart) setAiComment(isAiComment(res.ai_comment) ? res.ai_comment : null);
       } catch (err) {
         if (current) setError(err?.response?.data?.text || err?.message || "Не удалось загрузить отчёт.");
       }
@@ -133,6 +235,21 @@ export default function RecommendationsTab({ start, end, view = "report" }) {
     load();
     return () => { current = false; };
   }, [api_laravel, start, end, validRange, attempt, view, funnel, cart]);
+
+  async function requestComment() {
+    setAiLoading(true);
+    setAiError("");
+    try {
+      const res = await api_laravel("get_cart_recommendation_comment", {});
+      if (!res?.st) throw new Error(res?.text || "Не удалось получить комментарий ИИ.");
+      if (!isAiComment(res.ai_comment)) throw new Error("ИИ вернул неполный комментарий.");
+      setAiComment(res.ai_comment);
+    } catch (err) {
+      setAiError(err?.response?.data?.text || err?.message || "Не удалось получить комментарий ИИ.");
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   if (!validRange) return <Box role="status">Выберите начальную и конечную даты по порядку.</Box>;
   if (error) {
@@ -190,6 +307,7 @@ export default function RecommendationsTab({ start, end, view = "report" }) {
         <EffectCard report={report} metric="average_order" title="Изменение среднего чека" preliminary={cart && !report.progress.targets_reached} />
         <EffectCard report={report} metric="revenue_per_visitor" title="Изменение выручки на посетителя" preliminary={cart && !report.progress.targets_reached} />
       </Box>
+      {cart && <AiCommentCard comment={aiComment} loading={aiLoading} error={aiError} onRequest={requestComment} />}
       <SectionCard title="Группы эксперимента" note={report.host}>
         <MetricTable
           compact
@@ -202,6 +320,7 @@ export default function RecommendationsTab({ start, end, view = "report" }) {
           ]}
         />
       </SectionCard>
+      {cart && isCartChanges(report.cart_changes) && <CartChangesCard changes={report.cart_changes} />}
       {exclusionNote}
     </Stack>
   );
