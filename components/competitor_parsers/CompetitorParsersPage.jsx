@@ -333,6 +333,7 @@ export default function CompetitorParsersPage() {
             sx={tabContentSx}
           >
             <CompetitorPriceReport
+              canExport={canExport}
               api={api_laravel}
               onError={showAlert}
             />

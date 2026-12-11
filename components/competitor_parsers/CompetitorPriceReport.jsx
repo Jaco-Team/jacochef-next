@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import dayjs from "dayjs";
+import useCatalogExport from "./useCatalogExport";
 import CompetitorPriceHistory from "./CompetitorPriceHistory";
 import CompetitorItemComparison from "./CompetitorItemComparison";
 import {
+  JacoAlert,
+  JacoExcelButton,
   JacoAutocomplete,
   JacoButton,
   JacoDatePicker,
@@ -50,7 +53,8 @@ const decisionLabel = (decision) => {
   return "Нужна проверка";
 };
 
-export default function CompetitorPriceReport({ api, onError }) {
+export default function CompetitorPriceReport({ api, onError, canExport = false }) {
+  const { exportCatalog, exporting, exportError } = useCatalogExport(api);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -453,6 +457,7 @@ export default function CompetitorPriceReport({ api, onError }) {
 
   return (
     <JacoSurface sx={{ p: 2.5 }}>
+      {exportError && <JacoAlert severity="error">{exportError}</JacoAlert>}
       <Box
         sx={{
           display: "flex",
@@ -470,15 +475,36 @@ export default function CompetitorPriceReport({ api, onError }) {
           {snapshotDate ? `Цены конкурентов до ${snapshotDate}` : "Последние цены конкурентов"} ·
           Цена JACO сейчас
         </Typography>
-        <FormControlLabel
-          control={
-            <Switch
-              checked={showUnmatched}
-              onChange={(event) => setShowUnmatched(event.target.checked)}
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          {canExport && (
+            <JacoExcelButton
+              loading={exporting}
+              disabled={!cityId || loading || visibleRows.length === 0}
+              label="Выгрузить сравнение по фильтрам"
+              onClick={() =>
+                exportCatalog(
+                  "export_comparison",
+                  {
+                    city_id: Number(cityId),
+                    snapshot_date: snapshotDate || undefined,
+                    item_ids: visibleRows.map((row) => row.item.id),
+                    source_codes: competitors.map((item) => item.id),
+                  },
+                  `competitor_comparison_${cityId}_${snapshotDate || "latest"}.xlsx`,
+                )
+              }
             />
-          }
-          label="Показать без аналогов"
-        />
+          )}
+          <FormControlLabel
+            control={
+              <Switch
+                checked={showUnmatched}
+                onChange={(event) => setShowUnmatched(event.target.checked)}
+              />
+            }
+            label="Показать без аналогов"
+          />
+        </Box>
       </Box>
       <Box
         sx={{
