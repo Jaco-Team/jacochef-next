@@ -320,6 +320,7 @@ export default function CompetitorParsersPage() {
             sx={tabContentSx}
           >
             <CompetitorAdsReport
+              canExport={canExport}
               api={api_laravel}
               onError={showAlert}
               canEdit={canAccess("settings")}

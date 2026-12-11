@@ -65,3 +65,7 @@ The competitor history component keeps its loaded state while a snapshot preview
 ## Excel сравнения цен — 11.12.2026
 
 POST `export_comparison`: `{city_id, snapshot_date?, item_ids?, source_codes?}`. FE передаёт IDs видимых строк в текущем порядке и выбранные source codes; данные/цены/статистика из браузера не принимаются. Источник данных — существующий server price report, пересчёт — общий CompetitorPriceComparison. Пустой item_ids не означает все товары; неизвестные IDs требуют обновить отчёт. Response — private .xlsx download либо обычный `st=false` error, обрабатывается общим export hook. Sheets: summary, actual confirmed analogs и параметры; pending suggestions не экспортируются как подтверждённые аналоги. Цена JACO и matching — текущие, дата фильтрует цены конкурентов.
+
+## Excel рекламы — 11.12.2026
+
+POST `export_ads`: `{as_of_date?, region_id?, device?, query?}`. Общий LatestAdsReadModel возвращает ту же latest-observation выборку, что экран; FE отправляет effective as_of_date из показанного ответа, а не невыбранную сегодняшнюю дату. Только сохранённые наблюдения; никакой collection/AI job, collector probe или paid request. Файл содержит ads/offers/additions/parameters, реальные UTC timestamps и provider labels, exact/from цены раздельно, gallery offers связаны с observation ID. При truncation явно указан limit; JSON errors обрабатываются общим workbook hook. Menu/comparison/Ads artifacts теперь используют shared private path/retention инфраструктуру без изменения download response shape.

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import dayjs from "dayjs";
+import useCatalogExport from "./useCatalogExport";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import CompetitorAdsChallenge from "./CompetitorAdsChallenge";
@@ -21,6 +22,7 @@ import {
 } from "@mui/material";
 import {
   JacoAlert,
+  JacoExcelButton,
   JacoAutocomplete,
   JacoButton,
   JacoDatePicker,
@@ -62,11 +64,18 @@ const queryCount = (value) =>
       .filter(Boolean),
   ).size;
 
-export default function CompetitorAdsReport({ api, onError, canEdit = false, canRun = false }) {
+export default function CompetitorAdsReport({
+  api,
+  onError,
+  canEdit = false,
+  canRun = false,
+  canExport = false,
+}) {
   const apiRef = useRef(api);
   const errorRef = useRef(onError);
   apiRef.current = api;
   errorRef.current = onError;
+  const { exportCatalog, exporting, exportError } = useCatalogExport(api);
   const [asOfDate, setAsOfDate] = useState(null);
   const [device, setDevice] = useState("");
   const [region, setRegion] = useState("");
@@ -393,6 +402,25 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
             <RefreshRoundedIcon />
           </JacoIconButton>
         </Tooltip>
+        {canExport && (
+          <JacoExcelButton
+            loading={exporting}
+            disabled={loading || !latestResults?.rows?.length}
+            label="Выгрузить рекламу по фильтрам"
+            onClick={() =>
+              exportCatalog(
+                "export_ads",
+                {
+                  as_of_date: latestResults.as_of_date,
+                  device: device || undefined,
+                  region_id: region ? Number(region) : undefined,
+                  query: query || undefined,
+                },
+                `competitor_ads_${latestResults.as_of_date}.xlsx`,
+              )
+            }
+          />
+        )}
         <JacoButton
           tone="secondary"
           onClick={() => setHistoryOpen(true)}
@@ -431,6 +459,7 @@ export default function CompetitorAdsReport({ api, onError, canEdit = false, can
           </JacoButton>
         )}
       </Stack>
+      {exportError && <JacoAlert severity="error">{exportError}</JacoAlert>}
       {receipt && (
         <JacoAlert
           isOpen={Boolean(receipt)}

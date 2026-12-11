@@ -481,7 +481,7 @@ export default function CompetitorAdsDashboard({
                   <TableCell sx={{ whiteSpace: "nowrap" }}>
                     <Stack
                       spacing={0.5}
-                      alignItems="flex-start"
+                      sx={{ alignItems: "flex-start" }}
                     >
                       <Tooltip title="Время снимка в UTC">
                         <Typography variant="body2">{timestamp(row.collected_at)}</Typography>
