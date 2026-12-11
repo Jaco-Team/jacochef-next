@@ -13,7 +13,7 @@ const signed = new Intl.NumberFormat("ru-RU", {
   maximumFractionDigits: 2, minimumFractionDigits: 2, signDisplay: "exceptZero",
 });
 
-const metrics = [
+export const metrics = [
   { key: "visitors", label: "Посетители" },
   { key: "buyers", label: "Покупатели" },
   { key: "orders", label: "Завершённые заказы" },
@@ -29,10 +29,15 @@ const methods = {
   funnel: "get_recommendation_funnel",
 };
 
+const dateTime = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
 function isCartReport(data) {
-  const progress = data?.progress;
-  return data?.experiment === "cart_set_addon_v1" && progress &&
-    (progress.started_at === null || /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(progress.started_at)) &&
+  return data?.experiment === "cart_set_addon_v1" && isCartProgress(data.progress);
+}
+
+export function isCartProgress(progress) {
+  return Boolean(progress) &&
+    (progress.started_at === null || dateTime.test(progress.started_at)) &&
     Number.isInteger(progress.elapsed_days) && progress.elapsed_days >= 0 &&
     Number.isInteger(progress.completed_orders) && progress.completed_orders >= 0 &&
     Number.isInteger(progress.target_days) && progress.target_days > 0 &&
@@ -40,11 +45,15 @@ function isCartReport(data) {
     typeof progress.targets_reached === "boolean";
 }
 
-function CartProgress({ progress }) {
-  const start = progress.started_at?.replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}):\d{2}$/, "$3.$2.$1 $4");
+const shortDate = value => value?.replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}):\d{2}$/, "$3.$2.$1 $4");
+
+export function CartProgress({ progress, title = "Ход A/B-теста корзины" }) {
+  const start = shortDate(progress.started_at);
+  const stop = typeof progress.stopped_at === "string" && dateTime.test(progress.stopped_at) ? shortDate(progress.stopped_at) : null;
   return (
-    <SectionCard title="Ход A/B-теста корзины" note={start && `С ${start} по Самаре`}>
+    <SectionCard title={title} note={start && (stop ? `С ${start} по ${stop} по Самаре` : `С ${start} по Самаре`)}>
       <Stack spacing={0.75}>
+        {stop && <Box sx={{ fontWeight: 700 }}>Тест остановлен {stop}: вместо него идёт A/B/C/D-тест порядка ленты.</Box>}
         <Box>Завершено заказов — {formatNumber(progress.completed_orders)} из {formatNumber(progress.target_orders)}</Box>
         <Box>Полных дней с первого участия — {formatNumber(progress.elapsed_days)} из {formatNumber(progress.target_days)}</Box>
         <Box>{progress.targets_reached ? "Достигнуты оба ориентира для оценки результата." : "Для оценки результата нужны оба ориентира."}</Box>
@@ -53,12 +62,12 @@ function CartProgress({ progress }) {
   );
 }
 
-function amount(value, unit, withSign = false) {
+export function amount(value, unit, withSign = false) {
   if (!Number.isFinite(value)) return "—";
   return `${(withSign ? signed : decimal).format(value)} ${unit}`;
 }
 
-function groupValue(group, { key, unit }) {
+export function groupValue(group, { key, unit }) {
   const value = group[key];
   if (!Number.isFinite(value)) return "—";
   if (!unit) return formatNumber(value);
@@ -82,15 +91,20 @@ function replacedShare(group) {
   return `${formatPercent(group.replaced_share * 100)} (${formatNumber(group.replaced)} из ${formatNumber(group.orders)})`;
 }
 
-function isCartChanges(changes) {
-  return ["control", "treatment"].every(arm => {
+const abColumns = [
+  { key: "control", label: "A · Текущая выдача" },
+  { key: "treatment", label: "B · Дополнение до 300 ₽" },
+];
+
+export function isCartChanges(changes, arms = ["control", "treatment"]) {
+  return arms.every(arm => {
     const group = changes?.[arm];
     return Number.isInteger(group?.orders) && Number.isInteger(group?.with_recommended?.orders) &&
       Number.isInteger(group?.without_recommended?.orders) && Number.isInteger(group?.dropped_recommended?.orders);
   });
 }
 
-function CartChangesCard({ changes }) {
+export function CartChangesCard({ changes, columns = abColumns }) {
   return (
     <SectionCard title="Товары из ленты: дополняют или заменяют" note="Корзина при открытии ленты → итоговый заказ, суммы в среднем на заказ">
       <Stack spacing={1.5}>
@@ -100,8 +114,7 @@ function CartChangesCard({ changes }) {
           getRowKey={row => row.key}
           columns={[
             { key: "label", label: "Показатель" },
-            { key: "control", label: "A · Текущая выдача", align: "right", render: row => row.render(changes.control) },
-            { key: "treatment", label: "B · Дополнение до 300 ₽", align: "right", render: row => row.render(changes.treatment) },
+            ...columns.map(({ key, label }) => ({ key, label, align: "right", render: row => row.render(changes[key]) })),
           ]}
         />
         <Box sx={{ fontSize: 14, color: "text.secondary" }}>
@@ -153,15 +166,18 @@ const verdicts = {
   unclear: { tone: "muted", label: "Пока не ясно" },
 };
 
-function isAiComment(comment) {
+export function isAiComment(comment) {
   return Boolean(verdicts[comment?.verdict]) && typeof comment.headline === "string" &&
     Array.isArray(comment.details) && comment.details.every(item => typeof item === "string") &&
-    Number.isInteger(comment.based_on?.completed_orders);
+    Number.isInteger(comment.based_on?.completed_orders) &&
+    (comment.verdicts === undefined || Object.values(comment.verdicts ?? {}).every(value => Boolean(verdicts[value])));
 }
 
-function AiCommentCard({ comment, loading, error, onRequest }) {
+export function AiCommentCard({ comment, loading, error, onRequest, armLabels = null }) {
   const verdict = comment && verdicts[comment.verdict];
-  const generatedAt = comment?.generated_at?.replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}):\d{2}$/, "$3.$2.$1 $4");
+  const generatedAt = shortDate(comment?.generated_at);
+  const armVerdicts = armLabels && comment?.verdicts
+    ? Object.entries(armLabels).filter(([arm]) => verdicts[comment.verdicts[arm]]) : [];
   return (
     <SectionCard
       title="Комментарий ИИ"
@@ -174,6 +190,13 @@ function AiCommentCard({ comment, loading, error, onRequest }) {
               <ToneChip tone={verdict.tone}>{verdict.label}</ToneChip>
               {!comment.based_on.targets_reached && <ToneChip tone="muted">Предварительно</ToneChip>}
             </Stack>
+            {armVerdicts.length > 0 && (
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+                {armVerdicts.map(([arm, label]) => (
+                  <ToneChip key={arm} tone={verdicts[comment.verdicts[arm]].tone}>{label} — {verdicts[comment.verdicts[arm]].label.toLowerCase()}</ToneChip>
+                ))}
+              </Stack>
+            )}
             <Box sx={{ fontWeight: 700 }}>{comment.headline}</Box>
             <Box component="ul" sx={{ m: 0, pl: 2.5, display: "grid", gap: 0.75 }}>
               {comment.details.map((item, index) => <li key={index}>{item}</li>)}
