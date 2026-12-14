@@ -10,14 +10,15 @@ import {
   AiCommentCard, CartChangesCard, CartProgress, amount, groupValue, isAiComment, isCartChanges, isCartProgress, metrics,
 } from "./RecommendationsTab";
 
-const EXPERIMENT = "cart_ranking_v2";
+const PREVIOUS = "cart_ranking_v2";
+const CURRENT = "cart_ranking_v3";
 const ARMS = [
   { key: "control", label: "A · Текущий порядок" },
   { key: "revenue", label: "B · По ожидаемой выручке" },
   { key: "complements", label: "C · Сначала дополнения" },
   { key: "premium", label: "D · Дорогие выше" },
 ];
-const TESTED = ARMS.slice(1);
+const PURCHASE_ARMS = ARMS.map(arm => arm.key === "premium" ? { ...arm, label: "D · По покупкам из ленты" } : arm);
 const LETTERS = { revenue: "B", complements: "C", premium: "D" };
 
 const groupMetrics = [
@@ -34,9 +35,9 @@ const effects = [
 ];
 
 function isRankingReport(data) {
-  return data?.experiment === EXPERIMENT && isCartProgress(data.progress) && Number.isFinite(data.confidence) &&
+  return [PREVIOUS, CURRENT].includes(data?.experiment) && isCartProgress(data.progress) && Number.isFinite(data.confidence) &&
     ARMS.every(({ key }) => Number.isInteger(data.groups?.[key]?.visitors)) &&
-    TESTED.every(({ key }) => effects.every(effect => data.comparisons?.[key]?.[effect.key]));
+    ARMS.slice(1).every(({ key }) => effects.every(effect => data.comparisons?.[key]?.[effect.key]));
 }
 
 function EffectCell({ effect, preliminary }) {
@@ -58,7 +59,7 @@ function EffectCell({ effect, preliminary }) {
   );
 }
 
-function ComparisonCard({ report }) {
+function ComparisonCard({ report, arms }) {
   const preliminary = !report.progress.targets_reached;
   const rows = [
     ...effects.map(effect => ({ ...effect, render: arm => <EffectCell effect={report.comparisons[arm][effect.key]} preliminary={preliminary} /> })),
@@ -77,7 +78,7 @@ function ComparisonCard({ report }) {
           getRowKey={row => row.key}
           columns={[
             { key: "label", label: "Разница с A" },
-            ...TESTED.map(({ key, label }) => ({ key, label, align: "right", render: row => row.render(key) })),
+            ...arms.slice(1).map(({ key, label }) => ({ key, label, align: "right", render: row => row.render(key) })),
           ]}
         />
         <Box sx={{ fontSize: 14, color: "text.secondary" }}>
@@ -111,6 +112,11 @@ function SampleRatioCard({ ratio }) {
 }
 
 export default function CartRankingTab() {
+  const [archive, setArchive] = useState(false);
+  return <RankingRound key={String(archive)} archive={archive} onToggle={() => setArchive(!archive)} />;
+}
+
+function RankingRound({ archive, onToggle }) {
   const { api_laravel } = useApi("site_step_conversion");
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
@@ -123,10 +129,12 @@ export default function CartRankingTab() {
     let current = true;
     async function load() {
       try {
-        const res = await api_laravel("get_cart_ranking_experiment", {});
+        const res = await api_laravel("get_cart_ranking_experiment", archive ? { experiment: PREVIOUS } : {});
         if (!current) return;
         if (!res?.st) throw new Error(res?.text || "Не удалось загрузить отчёт.");
-        if (!isRankingReport(res.report)) throw new Error("Сервер вернул неполный отчёт.");
+        if (!isRankingReport(res.report) || (archive && res.report.experiment !== PREVIOUS)) {
+          throw new Error("Сервер вернул неполный отчёт.");
+        }
         setReport(res.report);
         setAiComment(isAiComment(res.ai_comment) ? res.ai_comment : null);
       } catch (err) {
@@ -135,13 +143,13 @@ export default function CartRankingTab() {
     }
     load();
     return () => { current = false; };
-  }, [api_laravel, attempt]);
+  }, [api_laravel, archive, attempt]);
 
   async function requestComment() {
     setAiLoading(true);
     setAiError("");
     try {
-      const res = await api_laravel("get_cart_recommendation_comment", { experiment: EXPERIMENT });
+      const res = await api_laravel("get_cart_recommendation_comment", { experiment: report.experiment });
       if (!res?.st) throw new Error(res?.text || "Не удалось получить комментарий ИИ.");
       if (!isAiComment(res.ai_comment)) throw new Error("ИИ вернул неполный комментарий.");
       setAiComment(res.ai_comment);
@@ -152,9 +160,19 @@ export default function CartRankingTab() {
     }
   }
 
+  const currentRound = report?.experiment === CURRENT;
+  const arms = currentRound ? PURCHASE_ARMS : ARMS;
+  const switchRound = (archive || currentRound) && (
+    <Box>
+      <JacoButton tone="secondary" onClick={onToggle}>
+        {archive ? "Вернуться к текущему тесту" : "Открыть предыдущий тест"}
+      </JacoButton>
+    </Box>
+  );
   if (error) {
     return (
       <Stack spacing={1.5} sx={{ alignItems: "flex-start" }}>
+        {switchRound}
         <Box role="alert">{error}</Box>
         <JacoButton tone="secondary" onClick={() => { setError(""); setAttempt(n => n + 1); }}>
           Повторить загрузку
@@ -171,10 +189,17 @@ export default function CartRankingTab() {
     );
   }
 
-  const progress = <CartProgress progress={report.progress} title="Ход A/B/C/D-теста порядка ленты" />;
+  const progress = (
+    <CartProgress
+      progress={report.progress}
+      title={archive ? "Предыдущий A/B/C/D-тест порядка ленты" : "Ход A/B/C/D-теста порядка ленты"}
+      stoppedNote="В новом тесте изменился алгоритм группы D."
+    />
+  );
   if (ARMS.every(({ key }) => !report.groups[key].visitors)) {
     return (
       <Stack role="status" spacing={1}>
+        {switchRound}
         {progress}
         <Box>Пока нет участников A/B/C/D-теста порядка ленты.</Box>
       </Stack>
@@ -183,12 +208,17 @@ export default function CartRankingTab() {
 
   return (
     <Stack spacing={2}>
+      {switchRound}
       {progress}
       {report.sample_ratio && <SampleRatioCard ratio={report.sample_ratio} />}
       <Box>
-        Группа закрепляется за посетителем при первой выдаче ленты в корзине. Товары в ленте те же, меняется только порядок: A — текущий, B — сначала товары с наибольшей ожидаемой выручкой, C — сначала дополнения, блюда тех же видов, что уже в корзине, ниже, D — сначала дорогие позиции. Учитываются завершённые заказы после назначения группы.
+        Группа закрепляется за посетителем при первой выдаче ленты в корзине. A сохраняет текущий порядок, B выше ставит блюда с большей ожидаемой выручкой, C сначала предлагает дополнения к корзине.{" "}
+        {currentRound
+          ? "D сохраняет состав и первую позицию A. Дальше порядок учитывает выручку от блюд, которые добавили из ленты и оставили в завершённых заказах."
+          : "В D сначала идут дорогие позиции."}{" "}
+        Учитываются завершённые заказы после назначения группы.
       </Box>
-      <ComparisonCard report={report} />
+      <ComparisonCard report={report} arms={arms} />
       <AiCommentCard comment={aiComment} loading={aiLoading} error={aiError} onRequest={requestComment} armLabels={LETTERS} />
       <SectionCard title="Группы эксперимента" note={report.host}>
         <Stack spacing={1.5}>
@@ -198,7 +228,7 @@ export default function CartRankingTab() {
             getRowKey={metric => metric.key}
             columns={[
               { key: "label", label: "Показатель" },
-              ...ARMS.map(({ key, label }) => ({ key, label, align: "right", render: metric => groupValue(report.groups[key], metric) })),
+              ...arms.map(({ key, label }) => ({ key, label, align: "right", render: metric => groupValue(report.groups[key], metric) })),
             ]}
           />
           <Box sx={{ fontSize: 14, color: "text.secondary" }}>
@@ -206,7 +236,7 @@ export default function CartRankingTab() {
           </Box>
         </Stack>
       </SectionCard>
-      {isCartChanges(report.cart_changes, ARMS.map(({ key }) => key)) && <CartChangesCard changes={report.cart_changes} columns={ARMS} />}
+      {isCartChanges(report.cart_changes, arms.map(({ key }) => key)) && <CartChangesCard changes={report.cart_changes} columns={arms} />}
     </Stack>
   );
 }
