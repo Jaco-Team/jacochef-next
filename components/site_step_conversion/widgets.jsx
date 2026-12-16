@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Box, ButtonBase, Tooltip } from "@mui/material";
 import {
+  JacoChoiceChips,
   JacoDatePicker,
   JacoModal,
   JacoSelect,
@@ -95,28 +96,12 @@ export function FilterBar({ filters, selects, onPeriod, onDateStart, onDateEnd }
       }}
     >
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, alignItems: "center" }}>
-        {PERIODS.map((item) => {
-          const active = filters.period === item.id;
-          return (
-            <ButtonBase
-              key={item.id}
-              onClick={() => onPeriod(item.id)}
-              sx={{
-                minHeight: 44,
-                px: 1.75,
-                borderRadius: "12px",
-                border: "1px solid",
-                borderColor: active ? uiColors.primary : "#E6E6E6",
-                backgroundColor: active ? uiColors.primary : "#fff",
-                color: active ? "#fff" : "#3F3F46",
-                fontSize: 14,
-                fontWeight: 600,
-              }}
-            >
-              {item.label}
-            </ButtonBase>
-          );
-        })}
+        <JacoChoiceChips
+          ariaLabel="Период отчёта"
+          options={PERIODS}
+          value={filters.period}
+          onChange={onPeriod}
+        />
         {filters.period === "custom" ? (
           <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
             <Box sx={{ width: 168 }}>
