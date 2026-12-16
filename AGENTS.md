@@ -70,6 +70,7 @@
 
 ## UI And Design
 
+- Use the [`chef-ui` skill](.agents/skills/chef-ui/SKILL.md) for the frontend workflow.
 - For UI tasks, follow the [Storybook-first workflow](design-system/STORYBOOK_PROMPT.md). Use the [DS guide](design-system/README.md) and [public exports](design-system/shared/ui/index.js) to locate matching patterns.
 - Use current MUI APIs for all task-affected files. When a touched file contains deprecated MUI usage, migrate that local usage as part of the task.
 - Use existing `Jaco*` components when their visual role and behavior fit. For standard controls or module-specific composition, use MUI with project tokens. Keep legacy migrations scoped to the task.
