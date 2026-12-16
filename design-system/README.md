@@ -19,9 +19,9 @@
 
 ## Правило развития
 
-Новый повторяемый UI-паттерн сначала добавляется в `design-system/shared/ui` как `Jaco*` компонент или расширяет существующий компонент. Затем для него добавляется/обновляется colocated story рядом с соответствующим FSD-слайсом. Только после этого паттерн размазывается по модулям.
+Перед реализацией UI проверь [Storybook-first правила](STORYBOOK_PROMPT.md), [публичный API](shared/ui/index.js) и истории [Controls](shared/ui/__stories__/Controls.stories.jsx), [Forms](shared/ui/__stories__/Forms.stories.jsx), [Modals](shared/ui/__stories__/Modals.stories.jsx) и [Surfaces and Feedback](shared/ui/__stories__/SurfacesAndFeedback.stories.jsx).
 
-Форма из Figma не должна напрямую превращаться в разовые `sx` значения в модуле, если такой паттерн уже есть или должен появиться в `design-system/shared/ui`.
+Выноси паттерн в дизайн-систему при наличии общего контракта и актуальной истории. Для стандартного MUI-контрола используй тему и токены Chef, для предметного сценария — композицию в модуле.
 
 ## Сегментированные вкладки
 
