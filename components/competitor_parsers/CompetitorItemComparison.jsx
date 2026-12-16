@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import { JacoAutocomplete, JacoButton, JacoIconButton, JacoModal } from "@/design-system/shared/ui";
 
+import JacoCatalogItemImage from "./JacoCatalogItemImage";
 const priceLabel = (item) =>
   item?.price != null
     ? `${item.price} ${item.currency === "RUB" ? "₽" : item.currency || "₽"}`
@@ -153,14 +154,7 @@ export default function CompetitorItemComparison({
   return (
     <>
       <Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 2 }}>
-        {item.img_app && (
-          <Box
-            component="img"
-            src={`https://mainimg.jacofood.ru/${item.img_app}_292x292.jpg`}
-            alt={item.name}
-            sx={{ width: 88, height: 88, objectFit: "contain", flexShrink: 0 }}
-          />
-        )}
+        <JacoCatalogItemImage item={item} />
         <Box sx={{ minWidth: 0 }}>
           <Typography fontWeight={600}>{item.name}</Typography>
           <Typography

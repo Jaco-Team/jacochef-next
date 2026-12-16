@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import HistoryIcon from "@mui/icons-material/History";
 import {
   Box,
   CircularProgress,
@@ -14,17 +15,21 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import {
   JacoButton,
   JacoCheckbox,
+  JacoIconButton,
   JacoModal,
   JacoSearchField,
   JacoSelect,
   JacoSurface,
+  JacoTextAction,
 } from "@/design-system/shared/ui";
 import CompetitorPriceHistory from "./CompetitorPriceHistory";
+import JacoCatalogItemImage from "./JacoCatalogItemImage";
 
 function makeTree(categories, items) {
   const nodes = new Map(
@@ -136,20 +141,18 @@ function CategoryNode({ node, query, busy, onToggle, onOpen, depth = 0 }) {
               onChange={(event) => onToggle([item], event.target.checked)}
               slotProps={{ input: { "aria-label": `Участие товара ${item.name}` } }}
             />
-            <JacoButton
-              variant="text"
-              onClick={() => onOpen(item)}
-              sx={{
-                justifyContent: "flex-start",
-                textTransform: "none",
-                p: 0,
-                minWidth: 0,
-                textAlign: "left",
-                flex: 1,
-              }}
-            >
-              {item.name}
-            </JacoButton>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <JacoTextAction
+                onClick={() => onOpen(item)}
+                sx={{
+                  color: "text.primary",
+                  fontWeight: "inherit",
+                  "&:hover": { color: "text.primary" },
+                }}
+              >
+                {item.name}
+              </JacoTextAction>
+            </Box>
             <Typography
               variant="body2"
               color={Number(item.price) > 0 ? "text.secondary" : "warning.main"}
@@ -312,25 +315,28 @@ export default function CompetitorCatalogTree({ api, onError }) {
       >
         <Typography
           variant="h6"
-          sx={{ flex: 1 }}
+          sx={{ flexShrink: 0 }}
         >
           Каталог JACO
         </Typography>
-        <JacoSelect
-          label="Город"
-          options={cities}
-          value={cityId}
-          allowNone={false}
-          onChange={(event) => setCityId(event.target.value)}
-          sx={{ minWidth: 200 }}
-        />
-        <JacoSearchField
-          minLength={1}
-          label="Поиск товара"
-          value={query}
-          onValueChange={setQuery}
-          sx={{ minWidth: { md: 260 } }}
-        />
+        <Box sx={{ width: "100%", maxWidth: { md: 300 }, minWidth: 0 }}>
+          <JacoSelect
+            label="Город"
+            options={cities}
+            value={cityId}
+            allowNone={false}
+            onChange={(event) => setCityId(event.target.value)}
+          />
+        </Box>
+        <Box sx={{ width: "100%", maxWidth: { md: 300 }, minWidth: 0 }}>
+          <JacoSearchField
+            minLength={1}
+            label="Поиск товара"
+            value={query}
+            onValueChange={setQuery}
+            sx={{ width: "100%" }}
+          />
+        </Box>
       </Stack>
       <Typography
         variant="body2"
@@ -370,20 +376,28 @@ export default function CompetitorCatalogTree({ api, onError }) {
       >
         {selected && (
           <>
-            <Typography
-              variant="body2"
-              sx={{ mb: 1 }}
+            <Stack
+              direction="row"
+              spacing={2}
+              sx={{ alignItems: "center", mb: 2 }}
             >
-              JACO: {Number(selected.price) > 0 ? `${selected.price} ₽` : "цена не установлена"} ·{" "}
-              {selected.weight || "вес не указан"}
-            </Typography>
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              sx={{ mb: 2 }}
-            >
-              {selected.composition || "Состав не указан"}
-            </Typography>
+              <JacoCatalogItemImage item={selected} />
+              <Box sx={{ minWidth: 0 }}>
+                <Typography
+                  variant="body2"
+                  sx={{ mb: 1 }}
+                >
+                  JACO: {Number(selected.price) > 0 ? `${selected.price} ₽` : "цена не установлена"}{" "}
+                  · {selected.weight || "вес не указан"}
+                </Typography>
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                >
+                  {selected.composition || "Состав не указан"}
+                </Typography>
+              </Box>
+            </Stack>
             {detail === null ? (
               <CircularProgress size={24} />
             ) : (
@@ -427,12 +441,14 @@ export default function CompetitorCatalogTree({ api, onError }) {
                                   : "Требует проверки"}
                               </TableCell>
                               <TableCell>
-                                <JacoButton
-                                  variant="text"
-                                  onClick={() => setHistoryOffer(link)}
-                                >
-                                  История цен
-                                </JacoButton>
+                                <Tooltip title="История цен">
+                                  <JacoIconButton
+                                    aria-label={`История цен: ${link.source}`}
+                                    onClick={() => setHistoryOffer(link)}
+                                  >
+                                    <HistoryIcon fontSize="small" />
+                                  </JacoIconButton>
+                                </Tooltip>
                               </TableCell>
                             </TableRow>
                           );
