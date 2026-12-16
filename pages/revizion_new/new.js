@@ -1,5 +1,6 @@
 import React from "react";
 
+import { JacoAlert } from "@/design-system/shared/ui";
 import Grid from "@mui/material/Grid";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
@@ -46,7 +47,6 @@ import { MySelect, MyTextInput } from "@/ui/Forms";
 
 import { evaluate } from "mathjs";
 import queryString from "query-string";
-import MyAlert from "@/ui/MyAlert";
 import { api_laravel, api_laravel_local } from "@/src/api_new";
 
 function formatDate(date) {
@@ -1231,11 +1231,11 @@ class RevizionNew_ extends React.Component {
         >
           <CircularProgress color="inherit" />
         </Backdrop>
-        <MyAlert
+        <JacoAlert
           isOpen={this.state.openAlert}
           onClose={() => this.setState({ openAlert: false })}
           status={this.state.err_status}
-          text={this.state.err_text}
+          text={this.state.err_text || (this.state.err_status ? undefined : this.state.err_text)}
         />
         <Grid
           container

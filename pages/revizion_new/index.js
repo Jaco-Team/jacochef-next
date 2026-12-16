@@ -1,4 +1,5 @@
 import React from "react";
+import { JacoSelect } from "@/design-system/shared/ui";
 import Link from "next/link";
 
 import Grid from "@mui/material/Grid";
@@ -15,7 +16,7 @@ import Backdrop from "@mui/material/Backdrop";
 import CircularProgress from "@mui/material/CircularProgress";
 import Paper from "@mui/material/Paper";
 
-import { MySelect, MyAutocomplite2 } from "@/ui/Forms";
+import { MyAutocomplite2 } from "@/ui/Forms";
 
 import queryString from "query-string";
 import { api_laravel, api_laravel_local } from "@/src/api_new";
@@ -265,7 +266,7 @@ class Revizion_ extends React.Component {
               sm: 4,
             }}
           >
-            <MySelect
+            <JacoSelect
               is_none={false}
               data={this.state.points}
               value={this.state.point}
@@ -279,7 +280,7 @@ class Revizion_ extends React.Component {
               sm: 4,
             }}
           >
-            <MySelect
+            <JacoSelect
               is_none={false}
               data={this.state.revList}
               value={this.state.chooseRev}
