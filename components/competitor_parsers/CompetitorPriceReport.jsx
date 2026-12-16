@@ -409,7 +409,7 @@ export default function CompetitorPriceReport({ api, onError, canExport = false 
           }}
         />
       </Box>
-      <Box sx={{ flex: 1, minWidth: { md: 180 } }}>
+      <Box sx={{ flex: 1, minWidth: { md: 264 } }}>
         <JacoAutocomplete
           multiple
           disableCloseOnSelect
