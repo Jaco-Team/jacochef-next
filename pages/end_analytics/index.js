@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { JacoAlert, JacoDatePicker, JacoTextInput } from "@/design-system/shared/ui";
 import Grid from "@mui/material/Grid";
 import Table from "@mui/material/Table";
 import TableHead from "@mui/material/TableHead";
@@ -28,11 +29,10 @@ import { styled } from "@mui/material/styles";
 import { api_laravel_local, api_laravel } from "@/src/api_new";
 import CityCafeAutocomplete2 from "@/ui/CityCafeAutocomplete2";
 import dayjs from "dayjs";
-import { MyAutocomplite, MyDatePickerNew, MyTextInput } from "@/ui/Forms";
+import { MyAutocomplite } from "@/ui/Forms";
 import DeleteIcon from "@mui/icons-material/Delete";
 import SearchIcon from "@mui/icons-material/Search";
 import ViewColumnIcon from "@mui/icons-material/ViewColumn";
-import MyAlert from "@/ui/MyAlert";
 import handleUserAccess from "@/src/helpers/access/handleUserAccess";
 import EndAnalyticsColumnsDialog from "@/components/end_analytics/EndAnalyticsColumnsDialog";
 import AiAnalystTab, {
@@ -2542,11 +2542,11 @@ function EndPage() {
       >
         <CircularProgress color="inherit" />
       </Backdrop>
-      <MyAlert
+      <JacoAlert
         isOpen={openAlert}
         onClose={() => setOpenAlert(false)}
         status={errStatus}
-        text={errText}
+        text={errText || (errStatus ? undefined : errText)}
       />
       <EndAnalyticsColumnsDialog
         open={columnsDialogOpen}
@@ -2593,7 +2593,7 @@ function EndPage() {
             sx={{ mb: 3 }}
           >
             <Grid size={{ xs: 12, sm: 3 }}>
-              <MyDatePickerNew
+              <JacoDatePicker
                 label="Дата расхода"
                 customActions={true}
                 value={dayjs(customCostForm.date)}
@@ -2603,7 +2603,7 @@ function EndPage() {
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 3 }}>
-              <MyTextInput
+              <JacoTextInput
                 isDecimalMask
                 decimalScale={2}
                 slotProps={{ htmlInput: { inputMode: "decimal" } }}
@@ -2653,7 +2653,7 @@ function EndPage() {
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 3 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Комментарий"
                 value={customCostForm.comment}
                 func={({ target }) => setCustomCostField("comment", target?.value)}
@@ -2934,7 +2934,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyDatePickerNew
+                  <JacoDatePicker
                     label="Дата от"
                     customActions={true}
                     value={dayjs(form.dateStart)}
@@ -2945,7 +2945,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyDatePickerNew
+                  <JacoDatePicker
                     label="Дата до"
                     customActions={true}
                     value={dayjs(form.dateEnd)}
@@ -2956,7 +2956,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="UTM Source"
                     value={form.src_source}
                     func={({ target }) => setField("src_source", target?.value)}
@@ -2966,7 +2966,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="UTM Medium"
                     value={form.src_medium}
                     func={({ target }) => setField("src_medium", target?.value)}
@@ -2976,7 +2976,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="UTM Campaign"
                     value={form.src_campaign}
                     func={({ target }) => setField("src_campaign", target?.value)}
@@ -2986,7 +2986,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="UTM Content"
                     value={form.src_content}
                     func={({ target }) => setField("src_content", target?.value)}
@@ -2996,7 +2996,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="UTM Term"
                     value={form.src_term}
                     func={({ target }) => setField("src_term", target?.value)}
@@ -3006,7 +3006,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     type="number"
                     label="Заказов от"
                     value={form.orderStart}
@@ -3016,7 +3016,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     type="number"
                     label="Заказов до"
                     value={form.orderEnd}
@@ -3026,7 +3026,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     type="number"
                     label="Стоимость заказа от"
                     value={form.payOrderStart}
@@ -3036,7 +3036,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     type="number"
                     label="Стоимость заказа до"
                     value={form.payOrderEnd}
@@ -3046,7 +3046,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     type="number"
                     label="ROI"
                     value={form.roi}
