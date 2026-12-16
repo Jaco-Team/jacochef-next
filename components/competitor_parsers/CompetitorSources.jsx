@@ -60,6 +60,7 @@ export default function CompetitorSources({
   const [searchResetKey, setSearchResetKey] = useState(0);
 
   const updateSource = async (source, patch) => {
+    if (!canEdit) return;
     setSaving(source.code);
     try {
       const res = await api("update_source_settings", {

@@ -62,6 +62,7 @@ export default function CompetitorParsersPage() {
       });
       document.title = nextModuleName;
     } catch (error) {
+      setData({ access: null });
       showAlert?.(error?.message || "Ошибка");
     } finally {
       setLoading(false);
@@ -102,17 +103,14 @@ export default function CompetitorParsersPage() {
   }, [tab, sourceJobs]);
 
   const canAccess = useCallback(
-    (key) => {
-      if (!access || Object.keys(access).length === 0) return true;
-      const { userCan } = handleUserAccess(access);
-      return userCan("access", key);
-    },
+    (key, action = "edit") => handleUserAccess(access).userCan(action, key),
     [access],
   );
 
-  const canRun = canAccess("run") || canAccess("sources") || canAccess("settings");
-  const canExport = canAccess("export") || canAccess("sources") || canAccess("settings");
-  const canViewItems = canAccess("view_items") || canAccess("sources") || canAccess("settings");
+  const canRun = canAccess("run");
+  const canExport = canAccess("export");
+  const canViewItems = canAccess("view_items", "view");
+  const canMatch = canAccess("match");
   const filteredSources = sources.filter((source) => {
     if (filters.enabled_only && !source.is_enabled) return false;
     if (
@@ -133,6 +131,7 @@ export default function CompetitorParsersPage() {
   });
 
   const runSource = async (sourceCode) => {
+    if (!canRun) return;
     setLoading(true);
     try {
       const res = await api_laravel("run", { source_code: sourceCode, debug: false });
@@ -148,6 +147,7 @@ export default function CompetitorParsersPage() {
   };
 
   const exportSource = async (source) => {
+    if (!canExport) return;
     const run = source?.catalog_run || source?.last_good_run;
     if (!run?.snapshot_date) {
       showAlert?.("Нет пригодного снимка для экспорта");
@@ -172,6 +172,7 @@ export default function CompetitorParsersPage() {
   };
 
   const exportAll = async () => {
+    if (!canExport) return;
     setLoading(true);
     try {
       await downloadCatalogWorkbook(
@@ -302,7 +303,7 @@ export default function CompetitorParsersPage() {
             ]}
           />
         </Grid>
-        {tab === "competitors" && (
+        {canViewItems && tab === "competitors" && (
           <Grid
             size={12}
             sx={tabContentSx}
@@ -314,7 +315,7 @@ export default function CompetitorParsersPage() {
             />
           </Grid>
         )}
-        {tab === "ads" && (
+        {canViewItems && tab === "ads" && (
           <Grid
             size={12}
             sx={tabContentSx}
@@ -328,30 +329,33 @@ export default function CompetitorParsersPage() {
             />
           </Grid>
         )}
-        {tab === "comparison" && (
+        {canViewItems && tab === "comparison" && (
           <Grid
             size={12}
             sx={tabContentSx}
           >
             <CompetitorPriceReport
+              canMatch={canMatch}
               canExport={canExport}
               api={api_laravel}
               onError={showAlert}
             />
           </Grid>
         )}
-        {tab === "summary" && (
+        {canViewItems && tab === "summary" && (
           <Grid
             size={12}
             sx={tabContentSx}
           >
             <CompetitorCatalogTree
+              canEdit={canAccess("sources")}
+              canMatch={canMatch}
               api={api_laravel}
               onError={showAlert}
             />
           </Grid>
         )}
-        {tab === "sources" && (
+        {canViewItems && tab === "sources" && (
           <Grid
             size={12}
             sx={tabContentSx}
@@ -375,7 +379,7 @@ export default function CompetitorParsersPage() {
               canRun={canRun}
               canExport={canExport}
               canViewItems={canViewItems}
-              canEdit={canAccess("sources") || canAccess("settings")}
+              canEdit={canAccess("sources")}
             />
           </Grid>
         )}

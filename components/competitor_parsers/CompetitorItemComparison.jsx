@@ -18,6 +18,8 @@ import {
 import { JacoAutocomplete, JacoButton, JacoIconButton, JacoModal } from "@/design-system/shared/ui";
 
 import JacoCatalogItemImage from "./JacoCatalogItemImage";
+import { portionLabel } from "./priceMatchLabels";
+
 const priceLabel = (item) =>
   item?.price != null
     ? `${item.price} ${item.currency === "RUB" ? "₽" : item.currency || "₽"}`
@@ -31,6 +33,7 @@ export default function CompetitorItemComparison({
   onError,
   onChanged,
   onHistory,
+  canMatch = false,
 }) {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -117,6 +120,7 @@ export default function CompetitorItemComparison({
   }, [api, cityId, itemId, picker, search, page]);
 
   const openPicker = (competitor) => {
+    if (!canMatch) return;
     catalogInitialized.current = false;
     setOptions([]);
     setSelection(null);
@@ -128,7 +132,7 @@ export default function CompetitorItemComparison({
   };
 
   const save = async () => {
-    if (!selection || !picker) return;
+    if (!canMatch || !selection || !picker) return;
     setSaving(true);
     try {
       const res = await api("set_manual_match", {
@@ -137,6 +141,7 @@ export default function CompetitorItemComparison({
         source_id: picker.source_id,
         snapshot_item_id: selection.id,
         expected_match_id: expectedMatchId,
+        snapshot_reference: selection.snapshot_reference,
       });
       if (!res?.st)
         throw new Error(res?.message || res?.text || "Не удалось сохранить сопоставление");
@@ -205,7 +210,7 @@ export default function CompetitorItemComparison({
                         "Не выбран"
                       )}
                     </TableCell>
-                    <TableCell>{offer?.weight || "—"}</TableCell>
+                    <TableCell>{portionLabel(offer)}</TableCell>
                     <TableCell align="right">
                       {offer ? (
                         <Tooltip title={`Снимок: ${offer.snapshot_date || "—"}`}>
@@ -251,7 +256,7 @@ export default function CompetitorItemComparison({
                             <span>
                               <JacoIconButton
                                 aria-label={`Изменить аналог: ${competitor.source_name}`}
-                                disabled={!competitor.can_select}
+                                disabled={!canMatch || !competitor.can_select}
                                 onClick={() => openPicker(competitor)}
                               >
                                 <EditOutlinedIcon fontSize="small" />
@@ -266,7 +271,7 @@ export default function CompetitorItemComparison({
                               <JacoButton
                                 compact
                                 tone="secondary"
-                                disabled={!competitor.can_select}
+                                disabled={!canMatch || !competitor.can_select}
                                 onClick={() => openPicker(competitor)}
                               >
                                 Выбрать
@@ -306,7 +311,7 @@ export default function CompetitorItemComparison({
             </JacoButton>
             <JacoButton
               loading={saving}
-              disabled={!selection || catalogLoading}
+              disabled={!canMatch || saving || !selection || catalogLoading}
               onClick={save}
             >
               {expectedMatchId != null ? "Заменить аналог" : "Сохранить"}
@@ -350,7 +355,7 @@ export default function CompetitorItemComparison({
               color="text.secondary"
               sx={{ mt: 0.5 }}
             >
-              Вес: {selection.weight || "—"}
+              Вес: {portionLabel(selection)}
             </Typography>
             {selection.comparison_eligibility?.reasons?.length > 0 && (
               <Typography

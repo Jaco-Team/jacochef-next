@@ -70,7 +70,7 @@ function descendants(node) {
   return [...node.items, ...node.children.flatMap(descendants)];
 }
 
-function CategoryNode({ node, query, busy, onToggle, onOpen, depth = 0 }) {
+function CategoryNode({ node, query, busy, canEdit, onToggle, onOpen, depth = 0 }) {
   const [expanded, setExpanded] = useState(false);
   const all = useMemo(() => descendants(node), [node]);
   const visibleItems = node.items.filter((item) =>
@@ -94,7 +94,7 @@ function CategoryNode({ node, query, busy, onToggle, onOpen, depth = 0 }) {
         <JacoCheckbox
           checked={all.length > 0 && active === all.length}
           indeterminate={active > 0 && active < all.length}
-          disabled={busy || all.length === 0}
+          disabled={!canEdit || busy || all.length === 0}
           onChange={(event) => onToggle(all, event.target.checked)}
           slotProps={{ input: { "aria-label": `Участие категории ${node.name}` } }}
         />
@@ -123,6 +123,7 @@ function CategoryNode({ node, query, busy, onToggle, onOpen, depth = 0 }) {
             node={child}
             query={query}
             busy={busy}
+            canEdit={canEdit}
             onToggle={onToggle}
             onOpen={onOpen}
             depth={depth + 1}
@@ -137,7 +138,7 @@ function CategoryNode({ node, query, busy, onToggle, onOpen, depth = 0 }) {
           >
             <JacoCheckbox
               checked={item.target_active !== false}
-              disabled={busy}
+              disabled={!canEdit || busy}
               onChange={(event) => onToggle([item], event.target.checked)}
               slotProps={{ input: { "aria-label": `Участие товара ${item.name}` } }}
             />
@@ -166,7 +167,7 @@ function CategoryNode({ node, query, busy, onToggle, onOpen, depth = 0 }) {
   );
 }
 
-export default function CompetitorCatalogTree({ api, onError }) {
+export default function CompetitorCatalogTree({ api, onError, canEdit = false, canMatch = false }) {
   const [cities, setCities] = useState([]);
   const [cityId, setCityId] = useState("");
   const [items, setItems] = useState([]);
@@ -233,6 +234,7 @@ export default function CompetitorCatalogTree({ api, onError }) {
   const uncategorizedCount = tree.find((node) => node.id === "orphan")?.items.length || 0;
 
   const toggle = async (selection, active) => {
+    if (!canEdit) return;
     const changed = selection.filter((item) => (item.target_active !== false) !== active);
     if (!changed.length) return;
     const previous = items;
@@ -293,7 +295,7 @@ export default function CompetitorCatalogTree({ api, onError }) {
   };
 
   const reviewProposal = async (proposalId, decision) => {
-    if (!selected) return;
+    if (!canMatch || !selected) return;
     setBusy(true);
     try {
       const res = await api("review_match", { proposal_id: proposalId, decision });
@@ -354,6 +356,7 @@ export default function CompetitorCatalogTree({ api, onError }) {
           {tree.map((node) => (
             <CategoryNode
               key={node.id}
+              canEdit={canEdit}
               node={node}
               query={query.toLocaleLowerCase("ru")}
               busy={busy}
@@ -490,14 +493,14 @@ export default function CompetitorCatalogTree({ api, onError }) {
                           </Typography>
                         </Box>
                         <JacoButton
-                          disabled={busy || !proposal.is_current}
+                          disabled={!canMatch || busy || !proposal.is_current}
                           onClick={() => reviewProposal(proposal.id, "confirm")}
                         >
                           Подтвердить
                         </JacoButton>
                         <JacoButton
                           variant="outlined"
-                          disabled={busy}
+                          disabled={!canMatch || busy}
                           onClick={() => reviewProposal(proposal.id, "reject")}
                         >
                           Отклонить
