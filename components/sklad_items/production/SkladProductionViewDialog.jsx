@@ -5,7 +5,6 @@ import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import {
-  Alert,
   Chip,
   DialogContent,
   Grid,
@@ -22,7 +21,7 @@ import {
 import Tab from "@mui/material/Tab";
 import TabContext from "@mui/lab/TabContext";
 import TabPanel from "@mui/lab/TabPanel";
-import { JacoModal } from "@/design-system/shared/ui";
+import { JacoAlert, JacoModal } from "@/design-system/shared/ui";
 import { SkladEmbeddedHistoryTable } from "../history/SkladEmbeddedHistoryTable";
 import { formatDateRangeRU } from "../formatDateRangeRU";
 import SkladInfoField from "../ui/SkladInfoField";
@@ -91,12 +90,12 @@ export default function SkladProductionViewDialog({
     >
       <DialogContent dividers>
         {loading ? (
-          <Alert
+          <JacoAlert
             severity="info"
             sx={{ borderRadius: 2 }}
           >
             Загружаем детальную карточку.
-          </Alert>
+          </JacoAlert>
         ) : (
           <TabContext value={tab}>
             <Tabs

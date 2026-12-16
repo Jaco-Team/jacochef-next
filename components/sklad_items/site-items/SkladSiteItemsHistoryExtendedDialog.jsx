@@ -4,7 +4,6 @@ import CloseIcon from "@mui/icons-material/Close";
 import NavigateBeforeIcon from "@mui/icons-material/NavigateBefore";
 import NavigateNextIcon from "@mui/icons-material/NavigateNext";
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -29,7 +28,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { JacoSelect } from "@/design-system/shared/ui";
+import { JacoAlert, JacoSelect } from "@/design-system/shared/ui";
 
 import { SkladEmbeddedImageHistoryTable } from "../history/SkladEmbeddedHistoryTable";
 import SkladHistoryChangeSummary from "../history/SkladHistoryChangeSummary";
@@ -568,10 +567,10 @@ export default function SkladSiteItemsHistoryDialog({
       </DialogTitle>
       <DialogContent sx={{ p: { xs: 1.25, md: 2.5 }, bgcolor: "#FAFAFA" }}>
         {!sourceRows.length ? (
-          <Alert severity="info">История изменений отсутствует.</Alert>
+          <JacoAlert severity="info">История изменений отсутствует.</JacoAlert>
         ) : (
           <Stack spacing={2}>
-            {error ? <Alert severity="error">{error}</Alert> : null}
+            {error ? <JacoAlert severity="error">{error}</JacoAlert> : null}
             <Paper
               variant="outlined"
               sx={{ borderColor, borderRadius: 2.5, overflow: "hidden", boxShadow: "none" }}
@@ -897,7 +896,7 @@ export default function SkladSiteItemsHistoryDialog({
                     onlyChanges={onlyChanges}
                   />
                 ) : (
-                  <Alert severity="info">Полный снимок выбранной версии недоступен.</Alert>
+                  <JacoAlert severity="info">Полный снимок выбранной версии недоступен.</JacoAlert>
                 )}
               </Box>
             </Box>

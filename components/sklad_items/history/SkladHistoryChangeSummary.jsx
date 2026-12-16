@@ -1,6 +1,7 @@
 "use client";
 
-import { Alert, Typography } from "@mui/material";
+import { Typography } from "@mui/material";
+import { JacoAlert } from "@/design-system/shared/ui";
 import HistoryLog from "@/ui/history/HistoryLog";
 import { revisionSavedAt } from "./revisionSavedAt.mjs";
 
@@ -17,7 +18,7 @@ export default function SkladHistoryChangeSummary({ row, changes, hasPrevious, r
     );
   }
   if (!changes.length) {
-    return <Alert severity="info">В доступных полях изменений не найдено.</Alert>;
+    return <JacoAlert severity="info">В доступных полях изменений не найдено.</JacoAlert>;
   }
   const diff = Object.fromEntries(changes.map(({ label, from, to }) => [label, { from, to }]));
   return (
