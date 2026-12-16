@@ -47,13 +47,13 @@ export function isCartProgress(progress) {
 
 const shortDate = value => value?.replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}):\d{2}$/, "$3.$2.$1 $4");
 
-export function CartProgress({ progress, title = "Ход A/B-теста корзины" }) {
+export function CartProgress({ progress, title = "Ход A/B-теста корзины", stoppedNote = "Вместо него идёт A/B/C/D-тест порядка ленты." }) {
   const start = shortDate(progress.started_at);
   const stop = typeof progress.stopped_at === "string" && dateTime.test(progress.stopped_at) ? shortDate(progress.stopped_at) : null;
   return (
     <SectionCard title={title} note={start && (stop ? `С ${start} по ${stop} по Самаре` : `С ${start} по Самаре`)}>
       <Stack spacing={0.75}>
-        {stop && <Box sx={{ fontWeight: 700 }}>Тест остановлен {stop}: вместо него идёт A/B/C/D-тест порядка ленты.</Box>}
+        {stop && <Box sx={{ fontWeight: 700 }}>Тест остановлен {stop}. {stoppedNote}</Box>}
         <Box>Завершено заказов — {formatNumber(progress.completed_orders)} из {formatNumber(progress.target_orders)}</Box>
         <Box>Полных дней с первого участия — {formatNumber(progress.elapsed_days)} из {formatNumber(progress.target_days)}</Box>
         <Box>{progress.targets_reached ? "Достигнуты оба ориентира для оценки результата." : "Для оценки результата нужны оба ориентира."}</Box>

@@ -47,6 +47,8 @@ test("opens the four-group test from the page and compares every order with the 
   expect(screen.queryByRole("button", { name: "Сегодня" })).not.toBeInTheDocument();
   expect(screen.getAllByText("B · По ожидаемой выручке")).toHaveLength(2);
   expect(screen.getAllByText("A · Текущий порядок")).toHaveLength(1);
+  expect(screen.getAllByText("D · Дорогие выше")).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: "Открыть предыдущий тест" })).not.toBeInTheDocument();
 
   const listRow = screen.getAllByText("Выручка из ленты на посетителя")[0].closest("tr");
   expect(listRow).toHaveTextContent(/\+15,00\s₽ \(\+150,00\s%\)/);
@@ -116,6 +118,36 @@ test("requests the AI comment for this test and shows a verdict for each group",
   expect(screen.getByText("B — лучше")).toBeInTheDocument();
   expect(screen.getByText("C — пока не ясно")).toBeInTheDocument();
   expect(screen.getByText("D — хуже")).toBeInTheDocument();
+});
+
+test("keeps the active and archived D labels and AI requests separate", async () => {
+  api.mockReset();
+  const current = { ...report, experiment: "cart_ranking_v3" };
+  const archived = { ...report, progress: { ...report.progress, stopped_at: "2026-12-14 17:00:00" } };
+  api.mockImplementation(async (method, params) => {
+    if (method === "get_cart_ranking_experiment") return { st: true, report: params.experiment ? archived : current };
+    return { st: false, text: "Комментарий недоступен" };
+  });
+  renderWithProviders(<CartRankingTab />);
+  expect(await screen.findAllByText("D · По покупкам из ленты")).toHaveLength(2);
+  expect(screen.getByText(/D сохраняет состав и первую позицию A/)).toHaveTextContent("порядок учитывает выручку");
+  expect(screen.queryByText(/сначала идут дорогие/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Получить комментарий ИИ" }));
+  expect(await screen.findByText("Комментарий недоступен")).toBeInTheDocument();
+  expect(api).toHaveBeenCalledWith("get_cart_recommendation_comment", { experiment: "cart_ranking_v3" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Открыть предыдущий тест" }));
+  expect(await screen.findAllByText("D · Дорогие выше")).toHaveLength(2);
+  expect(api).toHaveBeenCalledWith("get_cart_ranking_experiment", { experiment: "cart_ranking_v2" });
+  expect(screen.getByText(/Тест остановлен 14\.12\.2026 17:00/)).toHaveTextContent("изменился алгоритм группы D");
+  expect(screen.queryByText("Комментарий недоступен")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Получить комментарий ИИ" }));
+  expect(await screen.findByText("Комментарий недоступен")).toBeInTheDocument();
+  expect(api).toHaveBeenCalledWith("get_cart_recommendation_comment", { experiment: "cart_ranking_v2" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Вернуться к текущему тесту" }));
+  expect(await screen.findAllByText("D · По покупкам из ленты")).toHaveLength(2);
+  expect(api).toHaveBeenLastCalledWith("get_cart_ranking_experiment", {});
 });
 
 test("warns when the groups fill unevenly and waits for enough participants", async () => {
