@@ -1,5 +1,6 @@
 "use client";
 
+import { JacoTextInput } from "@/design-system/shared/ui";
 import { useMemo, useState } from "react";
 import DownloadIcon from "@mui/icons-material/Download";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
@@ -28,7 +29,6 @@ import {
 import useSortTable from "@/src/hooks/useSortTable";
 import { useConfirm } from "@/src/hooks/useConfirm";
 import FileTypeIcon from "@/ui/FileTypeIcon";
-import { MyTextInput } from "@/ui/Forms";
 import { getDeclarationDisplayFilename } from "../declarationFileName";
 import useVendorDocumentsView from "../useVendorDocumentsView";
 import useVendorsStore from "../useVendorsStore";
@@ -424,7 +424,7 @@ export default function TabDocuments({
           direction={{ xs: "column", sm: "row" }}
           spacing={1}
         >
-          <MyTextInput
+          <JacoTextInput
             type="search"
             label="Поиск по названию"
             value={documentsFilter}

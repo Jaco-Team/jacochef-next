@@ -1,10 +1,11 @@
 "use client";
 
+import { JacoDatePicker } from "@/design-system/shared/ui";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button, DialogActions, DialogContent, Stack, Typography } from "@mui/material";
 import dayjs from "dayjs";
-import { MyAutocomplite, MyDatePickerNew } from "@/ui/Forms";
+import { MyAutocomplite } from "@/ui/Forms";
 import MyModal from "@/ui/MyModal";
 import useVendorDetailsStore from "./useVendorDetailsStore";
 import useVendorDocumentsView from "./useVendorDocumentsView";
@@ -81,7 +82,7 @@ export default function ModalAddDeclaration({ open, onClose, onSubmit }) {
           </Stack>
 
           {docModalFile ? (
-            <MyDatePickerNew
+            <JacoDatePicker
               size="small"
               label="Действует до"
               required

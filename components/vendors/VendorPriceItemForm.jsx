@@ -1,7 +1,8 @@
 "use client";
 
+import { JacoTextInput } from "@/design-system/shared/ui";
 import { Box, Button, Grid, Stack, Typography } from "@mui/material";
-import { MySelect, MyTextInput } from "@/ui/Forms";
+import { MySelect } from "@/ui/Forms";
 import { formatUnitPriceLabel } from "./vendorItemPriceUtils";
 
 export default function VendorPriceItemForm({
@@ -45,7 +46,7 @@ export default function VendorPriceItemForm({
         }}
       >
         <Grid size={{ xs: 12, md: 4 }}>
-          <MyTextInput
+          <JacoTextInput
             label="Цена за упаковку, ₽"
             value={draft.full_price}
             func={onDraftChange("full_price")}

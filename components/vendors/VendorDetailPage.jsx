@@ -1,10 +1,10 @@
 "use client";
 
+import { JacoAlert } from "@/design-system/shared/ui";
 import { useCallback, useState } from "react";
 import { useRouter } from "next/router";
 import { useShallow } from "zustand/react/shallow";
 import {
-  Alert,
   Backdrop,
   Box,
   Button,
@@ -26,7 +26,6 @@ import SummarizeOutlinedIcon from "@mui/icons-material/SummarizeOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import { useConfirm } from "@/src/hooks/useConfirm";
-import MyAlert from "@/ui/MyAlert";
 import TabPanel from "@/ui/TabPanel/TabPanel";
 import a11yProps from "@/ui/TabPanel/a11yProps";
 import TabInfo from "./tabs/TabInfo";
@@ -164,10 +163,10 @@ export default function VendorDetailPage() {
       >
         <CircularProgress />
       </Backdrop>
-      <MyAlert
+      <JacoAlert
         isOpen={isAlert}
         status={alertStatus}
-        text={alertMessage}
+        text={alertStatus ? alertMessage || undefined : alertMessage}
         onClose={closeAlert}
       />
       <ConfirmDialog />
@@ -349,7 +348,7 @@ export default function VendorDetailPage() {
             </Box>
 
             {!isLoading && !vendor ? (
-              <Alert severity="error">Поставщик не найден или не загрузился.</Alert>
+              <JacoAlert severity="error">Поставщик не найден или не загрузился.</JacoAlert>
             ) : (
               <>
                 <TabPanel

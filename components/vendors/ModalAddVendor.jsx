@@ -1,11 +1,11 @@
 "use client";
 
+import { JacoAlert } from "@/design-system/shared/ui";
 import { useEffect, useState } from "react";
 import { Button, DialogActions, DialogContent, Stack } from "@mui/material";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import useApi from "@/src/hooks/useApi";
 import useMyAlert from "@/src/hooks/useMyAlert";
-import MyAlert from "@/ui/MyAlert";
 import MyModal from "@/ui/MyModal";
 import useVendorAccess from "./useVendorAccess";
 import useVendorsStore from "./useVendorsStore";
@@ -174,10 +174,10 @@ export default function ModalAddVendor({ onSaved }) {
         </DialogActions>
       </MyModal>
 
-      <MyAlert
+      <JacoAlert
         isOpen={isAlert}
         status={alertStatus}
-        text={alertMessage}
+        text={alertStatus ? alertMessage || undefined : alertMessage}
         onClose={closeAlert}
       />
     </>

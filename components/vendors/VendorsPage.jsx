@@ -1,5 +1,6 @@
 "use client";
 
+import { JacoAlert, JacoTextInput } from "@/design-system/shared/ui";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import {
@@ -27,11 +28,10 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
-import { MySelect, MyTextInput } from "@/ui/Forms";
+import { MySelect } from "@/ui/Forms";
 import useApi from "@/src/hooks/useApi";
 import useMyAlert from "@/src/hooks/useMyAlert";
 import { useConfirm } from "@/src/hooks/useConfirm";
-import MyAlert from "@/ui/MyAlert";
 import ModalAddVendor from "./ModalAddVendor";
 import useVendorAccess from "./useVendorAccess";
 import useVendorsStore from "./useVendorsStore";
@@ -359,10 +359,10 @@ function VendorsPage() {
 
       <ModalAddVendor onSaved={setVendors} />
 
-      <MyAlert
+      <JacoAlert
         isOpen={isAlert}
         status={alertStatus}
-        text={alertMessage}
+        text={alertStatus ? alertMessage || undefined : alertMessage}
         onClose={closeAlert}
       />
 
@@ -399,7 +399,7 @@ function VendorsPage() {
             is_none={false}
             sx={{ minWidth: 180, maxWidth: { xs: "auto", sm: 300 } }}
           />
-          <MyTextInput
+          <JacoTextInput
             type="search"
             label="Поиск по названию или ИНН"
             value={search}

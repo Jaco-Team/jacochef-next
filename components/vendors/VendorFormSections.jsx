@@ -1,5 +1,6 @@
 "use client";
 
+import { JacoTextInput } from "@/design-system/shared/ui";
 import { Fragment } from "react";
 import {
   Button,
@@ -13,7 +14,7 @@ import {
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
-import { MyAutocomplite, MyCheckBox, MyTextInput } from "@/ui/Forms";
+import { MyAutocomplite, MyCheckBox } from "@/ui/Forms";
 import { createEmptyMail, getPointOptions } from "./vendorFormUtils";
 
 export function VendorMainSection({
@@ -42,14 +43,14 @@ export function VendorMainSection({
             spacing={2}
           >
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Наименование"
                 value={vendor.name}
                 func={(event) => onVendorChange("name", event.target.value)}
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Мин. сумма заказа"
                 value={vendor.min_price}
                 isDecimalMask
@@ -57,7 +58,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={12}>
-              <MyTextInput
+              <JacoTextInput
                 label="Описание"
                 value={vendor.text}
                 func={(event) => onVendorChange("text", event.target.value)}
@@ -66,7 +67,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="ИНН"
                 value={vendor.inn}
                 func={(event) => onVendorChange("inn", event.target.value)}
@@ -74,7 +75,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="ОГРН"
                 value={vendor.ogrn}
                 func={(event) => onVendorChange("ogrn", event.target.value)}
@@ -82,7 +83,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="БИК"
                 value={vendor.bik}
                 func={(event) => onVendorChange("bik", event.target.value)}
@@ -90,7 +91,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Расчетный счет"
                 value={vendor.rc}
                 func={(event) => onVendorChange("rc", event.target.value)}
@@ -98,7 +99,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Телефон"
                 value={vendor.phone}
                 func={(event) => onVendorChange("phone", event.target.value)}
@@ -106,7 +107,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={12}>
-              <MyTextInput
+              <JacoTextInput
                 label="Юридический адрес"
                 value={vendor.addr}
                 func={(event) => onVendorChange("addr", event.target.value)}
@@ -256,14 +257,14 @@ export function VendorPointMailsSection({
                   />
                 </Grid>
                 <Grid size={{ xs: 12, md: 4 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="Email"
                     value={mail.mail}
                     func={(event) => onMailChange(index, "mail", event.target.value)}
                   />
                 </Grid>
                 <Grid size={{ xs: 10, md: 3 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="Комментарий"
                     value={mail.comment}
                     func={(event) => onMailChange(index, "comment", event.target.value)}

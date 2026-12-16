@@ -1,5 +1,6 @@
 "use client";
 
+import { JacoAlert, JacoTextInput } from "@/design-system/shared/ui";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import dayjs from "dayjs";
 import {
@@ -40,8 +41,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import InfoIcon from "@mui/icons-material/Info";
 import { useConfirm } from "@/src/hooks/useConfirm";
 import useApi from "@/src/hooks/useApi";
-import MyAlert from "@/ui/MyAlert";
-import { MyAutocomplite, MySelect, MyTextInput } from "@/ui/Forms";
+import { MyAutocomplite, MySelect } from "@/ui/Forms";
 import FileTypeIcon from "@/ui/FileTypeIcon";
 import {
   getDeclarationDisplayFilename,
@@ -333,11 +333,11 @@ export default function TabProducts({
         <CircularProgress />
       </Backdrop>
       <ConfirmDialog />
-      <MyAlert
+      <JacoAlert
         isOpen={isAlert}
         onClose={closeAlert}
         status={alertStatus}
-        text={alertMessage}
+        text={alertStatus ? alertMessage || undefined : alertMessage}
       />
       <VendorPriceEditDialog
         open={Boolean(editingItemId)}
@@ -436,7 +436,7 @@ export default function TabProducts({
               spacing={2}
             >
               <Grid size={{ xs: 12, sm: 5 }}>
-                <MyTextInput
+                <JacoTextInput
                   type="search"
                   label="Поиск по названию"
                   value={productSearch}

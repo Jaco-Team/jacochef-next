@@ -1,9 +1,10 @@
 "use client";
 
+import { JacoDatePicker } from "@/design-system/shared/ui";
 import { useEffect, useState } from "react";
 import { Button, DialogActions, DialogContent, Stack } from "@mui/material";
 import dayjs from "dayjs";
-import { MyAutocomplite, MyDatePickerNew } from "@/ui/Forms";
+import { MyAutocomplite } from "@/ui/Forms";
 import MyModal from "@/ui/MyModal";
 
 export default function DeclarationEditDialog({
@@ -69,7 +70,7 @@ export default function DeclarationEditDialog({
     >
       <DialogContent>
         <Stack spacing={2}>
-          <MyDatePickerNew
+          <JacoDatePicker
             size="small"
             label="Действует до"
             required
