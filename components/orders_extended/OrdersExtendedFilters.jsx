@@ -6,7 +6,8 @@ import { Button, CircularProgress, Grid, IconButton, Paper, Stack, Tooltip } fro
 
 import CityCafeAutocomplete2 from "@/ui/CityCafeAutocomplete2";
 import ExcelIcon from "@/ui/ExcelIcon";
-import { MyAutocomplite, MyCheckBox, MyDatePickerNew, MyTextInput } from "@/ui/Forms";
+import { MyAutocomplite, MyCheckBox } from "@/ui/Forms";
+import { JacoDatePicker, JacoTextInput } from "@/design-system/shared/ui";
 import {
   DELIVERY_STATUS_OPTIONS,
   ERROR_STATUS_OPTIONS,
@@ -69,7 +70,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyDatePickerNew
+            <JacoDatePicker
               label="Дата от"
               value={filters.date_start_true}
               maxDate={filters.date_end_true ? dayjs(filters.date_end_true) : dayjs()}
@@ -77,7 +78,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyDatePickerNew
+            <JacoDatePicker
               label="Дата до"
               value={filters.date_end_true}
               minDate={filters.date_start_true ? dayjs(filters.date_start_true) : undefined}
@@ -86,7 +87,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Заказов за период от"
               type="number"
               min={0}
@@ -95,7 +96,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Заказов за период до"
               type="number"
               min={0}
@@ -104,7 +105,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Ср. чек от"
               type="number"
               min={0}
@@ -113,7 +114,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Ср. чек до"
               type="number"
               min={0}
@@ -122,7 +123,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Сумма заказа от"
               type="number"
               min={0}
@@ -131,7 +132,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Сумма заказа до"
               type="number"
               min={0}
@@ -194,7 +195,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Источник трафика"
               value={filters.traffic_source}
               func={(event) => onUpdateFilter("traffic_source", event)}
@@ -219,7 +220,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Промокод"
               value={filters.promo}
               disabled={Boolean(filters.no_promo)}
