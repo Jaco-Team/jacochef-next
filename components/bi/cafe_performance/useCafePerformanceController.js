@@ -279,6 +279,7 @@ export default function useCafePerformanceController() {
   const contestOrderInput = useRef(null);
   const contestOrderSignature =
     contestState.active &&
+    contestState.applied?.version_id == null &&
     !contestState.dirty &&
     contestState.detail.open &&
     contestState.detail.data &&

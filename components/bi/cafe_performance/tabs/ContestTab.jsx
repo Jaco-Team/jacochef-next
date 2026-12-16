@@ -29,6 +29,7 @@ import {
   formatContestNumber,
   formatContestWorkload,
   getContestMetrics,
+  getSamaraDate,
 } from "../contest/model";
 import ContestMeta, {
   ContestStatus,
@@ -40,6 +41,7 @@ import ContestMeta, {
   contestResultStatus,
 } from "../contest/ContestMeta";
 import ContestDetailsModal from "../components/ContestDetailsModal";
+import ContestVersions from "../contest/ContestVersions";
 import {
   KITCHEN_METRIC_HELP,
   kitchenCommonWarnings,
@@ -389,6 +391,18 @@ export default function ContestTab({ contest, onOrderOpen }) {
           />
         </Box>
       </Stack>
+      {contest.versions ? (
+        <ContestVersions
+          key={`${contest.versions.key}:${applied?.version_id ?? "live"}`}
+          contest={contest}
+        />
+      ) : applied?.version_id != null ? (
+        <Typography variant="body2">Показана сохранённая версия №{data?.meta?.version?.version ?? "—"}.</Typography>
+      ) : applied && getSamaraDate() >= "2027-01-01" ? (
+        <Typography variant="body2" color="text.secondary">
+          Чтобы открыть версии итогов, выберите одно кафе и период с 01.09 по 31.12.2026 и нажмите «Показать».
+        </Typography>
+      ) : null}
       {participants.error ? (
         <Stack spacing={1}>
           <JacoAlert severity="error">{participants.error}</JacoAlert>
@@ -717,6 +731,11 @@ export default function ContestTab({ contest, onOrderOpen }) {
                                         format={metric.format}
                                         metricKey={metric.key}
                                       />
+                                      {metric.key === "measured_orders" && row.metrics?.no_kitchen_orders > 0 && (
+                                        <Typography component="div" color="text.secondary" variant="caption">
+                                          Без приготовления — {formatContestNumber(row.metrics.no_kitchen_orders, 0)}
+                                        </Typography>
+                                      )}
                                     </TableCell>
                                   ))}
                                   <TableCell

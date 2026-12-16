@@ -220,6 +220,15 @@ export function buildContestRelativePeriod(periodType, now = new Date()) {
   };
 }
 
+export function supportsContestVersions(filters, now = new Date()) {
+  return (
+    filters?.point_list?.length === 1 &&
+    filters.date_start === CONTEST_PERIOD.date_start &&
+    filters.date_end === CONTEST_PERIOD.date_end &&
+    getSamaraDate(now) >= "2027-01-01"
+  );
+}
+
 export function validateContestFilters(filters = {}, now = new Date()) {
   if (!Array.isArray(filters.point_list) || !filters.point_list.length)
     return "Выберите хотя бы одно кафе.";
@@ -239,6 +248,8 @@ export function validateContestFilters(filters = {}, now = new Date()) {
     return "Выберите номинацию.";
   if (filters.employee_id != null && !positiveId(filters.employee_id))
     return "Некорректный сотрудник.";
+  if (filters.version_id != null && (!positiveId(filters.version_id) || !supportsContestVersions(filters, now)))
+    return "Для версии выберите одно кафе и весь период конкурса.";
   return "";
 }
 
@@ -267,6 +278,7 @@ export function buildContestPayload(
       id,
     })),
     nomination: applied.nomination,
+    ...(applied.version_id != null ? { version_id: applied.version_id } : {}),
     ...(applied.employee_id != null ? { employee_id: Number(applied.employee_id) } : {}),
     sort_by: sortBy,
     sort_dir: sortDir,
@@ -287,6 +299,7 @@ export function buildContestDetailsPayload(
     point_id: Number(employee.point_id),
     employee_id: Number(employee.employee_id),
     nomination: applied.nomination,
+    ...(applied.version_id != null ? { version_id: applied.version_id } : {}),
     ...(date ? { date } : {}),
     sort_by: "date",
     sort_dir: "asc",

@@ -506,6 +506,22 @@ test("CON-D10 courier retains source shifts without adding schedule or role-hist
   ).toBeVisible();
 });
 
+test("hourly kitchen details explain zero time only for a confirmed preorder shift", () => {
+  const data = kitchenPeriod();
+  const [confirmed, unconfirmed] = data.days[0].hours;
+  Object.assign(confirmed, { worked_sec: 0, preorder_shift_confirmed: true });
+  Object.assign(unconfirmed, { worked_sec: 0, preorder_shift_confirmed: false });
+  const { dialog } = renderDetails(data);
+  fireEvent.click(within(dialog).getByText("Состав нагрузки по этапам", { selector: "summary" }));
+  const table = within(dialog).getByRole("table", { name: "Состав нагрузки по часам" });
+  const note = within(table).getByText(/Смена подтверждена при готовке/);
+  const row = within(table).getAllByRole("row")[1];
+  const time = within(row).getAllByRole("cell").at(-1);
+  expect(time).toContainElement(note);
+  expect(time).toHaveTextContent("0 сек");
+  expect(note).toHaveTextContent("В этот час учтена только нагрузка.");
+});
+
 test("CON-D11 hourly composition groups seconds on their own line without changing zero or unknown values", () => {
   const hour = {
     ...cookHour("2026-09-01", 10, 90),
@@ -1539,6 +1555,73 @@ test.each(["quality", "manager_speed", "kitchen_load"])(
     }
   },
 );
+
+test("saved manager detail keeps full-date measurement and no-cooking sales without a live order", () => {
+  const data = managerPeriod();
+  data.meta.version = { id: 20, version: 3, cutoff_at: "2027-01-03T11:10:00+04:00" };
+  data.summary.metrics.no_kitchen_orders = 1;
+  data.days[0].no_kitchen_orders = 1;
+  const base = data.rows[0];
+  data.rows = [
+    { ...base, measurement_source: "full_dates", given_timestamp_raw: 1800, created_timestamp_raw: 85700 },
+    {
+      ...base,
+      order_id: 124,
+      order_number: "00002",
+      measurement_source: "no_kitchen",
+      over_40: null,
+      long_candidate: false,
+      handoff_seconds: null,
+      over_40_duration_seconds: null,
+    },
+  ];
+  const { dialog, onOrderOpen } = renderDetails(data, "manager_speed", { applied: { version_id: 20 } });
+  const orders = within(dialog).getByRole("table", { name: "Заказы менеджера" });
+  expect(orders).toHaveTextContent("Больше 40 минут · по полным датам");
+  expect(within(orders).getByText("Без приготовления")).toBeVisible();
+  expect(orders).not.toHaveTextContent("Нет замера");
+  expect(dialog).toHaveTextContent(/Версия №3 · данные на/);
+  expect(dialog).toHaveTextContent("Без приготовления — 1");
+  fireEvent.click(within(orders).getByRole("button", { name: "Открыть заказ 00001" }));
+  expect(onOrderOpen).not.toHaveBeenCalled();
+  expect(screen.getByText(/В графике выдача указана раньше оформления/)).toBeVisible();
+});
+
+test("manager preorders show measured durations and the server's deadline verdict", () => {
+  const data = managerPeriod();
+  const preorder = {
+    ...data.rows[0],
+    preorder: true,
+    long_candidate: true,
+    over_40_duration_seconds: 2520,
+    handoff_seconds: 2520,
+    over_40: false,
+    preorder_delta_seconds: 0,
+  };
+  data.rows = [
+    preorder,
+    { ...preorder, order_id: 124, order_number: "00002", over_40: true, preorder_delta_seconds: 1 },
+    {
+      ...preorder,
+      order_id: 125,
+      order_number: "00003",
+      over_40_duration_seconds: 2400,
+      handoff_seconds: 2400,
+      preorder_delta_seconds: 1,
+    },
+  ];
+  const { dialog, onOrderOpen } = renderDetails(data, "manager_speed");
+  const table = within(dialog).getByRole("table", { name: "Заказы менеджера" });
+  const [, onTime, late, exactLimit] = within(table).getAllByRole("row");
+  expect(onTime).toHaveTextContent("Предзаказ · вовремя, без нарушения");
+  expect(within(onTime).getAllByText("42 мин")).toHaveLength(2);
+  expect(late).toHaveTextContent("Предзаказ · нарушение");
+  expect(exactLimit).toHaveTextContent("Предзаказ · без нарушения");
+  expect(within(exactLimit).getAllByText("40 мин")).toHaveLength(2);
+  expect(table).not.toHaveTextContent("Не больше 40 минут");
+  fireEvent.click(within(onTime).getByRole("button"));
+  expect(onOrderOpen.mock.calls.at(-1)[0].managerOrder).toBe(preorder);
+});
 
 test("CON-D26 manager keeps compact order measurements and passes original evidence without schedule or raw-table noise", () => {
   const data = managerPeriod();

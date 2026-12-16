@@ -1026,11 +1026,11 @@ export const Manager = ({ pageFailure = false }) => {
     reason: "Заказов без замера: 12.",
     metrics: {
       responsible_days: 2,
-      measured_orders: 45,
+      measured_orders: 60,
       orders_over_40: 15,
-      handoff_avg_seconds: 2100,
+      handoff_avg_seconds: 2280,
       handoff_measured_days: 2,
-      handoff_measured_orders: 45,
+      handoff_measured_orders: 60,
     },
   };
   const unknown = {
@@ -1086,9 +1086,14 @@ export const Manager = ({ pageFailure = false }) => {
       order_number: "00004",
       created_at: "2026-09-02 09:00:00",
       given_at: "2026-09-02 11:00:00",
-      over_40_duration_seconds: null,
-      over_40: null,
-      handoff_seconds: null,
+      preorder_at: "2026-09-02 11:00:00",
+      first_item_started_at: "2026-09-02 10:18:00",
+      table_started_at: "2026-09-02 10:30:00",
+      measurement_started_at: "2026-09-02 10:18:00",
+      preorder_delta_seconds: 0,
+      over_40_duration_seconds: 2520,
+      over_40: false,
+      handoff_seconds: 2520,
       preorder: true,
     },
   ].map((row) => ({
@@ -1096,7 +1101,7 @@ export const Manager = ({ pageFailure = false }) => {
     responsible_id: summary.employee_id,
     preorder: false,
     ...row,
-    long_candidate: !row.preorder,
+    long_candidate: true,
     created_timestamp_raw: Date.parse(`${row.created_at.replace(" ", "T")}+04:00`) / 1000,
     given_timestamp_raw: Date.parse(`${row.given_at.replace(" ", "T")}+04:00`) / 1000,
   }));
@@ -1117,7 +1122,7 @@ export const Manager = ({ pageFailure = false }) => {
   }));
   const days = [
     { date: "2026-09-01", orders_over_40: 15, measured_orders: 30, handoff_avg_seconds: 2400 },
-    { date: "2026-09-02", orders_over_40: 0, measured_orders: 15, handoff_avg_seconds: 1800 },
+    { date: "2026-09-02", orders_over_40: 0, measured_orders: 30, handoff_avg_seconds: 2160 },
   ];
   const contest = fixture({
     applied: requested,

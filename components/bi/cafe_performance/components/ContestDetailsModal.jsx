@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Box,
   CircularProgress,
@@ -26,6 +26,7 @@ import {
 import { uiColors } from "@/design-system/shared/tokens";
 import { CP_SPACE } from "../layout";
 import SectionCard from "./SectionCard";
+import ManagerOrderEvidence from "./ManagerOrderEvidence";
 import MetricLabel from "./MetricLabel";
 import {
   contestCalculatedPeriod,
@@ -55,7 +56,12 @@ import {
   qualityPersonalIssues,
   qualityReason,
 } from "../contest/qualityPresentation";
-import { managerReason } from "../contest/managerPresentation";
+import {
+  MANAGER_METRIC_HELP,
+  managerMeasurementStatus,
+  NO_KITCHEN_HELP,
+  managerReason,
+} from "../contest/managerPresentation";
 import {
   courierPendingReason,
   courierPersonalIssues,
@@ -218,10 +224,11 @@ function managerAverageHelp(summary, meta) {
     return "В выбранном периоде нет валидных измерений отдачи. Среднее время не рассчитано.";
   const days = formatContestNumber(metrics.handoff_measured_days, 0);
   const orders = formatContestNumber(metrics.handoff_measured_orders, 0);
+  const note = "В расчёт входят и предзаказы, выданные вовремя. Показатель справочный.";
   if (meta?.manager_average === "daily_mean")
-    return `Средняя отдача рассчитана как среднее дневных средних: дней с измерениями — ${days}, заказов — ${orders}. Показатель справочный.`;
+    return `Средняя отдача рассчитана как среднее дневных средних: дней с измерениями — ${days}, заказов — ${orders}. ${note}`;
   if (meta?.manager_average === "order_weighted")
-    return `Средняя отдача рассчитана по всем валидным заказам: сумма длительностей, делённая на ${orders} заказов. Показатель справочный.`;
+    return `Средняя отдача рассчитана по всем валидным заказам: сумма длительностей, делённая на ${orders} заказов. ${note}`;
   return "Методика средней отдачи требует уточнения.";
 }
 
@@ -547,6 +554,11 @@ function DaySummary({
                     align={nomination === "courier" ? "left" : "right"}
                   >
                     {metricValue(day[column.key], column.format)}
+                    {column.key === "measured_orders" && day.no_kitchen_orders > 0 && (
+                      <Typography component="div" variant="caption" color="text.secondary">
+                        Без приготовления — {formatContestNumber(day.no_kitchen_orders, 0)}
+                      </Typography>
+                    )}
                   </TableCell>
                 ))}
                 {nomination === "kitchen_load" ? (
@@ -716,6 +728,15 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
                 ))}
                 <TableCell align="right">
                   <CookDuration value={row.worked_sec} />
+                  {row.preorder_shift_confirmed === true ? (
+                    <Typography
+                      component="div"
+                      variant="caption"
+                      color="text.secondary"
+                    >
+                      Предзаказ. Смена подтверждена при готовке. В этот час учтена только нагрузка.
+                    </Typography>
+                  ) : null}
                 </TableCell>
               </TableRow>
             ))}
@@ -842,21 +863,7 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
                   {formatContestDate(row.date)}
                 </TableCell>
                 <TableCell>
-                  {row.preorder ? (
-                    <Typography
-                      component="div"
-                      variant="body2"
-                    >
-                      Предзаказ
-                    </Typography>
-                  ) : row.long_candidate === false ? (
-                    <Typography
-                      component="div"
-                      variant="body2"
-                    >
-                      Вне расчёта
-                    </Typography>
-                  ) : row.over_40 === true || row.over_40 === false ? (
+                  {row.measurement_source !== "no_kitchen" && row.long_candidate !== false && typeof row.over_40 === "boolean" ? (
                     <Stack spacing={CP_SPACE.micro}>
                       <Typography
                         component="div"
@@ -872,7 +879,7 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
                         variant="caption"
                         color="text.secondary"
                       >
-                        {row.over_40 ? "Больше 40 минут" : "Не больше 40 минут"}
+                        {managerMeasurementStatus(row)}
                       </Typography>
                     </Stack>
                   ) : (
@@ -880,13 +887,13 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
                       component="div"
                       variant="body2"
                     >
-                      Нет замера
+                      {managerMeasurementStatus(row)}
                     </Typography>
                   )}
                 </TableCell>
                 <TableCell>
                   <CookDuration
-                    value={row.handoff_seconds}
+                    value={row.measurement_source === "no_kitchen" ? null : row.handoff_seconds}
                     responsive
                   />
                 </TableCell>
@@ -1259,7 +1266,12 @@ function ManagerSummary({ summary, warnings, calculatedPeriod, meta }) {
             summary.rank,
           ],
           ["Дней ответственным", summary.metrics?.responsible_days],
-          ["Заказы дольше 40 минут", summary.metrics?.orders_over_40],
+          [
+            "Заказы дольше 40 минут",
+            summary.metrics?.orders_over_40,
+            "integer",
+            MANAGER_METRIC_HELP.orders_over_40,
+          ],
           [
             "Среднее время отдачи",
             summary.metrics?.handoff_avg_seconds,
@@ -1268,6 +1280,11 @@ function ManagerSummary({ summary, warnings, calculatedPeriod, meta }) {
           ],
         ]}
       />
+      {summary.metrics?.no_kitchen_orders != null && (
+        <Typography variant="body2" color="text.secondary">
+          Без приготовления — {formatContestNumber(summary.metrics.no_kitchen_orders, 0)}. {NO_KITCHEN_HELP}
+        </Typography>
+      )}
       {reason || summary.rank == null ? (
         <JacoAlert severity="warning">
           <Typography
@@ -1346,12 +1363,14 @@ function CourierSummary({ summary, warnings, calculatedPeriod }) {
   );
 }
 
-export default function ContestDetailsModal({ contest, onOrderOpen }) {
+export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrder }) {
+  const [archivedOrder, setArchivedOrder] = useState(null);
   const isMobile = useMediaQuery((theme) => theme.breakpoints.down("sm"));
   const periodDetail = contest?.detail;
   const periodApplied = contest?.applied;
   const periodPointId = periodDetail?.data?.summary?.point_id ?? periodDetail?.employee?.point_id;
   const periodContext = JSON.stringify([
+    periodApplied?.version_id,
     periodApplied?.nomination,
     periodApplied?.date_start,
     periodApplied?.date_end,
@@ -1423,6 +1442,13 @@ export default function ContestDetailsModal({ contest, onOrderOpen }) {
   const { detail, applied } = contest;
   const data = detail.data;
   const nomination = applied.nomination;
+  const archived = applied.version_id != null;
+  const version = data?.meta?.version ?? contest.data?.meta?.version;
+  const onOrderOpen = !archived
+    ? openLiveOrder
+    : nomination === "manager_speed"
+      ? ({ managerOrder }) => setArchivedOrder(managerOrder)
+      : undefined;
   const hasPeriodSummary = nomination === "manager_speed" || nomination === "courier";
   const summary = data?.summary ?? (hasPeriodSummary ? detail.employee : null);
   const pointId = summary?.point_id ?? detail.employee?.point_id;
@@ -1571,6 +1597,12 @@ export default function ContestDetailsModal({ contest, onOrderOpen }) {
         aria-modal={showMobileTextClose ? true : undefined}
         aria-label={showMobileTextClose ? `Детализация: ${employeeName}` : undefined}
       >
+        {archived && (
+          <Typography variant="body2" color="text.secondary">
+            Версия №{version?.version ?? "—"}{version?.status === "draft" ? " · черновик" : ""} · данные на {contestDateTime(version?.cutoff_at)} по Самаре.
+            {" "}Текущие карточки заказов в сохранённой версии недоступны.
+          </Typography>
+        )}
         {showMobileTextClose ? (
           <JacoButton
             tone="secondary"
@@ -2179,6 +2211,16 @@ export default function ContestDetailsModal({ contest, onOrderOpen }) {
           </>
         ) : null}
       </Stack>
+      {archived && archivedOrder && rows.includes(archivedOrder) && (
+        <JacoModal
+          open
+          title={`Заказ №${archivedOrder.order_number} · версия №${version?.version}`}
+          onClose={() => setArchivedOrder(null)}
+          mobileCloseLabel="Закрыть замер"
+        >
+          <ManagerOrderEvidence order={archivedOrder} />
+        </JacoModal>
+      )}
       {nomination === "courier" && detail.date && !selectedDayOutsidePeriod ? (
         <JacoModal
           open

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import useContestVersions from "./useContestVersions";
 import {
   CONTEST_NOMINATIONS,
   buildContestDetailsPayload,
@@ -43,7 +44,13 @@ const emptyDetail = () => ({
   periodDays: [],
   ...emptyPageState(),
 });
-const snapshot = (filters, draft) => ({
+const versionFor = (filters, nomination, previous) =>
+  previous?.nomination === nomination && contestBaseKey(previous) === contestBaseKey(filters)
+    ? previous.version_id
+    : undefined;
+const catalogFor = (filters, nomination, versionId) =>
+  JSON.stringify([contestBaseKey(filters), nomination, versionId ?? null]);
+const snapshot = (filters, draft, previous) => ({
   date_start: filters.date_start,
   date_end: filters.date_end,
   point_list: (Array.isArray(filters.point_list) ? filters.point_list : []).map((point) => ({
@@ -52,6 +59,9 @@ const snapshot = (filters, draft) => ({
   })),
   nomination: draft.nomination,
   employee_id: draft.employee_id,
+  ...(versionFor(filters, draft.nomination, previous) != null
+    ? { version_id: previous.version_id }
+    : {}),
 });
 
 class ContestResponseError extends Error {}
@@ -60,17 +70,23 @@ const usesLocalRatingSort = (nomination) =>
   ["kitchen_load", "quality", "manager_speed", "courier"].includes(nomination);
 const usesFullOrderDetails = (nomination) => ["manager_speed", "courier"].includes(nomination);
 
-function getParticipantCriteria(filters, draft, points, config) {
-  const next = snapshot(filters, { nomination: draft.nomination, employee_id: null });
+function getParticipantCriteria(filters, draft, points, config, applied) {
+  const next = snapshot(filters, { nomination: draft.nomination, employee_id: null }, applied);
   return {
     next,
     issue: validateContestPoints(next, points, config) || validateContestFilters(next),
   };
 }
 
-function assertResponse(response, details = false, fullList = false, allOrders = false) {
+function assertResponse(response, filters, details = false, fullList = false, allOrders = false) {
   if (response?.st !== true)
     throw new ContestResponseError(response?.text || "Не удалось загрузить данные конкурса.");
+  if (
+    filters.version_id == null
+      ? response.meta?.version != null
+      : Number(response.meta?.version?.id) !== Number(filters.version_id)
+  )
+    throw new ContestResponseError("Сервер вернул данные другой версии конкурса.");
   const pagination = response.pagination;
   const fullOrders = details && allOrders && response.meta?.all_orders === true;
   const validPagination =
@@ -154,7 +170,7 @@ export default function useContestController({
     contestBaseKey(filters) !== contestBaseKey(applied) ||
     draft.nomination !== applied.nomination ||
     draft.employee_id !== applied.employee_id;
-  const catalogKey = JSON.stringify([contestBaseKey(filters), draft.nomination]);
+  const catalogKey = catalogFor(filters, draft.nomination, versionFor(filters, draft.nomination, applied));
   const canLoadParticipants =
     enabled && !getParticipantCriteria(filters, draft, allowedPoints, config).issue;
   apiRef.current = api;
@@ -333,10 +349,10 @@ export default function useContestController({
       ]) === capturedDraft;
     (async () => {
       try {
-        const response = assertResponse(await apiRef.current("get_contest", query), false, true);
+        const response = assertResponse(await apiRef.current("get_contest", query), query, false, true);
         if (!isCurrent()) return;
         if (query.employee_id == null) {
-          const key = JSON.stringify([contestBaseKey(query), query.nomination]);
+          const key = catalogFor(query, query.nomination, query.version_id);
           const full =
             response.pagination.page === 1 &&
             response.rows.length === response.pagination.total &&
@@ -397,7 +413,7 @@ export default function useContestController({
   const apply = useCallback(
     (sharedFilters = current.current.filters) => {
       if (!current.current.enabled) return false;
-      const next = snapshot(sharedFilters, current.current.draft);
+      const next = snapshot(sharedFilters, current.current.draft, current.current.applied);
       const issue =
         validateContestPoints(next, current.current.allowedPoints, current.current.config) ||
         validateContestFilters(next);
@@ -411,10 +427,10 @@ export default function useContestController({
         setLoading(false);
         return false;
       }
-      const catalogKey = JSON.stringify([contestBaseKey(next), next.nomination]);
+      const catalogKey = catalogFor(next, next.nomination, next.version_id);
       const previous = current.current.applied;
       const sameCatalog =
-        previous && JSON.stringify([contestBaseKey(previous), previous.nomination]) === catalogKey;
+        previous && catalogFor(previous, previous.nomination, previous.version_id) === catalogKey;
       const keepCatalog =
         participantCache.current.has(catalogKey) &&
         (next.employee_id != null || (sameCatalog && previous.employee_id !== next.employee_id));
@@ -492,6 +508,7 @@ export default function useContestController({
       state.draft,
       state.allowedPoints,
       state.config,
+      state.applied,
     );
     if (issue) {
       setParticipants({
@@ -533,6 +550,7 @@ export default function useContestController({
             "get_contest",
             buildContestPayload(next, { page: nextPage, perPage: 200, sortBy: "employee_name" }),
           ),
+          next,
         );
         if (!isCurrent()) return;
         if (result.pagination.page !== nextPage + 1 || (nextPage > 0 && result.rows.length === 0))
@@ -680,6 +698,7 @@ export default function useContestController({
       if (requestAllOrders) payload.all_orders = true;
       let response = assertResponse(
         await apiRef.current("get_contest_details", payload),
+        state.applied,
         true,
         false,
         requestAllOrders,
@@ -708,6 +727,7 @@ export default function useContestController({
               "get_contest_details",
               buildContestDetailsPayload(state.applied, nextDetail.employee, requestDetail),
             ),
+            state.applied,
             true,
           );
           if (!isCurrent()) return;
@@ -993,8 +1013,36 @@ export default function useContestController({
       },
     };
   }, [applied?.nomination, detail]);
+  const switchVersion = useCallback((versionId) => {
+    const state = current.current;
+    if (!state.enabled || state.dirty || !state.applied) return;
+    invalidate();
+    closeDetails();
+    loadedKey.current = "";
+    const next = { ...state.applied, employee_id: null };
+    if (versionId == null) delete next.version_id;
+    else next.version_id = versionId;
+    current.current.applied = next;
+    setDraft({ nomination: next.nomination, employee_id: null });
+    setApplied(next);
+    setParticipants(emptyParticipants());
+    setData(null);
+    setError("");
+    setValidationError("");
+    setSortBy("rank");
+    setSortDir("asc");
+    setRevision((value) => value + 1);
+  }, [invalidate, closeDetails]);
+  const versions = useContestVersions({
+    apiRef,
+    enabled: enabled && !dirty && !!applied && !validateContestPoints(applied, allowedPoints, config),
+    scopeKey,
+    applied,
+    switchVersion,
+  });
   return {
     config,
+    versions,
     canView,
     active: enabled,
     canLoadParticipants,
