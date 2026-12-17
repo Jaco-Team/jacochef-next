@@ -19,6 +19,8 @@
 
 - After cloning, install dependencies with `npm ci`. See [README](README.md) for running Chef and Storybook, and the [documentation index](docs/README.md) for module and API references. Start at the affected route in `pages/`. The project instructions are checked in and work without personal agent configuration.
 
+- Team tools, portable skills and optional plugin setup are indexed in [.agents/README.md](.agents/README.md). Use the [token-saver skill](.agents/skills/token-saver/SKILL.md) to keep reads and output focused while retaining required verification.
+
 ## Project Scope
 
 - This repository uses `Next.js` with the `pages` router, `MUI`, and local Laravel API wrappers.

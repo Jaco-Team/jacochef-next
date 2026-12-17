@@ -4,35 +4,37 @@
 
 Сортировка по первому появлению маршрута в доступной истории Git от новых к старым. При равной дате выше стоит модуль с более свежим изменением. Переименование маршрута и обрезанная история могут влиять на дату появления. Последнее изменение определяется по коммитам страниц модуля и его одноимённых каталогов реализации, если они есть. Общие зависимости и незакоммиченные правки на дату не влияют.
 
+Срез каталога: 17.12.2026. Признак DS учитывает текущее рабочее дерево; даты относятся только к коммитам.
+
 «Да» в колонке DS означает, что хотя бы один экран модуля подключает компоненты из `design-system/shared/ui` напрямую или через локальный импорт. «Нет» означает, что такое подключение не найдено при статическом обходе импортов. Общая оболочка приложения не учитывается. Для открытия защищённых страниц нужны запущенный Chef и соответствующие права.
 
 | Модуль                                                                                               | Назначение                                         | Появление маршрута | Последнее изменение | Новая DS |
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------ | ------------------- | -------- |
-| [site_step_conversion](http://localhost:3000/site_step_conversion)                                   | Конверсия по шагам на сайте                        | 2026-11-20         | 2026-12-05          | Да       |
+| [site_step_conversion](http://localhost:3000/site_step_conversion)                                   | Конверсия по шагам на сайте                        | 2026-11-20         | 2026-12-16          | Да       |
 | [cleanings](http://localhost:3000/cleanings)                                                         | Уборки и журнал контроля                           | 2026-11-19         | 2026-11-21          | Да       |
 | [kitchen_queue_settings](http://localhost:3000/kitchen_queue_settings)                               | Настройки очереди кухни                            | 2026-11-11         | 2026-11-11          | Да       |
 | [documentation](http://localhost:3000/documentation)                                                 | Документация Chef                                  | 2026-10-19         | 2026-10-22          | Да       |
-| [sklad_items](http://localhost:3000/sklad_items)                                                     | Складская номенклатура                             | 2026-10-02         | 2026-11-16          | Да       |
-| [coverage_control](http://localhost:3000/coverage_control)                                           | Контроль покрытия смен                             | 2026-08-13         | 2026-09-01          | Нет      |
-| [orders_extended](http://localhost:3000/orders_extended)                                             | Расширенный просмотр заказов                       | 2026-07-30         | 2026-10-28          | Да       |
+| [sklad_items](http://localhost:3000/sklad_items)                                                     | Складская номенклатура                             | 2026-10-02         | 2026-12-16          | Да       |
+| [coverage_control](http://localhost:3000/coverage_control)                                           | Контроль покрытия смен                             | 2026-08-13         | 2026-12-16          | Да       |
+| [orders_extended](http://localhost:3000/orders_extended)                                             | Расширенный просмотр заказов                       | 2026-07-30         | 2026-12-17          | Да       |
 | [cafe_reviews](http://localhost:3000/cafe_reviews)                                                   | Отзывы о точках                                    | 2026-07-27         | 2026-11-17          | Да       |
-| [reports](http://localhost:3000/reports)                                                             | Отчёты и операции с остатками                      | 2026-07-24         | 2026-09-01          | Нет      |
-| [subscription_expenses](http://localhost:3000/subscription_expenses)                                 | Расходы на подписки                                | 2026-07-22         | 2026-09-01          | Нет      |
-| [employees](http://localhost:3000/employees)                                                         | Сотрудники                                         | 2026-07-08         | 2026-12-04          | Да       |
-| [site_item_mark_series](http://localhost:3000/site_item_mark_series)                                 | Серии маркировки товаров                           | 2026-06-23         | 2026-09-01          | Нет      |
-| [staff_schedule](http://localhost:3000/staff_schedule)                                               | График персонала и ставки                          | 2026-06-22         | 2026-11-27          | Да       |
-| [end_analytics](http://localhost:3000/end_analytics)                                                 | Итоговая аналитика                                 | 2026-06-01         | 2026-12-04          | Да       |
-| [revizion_new](http://localhost:3000/revizion_new)                                                   | Создание и редактирование ревизий                  | 2026-05-25         | 2026-05-25          | Нет      |
-| [cafe_performance](http://localhost:3000/cafe_performance)                                           | Показатели работы точек                            | 2026-05-07         | 2026-05-07          | Да       |
+| [reports](http://localhost:3000/reports)                                                             | Отчёты и операции с остатками                      | 2026-07-24         | 2026-12-16          | Да       |
+| [subscription_expenses](http://localhost:3000/subscription_expenses)                                 | Расходы на подписки                                | 2026-07-22         | 2026-12-16          | Да       |
+| [employees](http://localhost:3000/employees)                                                         | Сотрудники                                         | 2026-07-08         | 2026-12-16          | Да       |
+| [site_item_mark_series](http://localhost:3000/site_item_mark_series)                                 | Серии маркировки товаров                           | 2026-06-23         | 2026-12-16          | Да       |
+| [staff_schedule](http://localhost:3000/staff_schedule)                                               | График персонала и ставки                          | 2026-06-22         | 2026-12-09          | Да       |
+| [end_analytics](http://localhost:3000/end_analytics)                                                 | Итоговая аналитика                                 | 2026-06-01         | 2026-12-17          | Да       |
+| [revizion_new](http://localhost:3000/revizion_new)                                                   | Создание и редактирование ревизий                  | 2026-05-25         | 2026-12-17          | Да       |
+| [cafe_performance](http://localhost:3000/cafe_performance)                                           | Показатели работы точек                            | 2026-05-07         | 2026-12-16          | Да       |
 | [competitor_parsers](http://localhost:3000/competitor_parsers)                                       | Источники, ассортимент, цены и реклама конкурентов | 2026-04-07         | 2026-12-16          | Да       |
-| [vendors](http://localhost:3000/vendors)                                                             | Управление поставщиками и карточки поставщиков     | 2026-04-07         | 2026-09-02          | Нет      |
-| [crm](http://localhost:3000/crm)                                                                     | Работа с клиентами                                 | 2026-03-27         | 2026-10-13          | Да       |
-| [orders_by_hour](http://localhost:3000/orders_by_hour)                                               | Заказы по часам                                    | 2026-03-26         | 2026-10-13          | Нет      |
+| [vendors](http://localhost:3000/vendors)                                                             | Управление поставщиками и карточки поставщиков     | 2026-04-07         | 2026-12-17          | Да       |
+| [crm](http://localhost:3000/crm)                                                                     | Работа с клиентами                                 | 2026-03-27         | 2026-12-16          | Да       |
+| [orders_by_hour](http://localhost:3000/orders_by_hour)                                               | Заказы по часам                                    | 2026-03-26         | 2026-12-16          | Да       |
 | [vk_post](http://localhost:3000/vk_post)                                                             | Публикации ВКонтакте                               | 2026-03-06         | 2026-09-01          | Нет      |
 | [ads](http://localhost:3000/ads)                                                                     | Управление рекламой                                | 2026-03-02         | 2026-09-01          | Нет      |
 | [vk_bot](http://localhost:3000/vk_bot)                                                               | Настройки бота ВКонтакте                           | 2026-02-17         | 2026-02-18          | Нет      |
 | [errors_management](http://localhost:3000/errors_management)                                         | Управление ошибками                                | 2026-02-04         | 2026-11-19          | Да       |
-| [bi_dds](http://localhost:3000/bi_dds)                                                               | Движение денежных средств                          | 2025-12-22         | 2025-12-22          | Нет      |
+| [bi_dds](http://localhost:3000/bi_dds)                                                               | Движение денежных средств                          | 2025-12-22         | 2026-10-28          | Нет      |
 | [stat_cost_goods](http://localhost:3000/stat_cost_goods)                                             | Отчёты по себестоимости                            | 2025-12-17         | 2026-09-22          | Нет      |
 | [pf_plan](http://localhost:3000/pf_plan)                                                             | План производства полуфабрикатов                   | 2025-12-10         | 2026-09-01          | Нет      |
 | [admin_feedback_drivers](http://localhost:3000/admin_feedback_drivers)                               | Обратная связь от водителей                        | 2025-11-07         | 2026-09-01          | Нет      |
@@ -55,7 +57,7 @@
 | [composition_of_orders](http://localhost:3000/composition_of_orders)                                 | Состав заказов                                     | 2025-01-24         | 2026-09-01          | Нет      |
 | [module_stat_order](http://localhost:3000/module_stat_order)                                         | Статистика заказов                                 | 2025-01-13         | 2025-12-11          | Нет      |
 | [cafe_edit](http://localhost:3000/cafe_edit)                                                         | Настройки точек                                    | 2024-12-26         | 2026-11-27          | Нет      |
-| [site_price_lavel](http://localhost:3000/site_price_lavel)                                           | Уровни цен сайта                                   | 2024-12-26         | 2026-10-13          | Нет      |
+| [site_price_lavel](http://localhost:3000/site_price_lavel)                                           | Уровни цен сайта                                   | 2024-12-26         | 2026-12-16          | Нет      |
 | [site_clients](http://localhost:3000/site_clients)                                                   | Клиенты сайта                                      | 2024-12-19         | 2026-09-01          | Да       |
 | [faq_module](http://localhost:3000/faq_module)                                                       | Вопросы и ответы                                   | 2024-10-15         | 2026-09-01          | Нет      |
 | [site_push](http://localhost:3000/site_push)                                                         | Push-уведомления сайта                             | 2024-10-14         | 2025-10-28          | Нет      |
@@ -66,8 +68,8 @@
 | [revizion](http://localhost:3000/revizion)                                                           | Ревизии и анализ результатов                       | 2024-06-21         | 2026-09-01          | Нет      |
 | [site_sale_min](http://localhost:3000/site_sale_min)                                                 | Акции с минимальной суммой и их статистика         | 2024-06-21         | 2025-12-11          | Нет      |
 | [cash_book](http://localhost:3000/cash_book)                                                         | Кассовая книга                                     | 2024-06-18         | 2026-12-07          | Да       |
-| [journal_of_work_of_bactericidal_lamps](http://localhost:3000/journal_of_work_of_bactericidal_lamps) | Журнал работы бактерицидных ламп                   | 2024-06-18         | 2026-12-01          | Нет      |
-| [ras_by_bill](http://localhost:3000/ras_by_bill)                                                     | Расход по чекам и закупки в разрезе поставщиков    | 2024-06-18         | 2026-11-23          | Да       |
+| [journal_of_work_of_bactericidal_lamps](http://localhost:3000/journal_of_work_of_bactericidal_lamps) | Журнал работы бактерицидных ламп                   | 2024-06-18         | 2026-12-10          | Да       |
+| [ras_by_bill](http://localhost:3000/ras_by_bill)                                                     | Расход по чекам и закупки в разрезе поставщиков    | 2024-06-18         | 2026-12-10          | Да       |
 | [concenter](http://localhost:3000/concenter)                                                         | Контакт-центр                                      | 2024-06-18         | 2026-11-17          | Нет      |
 | [driver_stat_time](http://localhost:3000/driver_stat_time)                                           | Статистика времени работы водителей                | 2024-06-18         | 2026-11-10          | Нет      |
 | [check_check](http://localhost:3000/check_check)                                                     | Проверка чеков и корректировка прихода             | 2024-06-18         | 2026-10-28          | Да       |

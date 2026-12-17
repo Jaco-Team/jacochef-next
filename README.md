@@ -1,6 +1,8 @@
 - Next.js 16 app bootstrapped with create-next-app, so running npm run dev starts Turbopack-powered SSR/ISR pages at localhost:3000
   (README.md:1).
 
+Agent onboarding: [team tools, skills and optional integrations](.agents/README.md).
+
 ## Docker
 
 Development и production-запуск описаны в [Docker-инструкции](docs/docker.md). Документация модулей и планы собраны в [указателе документации](docs/README.md).
