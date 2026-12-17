@@ -31,19 +31,21 @@ test("CON-F02 single employee uses one natural label without an all-employees pl
   expect(label).toHaveAttribute("data-shrink", "true");
 });
 
-test("CON-F03 nomination closed display, open display and options have one font size", () => {
-  renderWithProviders(<ContestTab contest={contest()} />);
-  const input = screen.getByRole("combobox", { name: "Номинация" });
+test("CON-F03 all nomination controls retain consistent typography when the selection changes", () => {
+  const { rerender } = renderWithProviders(<ContestTab contest={contest()} />);
+  const navigation = within(screen.getByRole("navigation", { name: "Номинация" }));
   const fontSize = (element) => {
     let size = "";
     for (let node = element; node && (!size || size === "inherit"); node = node.parentElement)
       size = getComputedStyle(node).fontSize;
     return size.endsWith("rem") ? `${parseFloat(size) * theme.typography.htmlFontSize}px` : size;
   };
-  const closed = fontSize(input);
-  fireEvent.mouseDown(input);
-  expect(fontSize(input)).toBe(closed);
-  expect(fontSize(screen.getByRole("option", { name: "Король кухни", exact: true }))).toBe(closed);
+  const initial = fontSize(navigation.getByRole("button", { name: "Король кухни", pressed: true }));
+  for (const { id, name } of config.nominations) {
+    rerender(<ContestTab contest={contest({ draft: { nomination: id, employee_id: null } })} />);
+    expect(navigation.getByRole("button", { name, pressed: true })).toBeVisible();
+    for (const button of navigation.getAllByRole("button")) expect(fontSize(button)).toBe(initial);
+  }
 });
 
 test("CON-F04 contest cafe keeps the common control shape and multiple popup remains open", () => {
@@ -118,7 +120,7 @@ test.each([
   },
 );
 
-test("CON-F06 employee small control keeps nomination height and selection across focus/open", () => {
+test("CON-F06 employee control keeps its size and selection across focus/open", () => {
   const option = { id: 7, name: "Иванов Иван", label: "Иванов Иван" };
   const state = contest({
     participants: { options: [option], loading: false, loaded: true, error: "" },
@@ -127,12 +129,8 @@ test("CON-F06 employee small control keeps nomination height and selection acros
   const checkSize = () => {
     const employee = screen.getByRole("combobox", { name: "Сотрудник" });
     const root = employee.closest(".MuiOutlinedInput-root");
-    const nomination = screen
-      .getByRole("combobox", { name: "Номинация" })
-      .closest(".MuiOutlinedInput-root");
     expect(root).toHaveClass("MuiInputBase-sizeSmall");
     expect(getComputedStyle(root).minHeight).toBe("44px");
-    expect(getComputedStyle(nomination).height).toBe("44px");
     expect(employee).not.toHaveAttribute("placeholder");
     expect(screen.getAllByText("Сотрудник", { selector: "label" })).toHaveLength(1);
     return employee;

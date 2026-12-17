@@ -102,6 +102,7 @@ test("CON-P01 real page preserves old tabs and connects contest controls, common
   expect(requests.map((request) => request.method)).toEqual(["get_all", "get_dashboard"]);
   fireEvent.click(tabList.getByRole("tab", { name: "Конкурс", exact: true }));
   const rating = await screen.findByRole("region", { name: `Рейтинг: ${points[0].name}` });
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
   const table = within(rating).getByRole("table", { name: `Участники: ${points[0].name}` });
   const person = within(table).getByRole("button", {
     name: `Подробнее: Иванов Иван, ${points[0].name}`,
@@ -116,8 +117,7 @@ test("CON-P01 real page preserves old tabs and connects contest controls, common
   expect(within(rank).getByText("8", { exact: true })).toBeVisible();
   fireEvent.click(within(dialog).getByRole("button", { name: "Закрыть детализацию", exact: true }));
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Номинация" }));
-  fireEvent.click(screen.getByRole("option", { name: "Мастер логистики" }));
+  fireEvent.click(screen.getByRole("button", { name: "Мастер логистики" }));
   const dirtyHint = screen.getByRole("status", { name: "Фильтры изменены", exact: true });
   expect(dirtyHint).toBeVisible();
   expect(dirtyHint).toHaveTextContent(
@@ -214,10 +214,10 @@ test.each(["kitchen_load", "courier"])(
     renderWithProviders(<CafePerformance />);
     await screen.findByText("Прежний дашборд");
     fireEvent.click(screen.getByRole("tab", { name: "Конкурс", exact: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Таблица" }));
     await screen.findByRole("table", { name: `Участники: ${points[0].name}` });
     if (nomination === "courier") {
-      fireEvent.mouseDown(screen.getByRole("combobox", { name: "Номинация" }));
-      fireEvent.click(screen.getByRole("option", { name: "Мастер логистики" }));
+      fireEvent.click(screen.getByRole("button", { name: "Мастер логистики" }));
       fireEvent.click(screen.getByRole("button", { name: "Показать", exact: true }));
       await waitFor(() =>
         expect(requests.filter((request) => request.method === "get_contest")).toHaveLength(2),
@@ -297,7 +297,7 @@ test("CON-P03 common manual dates require Apply and no contest period shortcut i
     date_end: "2026-09-03",
   });
   expect(screen.getByRole("status", { name: "Фильтры изменены", exact: true })).toBeVisible();
-  expect(screen.getByText(/^Период:/)).toHaveTextContent("01.09.2026 — 02.09.2026");
+  expect(screen.getByRole("button", { name: "Период: 01.09.2026 — 02.09.2026" })).toBeVisible();
   expect(requests.filter((request) => request.method === "get_contest")).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Показать", exact: true }));
   await waitFor(() =>
@@ -634,7 +634,7 @@ test("CON-S02 unsupported-only cafe remains empty until the user chooses a campa
   renderWithProviders(<CafePerformance />);
   await screen.findByText("Прежний дашборд");
   fireEvent.click(screen.getByRole("tab", { name: "Конкурс", exact: true }));
-  await screen.findByRole("combobox", { name: "Номинация" });
+  await screen.findByRole("navigation", { name: "Номинация" });
   expect(
     screen.queryByText("Выберите кафе для конкурса.", { selector: "p" }),
   ).not.toBeInTheDocument();

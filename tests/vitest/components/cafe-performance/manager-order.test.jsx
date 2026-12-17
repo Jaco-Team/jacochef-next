@@ -482,8 +482,8 @@ test("CON-MO07 the real contest page opens manager evidence before the full orde
   await screen.findByText("Прежний дашборд");
   fireEvent.click(screen.getByRole("tab", { name: "Конкурс", exact: true }));
   await screen.findByRole("button", { name: `Подробнее: Иванов Иван, ${points[0].name}` });
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Номинация" }));
-  fireEvent.click(screen.getByRole("option", { name: "Скорость и точность", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  fireEvent.click(screen.getByRole("button", { name: "Скорость и точность" }));
   fireEvent.click(screen.getByRole("button", { name: "Показать", exact: true }));
   await screen.findByRole("columnheader", { name: /Заказы дольше 40 минут/ });
   fireEvent.click(
@@ -554,8 +554,8 @@ test("CON-MO08 full-period manager data switches days locally beyond page one an
   await screen.findByText("Прежний дашборд");
   fireEvent.click(screen.getByRole("tab", { name: "Конкурс", exact: true }));
   await screen.findByRole("button", { name: `Подробнее: Иванов Иван, ${points[0].name}` });
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Номинация" }));
-  fireEvent.click(screen.getByRole("option", { name: "Скорость и точность", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  fireEvent.click(screen.getByRole("button", { name: "Скорость и точность" }));
   fireEvent.click(screen.getByRole("button", { name: "Показать", exact: true }));
   await screen.findByRole("columnheader", { name: /Заказы дольше 40 минут/ });
   fireEvent.click(

@@ -271,8 +271,8 @@ async function openCourierScreen() {
   await screen.findByText("Прежний дашборд");
   fireEvent.click(screen.getByRole("tab", { name: "Конкурс", exact: true }));
   await screen.findByRole("button", { name: `Подробнее: Иванов Иван, ${points[0].name}` });
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Номинация" }));
-  fireEvent.click(screen.getByRole("option", { name: "Мастер логистики", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  fireEvent.click(screen.getByRole("button", { name: "Мастер логистики" }));
   fireEvent.click(screen.getByRole("button", { name: "Показать", exact: true }));
   await screen.findByRole("columnheader", { name: /Выполненные доставки/ });
   fireEvent.click(

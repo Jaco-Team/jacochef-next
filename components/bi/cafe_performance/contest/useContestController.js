@@ -312,8 +312,10 @@ export default function useContestController({
     : null;
   const sortedData = useMemo(
     () =>
-      localSort && data ? { ...data, rows: sortContestRows(data.rows, sortBy, sortDir) } : data,
-    [data, localSort, sortBy, sortDir],
+      localSort && data
+        ? { ...data, rows: sortContestRows(data.rows, sortBy, sortDir, applied?.nomination) }
+        : data,
+    [data, localSort, sortBy, sortDir, applied?.nomination],
   );
   const queryKey = query ? contestQueryKey(query) : "";
   useEffect(() => {
@@ -1002,6 +1004,9 @@ export default function useContestController({
     const rows = forDate(source.rows, "date");
     return {
       ...detail,
+      ...(applied.nomination === "manager_speed"
+        ? { violations: rows.filter((order) => order.over_40 === true) }
+        : {}),
       data: {
         ...source,
         days: forDate(source.days, "date"),

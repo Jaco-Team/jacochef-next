@@ -674,6 +674,7 @@ test("CON-D13 known kitchen employee keeps amounts without inheriting the cafe s
   const base = uiContest();
   const contest = { ...base, data: list({ rows: [data.summary], meta }) };
   const { rerender } = renderWithProviders(<ContestTab contest={contest} />);
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
   const ranking = screen.getByRole("region", { name: `Рейтинг: ${data.summary.point_name}` });
   expect(within(ranking).getByText("Предварительный рейтинг", { exact: true })).toBeVisible();
   rerender(
@@ -1203,6 +1204,7 @@ test("CON-D22 quality ranking uses left-aligned numbers and a readable reason wi
       }}
     />,
   );
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
   const table = screen.getByRole("table", { name: `Участники: ${row.point_name}` });
   const cells = within(within(table).getAllByRole("row")[1]).getAllByRole("cell");
   for (const index of [0, 3, 4, 5]) expect(cells[index]).toHaveClass("MuiTableCell-alignLeft");
@@ -2442,6 +2444,7 @@ test("CON-D37 manager responsibility day without orders renders 0/0/unknown aver
     changeDetailDate: vi.fn(),
   };
   const { rerender } = renderWithProviders(<ContestTab contest={contest} />);
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
   const ranking = screen.getByRole("table", { name: `Участники: ${summary.point_name}` });
   const rankCell = within(within(ranking).getAllByRole("row")[1]).getAllByRole("cell")[0];
   expect(rankCell).toHaveTextContent(/^1$/);

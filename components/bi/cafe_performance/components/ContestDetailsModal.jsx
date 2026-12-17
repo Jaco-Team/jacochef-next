@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
+import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import {
   Box,
   CircularProgress,
@@ -19,16 +21,19 @@ import {
 import {
   JacoAlert,
   JacoButton,
+  JacoCompactTabs,
+  JacoIconButton,
   JacoModal,
   JacoSelect,
   JacoSurface,
 } from "@/design-system/shared/ui";
-import { uiColors } from "@/design-system/shared/tokens";
+import { uiColors, uiRadii, uiStateColors } from "@/design-system/shared/tokens";
 import { CP_SPACE } from "../layout";
-import SectionCard from "./SectionCard";
+
 import ManagerOrderEvidence from "./ManagerOrderEvidence";
 import MetricLabel from "./MetricLabel";
 import {
+  CONTEST_NOMINATIONS,
   contestCalculatedPeriod,
   contestEmployeeName,
   formatContestDate,
@@ -36,7 +41,9 @@ import {
   formatContestNumber,
   formatContestWorkload,
   getContestMetrics,
+  sortContestRows,
 } from "../contest/model";
+import { formatManagerRatio } from "../contest/podiumScores";
 import {
   ContestStatus,
   ContestReasonList,
@@ -88,6 +95,190 @@ const rowsOf = (value) => (Array.isArray(value) ? value : []);
 const matchesDate = (row, date) => !date || (row.event_date ?? row.date) === date;
 const hourLabel = (hour) => `${String(hour).padStart(2, "0")}:00`;
 
+const excludedSeconds = (value) =>
+  Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0;
+const typeLoad = (row, key) => {
+  const value = row?.[key];
+  if (
+    !(typeof value === "number" || (typeof value === "string" && value.trim() !== "")) ||
+    !Number.isFinite(Number(value)) ||
+    Number(value) < 0
+  )
+    return value;
+  return Number(value) - excludedSeconds(row.excluded_types?.[key]);
+};
+const hourLoad = (row) => {
+  if (!row) return null;
+  const values = COOK_FIELDS.map(([key]) => row[key]);
+  return values.some(
+    (value) =>
+      !(typeof value === "number" || (typeof value === "string" && value.trim() !== "")) ||
+      !Number.isFinite(Number(value)) ||
+      Number(value) < 0,
+  )
+    ? null
+    : values.reduce((sum, value) => sum + Number(value), 0) - excludedSeconds(row.excluded_cook_seconds);
+};
+
+function ExcludedLoadNote({ otherRole, noShift }) {
+  const other = excludedSeconds(otherRole);
+  const missing = excludedSeconds(noShift);
+  if (!other && !missing) return null;
+  return (
+    <Typography component="div" variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
+      {other ? <div>В другой роли: {formatContestDuration(other)}</div> : null}
+      {missing ? <div>Без смены: {formatContestDuration(missing)}</div> : null}
+    </Typography>
+  );
+}
+
+function ExcludedHourNote({ row }) {
+  if (!excludedSeconds(row?.excluded_cook_seconds)) return null;
+  return row.excluded_reason === "no_shift" ? (
+    <ExcludedLoadNote noShift={row.excluded_cook_seconds} />
+  ) : (
+    <ExcludedLoadNote otherRole={row.excluded_cook_seconds} />
+  );
+}
+
+function KitchenDailyTotals({ days, onDay, selectedDay, cookRows }) {
+  if (!days.length) {
+    return (
+      <Typography variant="body2" color="text.secondary">
+        {selectedDay ? "Нет данных за выбранный день." : "Нет данных за выбранный период."}
+      </Typography>
+    );
+  }
+  return (
+    <Stack spacing={CP_SPACE.related}>
+      {selectedDay ? (
+        <JacoButton compact tone="secondary" onClick={() => onDay(null)} sx={{ alignSelf: "flex-start" }}>
+          <ChevronLeftRoundedIcon fontSize="small" />
+          Все дни
+        </JacoButton>
+      ) : null}
+      <TableContainer>
+        <Table
+          size="small"
+          aria-label={selectedDay ? "Нагрузка по часам" : "Результаты по дням"}
+          sx={{ "& th, & td": { px: { xs: 0.5, sm: 1.5 }, fontSize: { xs: 12, sm: 14 } } }}
+        >
+          <TableHead>
+            <TableRow>
+              <TableCell>{selectedDay ? "Час" : "Дата"}</TableCell>
+              <TableCell align="right">Нагрузка</TableCell>
+              <TableCell align="right">Отработано</TableCell>
+              {!selectedDay && <TableCell align="right">Мин/ч</TableCell>}
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {selectedDay ? cookRows.map((row) => (
+              <TableRow key={row.work_hour}>
+                <TableCell>{row.work_hour == null ? "—" : hourLabel(row.work_hour)}</TableCell>
+                <TableCell align="right">
+                  <CookDuration value={hourLoad(row)} />
+                  <ExcludedHourNote row={row} />
+                </TableCell>
+                <TableCell align="right">
+                  <CookDuration value={row.worked_sec} />
+                  {row.preorder_shift_confirmed === true && (
+                    <Typography component="div" variant="caption" color="text.secondary">
+                      Предзаказ. Смена подтверждена при готовке. В этот час учтена только нагрузка.
+                    </Typography>
+                  )}
+                </TableCell>
+              </TableRow>
+            )) : days.map((day) => (
+              <TableRow
+                key={day.date}
+                hover
+                onClick={() => onDay(day.date)}
+                sx={{ cursor: "pointer" }}
+              >
+                <TableCell>
+                  <JacoButton
+                    compact
+                    tone="secondary"
+                    variant="text"
+                    sx={{ minWidth: 0, p: 0, whiteSpace: "nowrap", fontSize: "inherit", color: "primary.main" }}
+                    aria-label={`Нагрузка за ${formatContestDate(day.date)}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDay(day.date);
+                    }}
+                  >
+                    {formatContestDate(day.date)}
+                  </JacoButton>
+                </TableCell>
+                <TableCell align="right">
+                  <CookDuration value={day.cook_seconds} />
+                  <ExcludedLoadNote otherRole={day.other_role_cook_seconds} noShift={day.no_shift_cook_seconds} />
+                </TableCell>
+                <TableCell align="right"><CookDuration value={day.worked_seconds} /></TableCell>
+                <TableCell align="right">{formatContestWorkload(day.workload_min_per_hour)}</TableCell>
+              </TableRow>
+            ))}
+            {selectedDay && !cookRows.length && (
+              <TableRow><TableCell colSpan={3}>Нет почасовых данных за выбранный день.</TableCell></TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Stack>
+  );
+}
+
+function KitchenStages({ rows }) {
+  const totals = COOK_FIELDS.map(([key, title]) => {
+    const values = rows.map((row) => typeLoad(row, key));
+    const known = values.every((value) => formatContestDuration(value) !== "—");
+    return { key, title, seconds: known ? values.reduce((sum, value) => sum + Number(value), 0) : null };
+  });
+  const sum = totals.every((item) => item.seconds != null)
+    ? totals.reduce((total, item) => total + item.seconds, 0)
+    : null;
+  return (
+    <Table size="small" aria-label="Нагрузка по этапам" sx={{ "& th, & td": { px: 0.75 } }}>
+      <TableHead>
+        <TableRow>
+          <TableCell>Источник</TableCell>
+          <TableCell>Доля</TableCell>
+          <TableCell align="right">Нагрузка</TableCell>
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {totals.map(({ key, title, seconds }) => (
+          <TableRow key={key}>
+            <TableCell>{title}</TableCell>
+            <TableCell sx={{ width: "28%" }}>
+              {sum ? (
+                <Box sx={{ height: 7, bgcolor: uiColors.surfaceMuted, borderRadius: uiRadii.sm }}>
+                  <Box
+                    role="meter"
+                    aria-label={title}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(100 * seconds / sum)}
+                    sx={{
+                      height: "100%",
+                      width: `${100 * seconds / sum}%`,
+                      borderRadius: "inherit",
+                      bgcolor: key.startsWith("mentor") ? uiColors.text : uiColors.primary,
+                    }}
+                  />
+                </Box>
+              ) : "—"}
+            </TableCell>
+            <TableCell align="right">
+              <CookDuration value={seconds} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
 function KitchenDays({ days, summary, applied, selectedDay, calculatedPeriod }) {
   const hours = [
     ...new Set(
@@ -105,18 +296,6 @@ function KitchenDays({ days, summary, applied, selectedDay, calculatedPeriod }) 
     ),
   ].sort((a, b) => a - b);
   const totals = summary.metrics || {};
-  const hourLoad = (row) => {
-    if (!row) return null;
-    const values = COOK_FIELDS.map(([key]) => row[key]);
-    return values.some(
-      (value) =>
-        !(typeof value === "number" || (typeof value === "string" && value.trim() !== "")) ||
-        !Number.isFinite(Number(value)) ||
-        Number(value) < 0,
-    )
-      ? null
-      : values.reduce((sum, value) => sum + Number(value), 0);
-  };
   return (
     <Stack spacing={CP_SPACE.related}>
       <Typography
@@ -165,6 +344,7 @@ function KitchenDays({ days, summary, applied, selectedDay, calculatedPeriod }) 
                 ))}
                 <TableCell align="right">
                   <CookDuration value={day.cook_seconds} />
+                  <ExcludedLoadNote otherRole={day.other_role_cook_seconds} noShift={day.no_shift_cook_seconds} />
                 </TableCell>
                 <TableCell align="right">
                   <CookDuration value={day.worked_seconds} />
@@ -195,6 +375,7 @@ function KitchenDays({ days, summary, applied, selectedDay, calculatedPeriod }) 
               </TableCell>
               <TableCell align="right">
                 <CookDuration value={totals.cook_seconds} />
+                <ExcludedLoadNote otherRole={totals.other_role_cook_seconds} noShift={totals.no_shift_cook_seconds} />
               </TableCell>
               <TableCell align="right">
                 <CookDuration value={totals.worked_seconds} />
@@ -274,6 +455,37 @@ function OrderButton({ row, pointId, onOrderOpen, qualityEvents, managerOrder, c
   );
 }
 
+const evidenceSx = {
+  containerType: "inline-size",
+  "@container (max-width: 720px)": {
+    "& > table": { display: "block", minWidth: 0 },
+    "& > table > thead": { position: "absolute", clipPath: "inset(50%)", width: 1, height: 1, overflow: "hidden" },
+    "& > table > tbody": { display: "grid", gap: 1, minWidth: 0 },
+    "& > table > tbody > tr": {
+      display: "grid",
+      minWidth: 0,
+      py: 1,
+      bgcolor: uiStateColors.hover,
+      borderRadius: uiRadii.md,
+    },
+    "& > table > tbody > tr > td": {
+      display: "grid",
+      gap: 1,
+      minWidth: 0,
+      gridTemplateColumns: "minmax(80px, 30%) minmax(0, 1fr)",
+      alignItems: "center",
+      border: 0,
+      py: 0.5,
+      px: 1.5,
+      overflowWrap: "anywhere",
+      textAlign: "left",
+      "& > *": { minWidth: 0, gridColumn: 2 },
+      "& > button": { justifySelf: "start" },
+      "&::before": { content: "attr(data-label)", fontSize: 12, color: uiColors.text },
+    },
+  },
+};
+
 function EventList({
   events,
   title,
@@ -294,7 +506,7 @@ function EventList({
           {title}
         </Typography>
       ) : null}
-      <TableContainer>
+      <TableContainer sx={evidenceSx}>
         <Table
           size="small"
           aria-label={title}
@@ -314,8 +526,8 @@ function EventList({
           <TableBody>
             {events.map((event, index) => (
               <TableRow key={`${event.source}-${event.event_id}-${index}`}>
-                <TableCell>{event.name || "—"}</TableCell>
-                <TableCell>
+                <TableCell data-label="Событие">{event.name || "—"}</TableCell>
+                <TableCell data-label="Заказ">
                   <OrderButton
                     row={event}
                     pointId={pointId}
@@ -324,10 +536,10 @@ function EventList({
                     courierEvidence={courierEvidence ? event : undefined}
                   />
                 </TableCell>
-                <TableCell>{formatContestDate(event.event_date)}</TableCell>
-                <TableCell>{contestDateTime(event.confirmed_at)}</TableCell>
-                <TableCell align="right">{formatContestNumber(event.quantity, 0)}</TableCell>
-                <TableCell>
+                <TableCell data-label="Дата события">{formatContestDate(event.event_date)}</TableCell>
+                <TableCell data-label="Подтверждено">{contestDateTime(event.confirmed_at)}</TableCell>
+                <TableCell align="right" data-label="Количество">{formatContestNumber(event.quantity, 0)}</TableCell>
+                <TableCell data-label="Источник">
                   <Typography
                     component="div"
                     variant="body2"
@@ -343,7 +555,7 @@ function EventList({
                     Запись: {event.event_id ?? "—"}
                   </Typography>
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Основание">
                   {event.reason ||
                     (event.waiting
                       ? courierEvidence && event.kind === "error"
@@ -369,8 +581,13 @@ function DaySummary({
   selectedDay,
   qualityRemarksIncluded = true,
   calculatedPeriod,
+  compact = false,
 }) {
   if (!Array.isArray(days) || (!days.length && nomination !== "manager_speed")) return null;
+  const linkedDay = nomination === "courier" || (compact && nomination === "manager_speed");
+  const peakDeliveries = compact && nomination === "courier"
+    ? days.reduce((peak, day) => Math.max(peak, Number(day.delivered_orders) || 0), 0)
+    : 0;
   const columns =
     nomination === "kitchen_load"
       ? [
@@ -394,12 +611,11 @@ function DaySummary({
             ];
   return (
     <Stack spacing={CP_SPACE.related}>
-      <Typography
-        variant="subtitle1"
-        component="h3"
-      >
-        По дням
-      </Typography>
+      {!compact && (
+        <Typography variant="subtitle1" component="h3">
+          По дням
+        </Typography>
+      )}
       <TableContainer
         sx={
           nomination === "quality"
@@ -491,8 +707,8 @@ function DaySummary({
             {days.map((day) => (
               <TableRow
                 key={day.date}
-                hover={nomination === "courier"}
-                {...(nomination === "courier"
+                hover={linkedDay}
+                {...(linkedDay
                   ? {
                       onClick: () => onDay(day.date),
                       sx: {
@@ -507,18 +723,18 @@ function DaySummary({
                   : {})}
               >
                 <TableCell>
-                  {nomination === "courier" ? (
+                  {linkedDay ? (
                     <JacoButton
                       compact
                       disableRipple
                       tone="secondary"
                       variant="text"
-                      aria-label={`Доставки за ${formatContestDate(day.date)}`}
+                      aria-label={`${nomination === "courier" ? "Доставки" : "Заказы"} за ${formatContestDate(day.date)}`}
                       sx={{
                         p: 0,
                         minWidth: 0,
                         bgcolor: "transparent",
-                        color: "text.primary",
+                        color: compact ? "primary.main" : "text.primary",
                         font: "inherit",
                         letterSpacing: "inherit",
                         "&:hover, &:focus, &:active": { bgcolor: "transparent" },
@@ -553,7 +769,28 @@ function DaySummary({
                     key={column.key}
                     align={nomination === "courier" ? "left" : "right"}
                   >
-                    {metricValue(day[column.key], column.format)}
+                    {column.key === "delivered_orders" && peakDeliveries > 0 ? (
+                      <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+                        <Box
+                          aria-hidden
+                          sx={{ flex: 1, height: 7, bgcolor: uiColors.surfaceMuted, borderRadius: uiRadii.sm }}
+                        >
+                          {day.delivered_orders > 0 && (
+                            <Box
+                              sx={{
+                                bgcolor: uiColors.primary,
+                                width: `${100 * day.delivered_orders / peakDeliveries}%`,
+                                height: "100%",
+                                borderRadius: "inherit",
+                              }}
+                            />
+                          )}
+                        </Box>
+                        <Box sx={{ minWidth: 32, textAlign: "right", fontWeight: 600 }}>
+                          {metricValue(day.delivered_orders, column.format)}
+                        </Box>
+                      </Stack>
+                    ) : metricValue(day[column.key], column.format)}
                     {column.key === "measured_orders" && day.no_kitchen_orders > 0 && (
                       <Typography component="div" variant="caption" color="text.secondary">
                         Без приготовления — {formatContestNumber(day.no_kitchen_orders, 0)}
@@ -746,11 +983,11 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
     );
   if (nomination === "quality")
     return (
-      <TableContainer>
+      <TableContainer sx={evidenceSx}>
         <Table
           size="small"
           aria-label="Ошибки и замечания по заказам"
-          sx={{ minWidth: 750 }}
+          sx={{ minWidth: 720 }}
         >
           <TableHead>
             <TableRow>
@@ -765,7 +1002,7 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
           <TableBody>
             {rows.map((row, index) => (
               <TableRow key={`${row.source}-${row.event_id}-${index}`}>
-                <TableCell>
+                <TableCell data-label="Заказ">
                   <OrderButton
                     row={row}
                     pointId={pointId}
@@ -773,9 +1010,9 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
                     qualityEvents={Array.isArray(row.events) ? row.events : [row]}
                   />
                 </TableCell>
-                <TableCell>{formatContestDate(row.event_date ?? row.date)}</TableCell>
-                <TableCell>{contestDateTime(row.confirmed_at)}</TableCell>
-                <TableCell>
+                <TableCell data-label="Дата события">{formatContestDate(row.event_date ?? row.date)}</TableCell>
+                <TableCell data-label="Подтверждено">{contestDateTime(row.confirmed_at)}</TableCell>
+                <TableCell data-label="Наименование">
                   {row.name || "—"}
                   {rowsOf(row.events).length > 1 ? (
                     <Box component="details">
@@ -796,8 +1033,8 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
                     </Box>
                   ) : null}
                 </TableCell>
-                <TableCell align="right">{formatContestNumber(row.quantity, 0)}</TableCell>
-                <TableCell>{sourceName(row.source)}</TableCell>
+                <TableCell align="right" data-label="Количество">{formatContestNumber(row.quantity, 0)}</TableCell>
+                <TableCell data-label="Источник">{sourceName(row.source)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -954,10 +1191,10 @@ function roleChangeLabel(change) {
   return isBaseRole ? `Основная должность${title ? ` — ${title}` : ""}` : title || "—";
 }
 
-function ShiftList({ shifts, showDisclaimer = true, showRoleHistory = true }) {
+function ShiftList({ shifts, showDisclaimer = true, showRoleHistory = true, expanded = false }) {
   if (!shifts.length) return null;
   return (
-    <Box component="details">
+    <Box component="details" open={expanded}>
       <Typography
         component="summary"
         variant="body2"
@@ -985,7 +1222,9 @@ function ShiftList({ shifts, showDisclaimer = true, showRoleHistory = true }) {
             <Table
               size="small"
               aria-label="Смены сотрудника"
-              sx={{ minWidth: 600 }}
+              sx={expanded
+                ? { "& th, & td": { px: 0.5, fontSize: { xs: 12, sm: 14 } } }
+                : { minWidth: 600 }}
             >
               <TableHead>
                 <TableRow>
@@ -1089,24 +1328,116 @@ function kitchenWarningText(value) {
   );
 }
 
-function SummaryMetrics({ items, fourColumns = false }) {
+function ParticipantTitle({ employeeName, pointId, contest, podium }) {
+  const { applied, data, detail, loading, dirty, openDetails } = contest;
+  const label = `Детализация: ${employeeName}`;
+  const name = CONTEST_NOMINATIONS.find((item) => item.id === applied.nomination)?.name;
+  const participants = rowsOf(data?.rows).filter(
+    (row) => row.employee_id != null && pointId != null && String(row.point_id) === String(pointId),
+  );
+  const peers = podium ? sortContestRows(participants, "rank", "asc") : participants;
+  const index = peers.findIndex(
+    (row) => String(row.employee_id) === String(detail.employee?.employee_id),
+  );
+  const canNavigate = index >= 0 && peers.length > 1 && typeof openDetails === "function";
+  const blocked = dirty || loading || detail.loading || detail.pageLoading;
+  const arrow = (step, text, Icon) => (
+    <JacoIconButton
+      aria-label={text}
+      disabled={blocked || !peers[index + step]}
+      onClick={() => openDetails(peers[index + step])}
+      sx={{
+        width: { xs: 42, sm: 34 },
+        height: { xs: 42, sm: 34 },
+        borderRadius: uiRadii.sm,
+        p: 0,
+      }}
+    >
+      <Icon fontSize="small" />
+    </JacoIconButton>
+  );
+  return (
+    <Box
+      component="span"
+      role="group"
+      aria-label={label}
+      sx={{ display: "flex", gap: 0.5, alignItems: "center", "& span": { fontSize: "inherit !important" } }}
+    >
+      <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+        {podium && name ? name : label}
+      </Box>
+      {canNavigate && (
+        <>
+          {arrow(-1, "Предыдущий участник", ChevronLeftRoundedIcon)}
+          {arrow(1, "Следующий участник", ChevronRightRoundedIcon)}
+        </>
+      )}
+    </Box>
+  );
+}
+
+function ParticipantHeading({ summary, employeeName, status, calculatedPeriod }) {
+  const rank = summary.rank;
+  const palette = {
+    1: { bgcolor: "#FFF6D6", color: "#81520A" },
+    2: { bgcolor: "#ECEFF4", color: "#445674" },
+    3: { bgcolor: "#F6E7D7", color: "#8C421D" },
+  };
+  return (
+    <Stack direction="row" spacing={CP_SPACE.compact} sx={{ alignItems: "center" }}>
+      <Box
+        role="group"
+        aria-label={calculatedPeriod ? "Место за рассчитанный период" : "Место за весь период"}
+        sx={{
+          minWidth: 44,
+          minHeight: 44,
+          display: "grid",
+          placeItems: "center",
+          borderRadius: uiRadii.md,
+          bgcolor: uiColors.surfaceMuted,
+          color: uiColors.text,
+          fontSize: 20,
+          fontWeight: 700,
+          ...palette[rank],
+        }}
+      >
+        <Box component="span" sx={{ fontSize: "inherit !important" }}>
+          {formatContestNumber(rank, 0)}
+        </Box>
+      </Box>
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        spacing={1}
+        sx={{ alignItems: { xs: "flex-start", sm: "center" }, flex: 1, minWidth: 0 }}
+      >
+        <Box sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+          <Typography component="h3" sx={{ fontSize: 19, fontWeight: 700 }}>
+            {employeeName}
+          </Typography>
+          <Typography component="div" variant="body2" color="text.secondary">
+            {summary.point_name} · {summary.role || "Роль не подтверждена"}
+          </Typography>
+        </Box>
+        {status ? <ContestStatus {...status} /> : null}
+      </Stack>
+    </Stack>
+  );
+}
+
+function SummaryMetrics({ items }) {
   return (
     <Box
       sx={{
         display: "grid",
-        gridTemplateColumns: fourColumns
-          ? {
-              xs: "repeat(2, minmax(0, max-content))",
-              md: `max-content repeat(${items.length - 1}, minmax(0, max-content))`,
-            }
-          : "repeat(2, minmax(0, max-content))",
-        alignItems: "end",
-        width: "100%",
-        maxWidth: fourColumns ? "100%" : 400,
-        gap: CP_SPACE.group,
-        ...(fourColumns
-          ? { "@supports (grid-template-rows: subgrid)": { rowGap: 0, alignItems: "stretch" } }
-          : {}),
+        gridTemplateColumns: {
+          xs: "repeat(2, minmax(0, 1fr))",
+          sm: `repeat(${items.length}, minmax(0, 1fr))`,
+        },
+        rowGap: CP_SPACE.compact,
+        py: CP_SPACE.compact,
+        bgcolor: uiStateColors.hover,
+        borderRadius: uiRadii.md,
+        fontVariantNumeric: "tabular-nums",
       }}
     >
       {items.map(([label, value, format, help], index) => (
@@ -1114,60 +1445,65 @@ function SummaryMetrics({ items, fourColumns = false }) {
           key={label}
           role="group"
           aria-label={label}
-          sx={
-            fourColumns
-              ? {
-                  "@supports (grid-template-rows: subgrid)": {
-                    display: "grid",
-                    gridTemplateRows: "subgrid",
-                    gridRow: "span 2",
-                    alignItems: "start",
-                    mb: { xs: index < 2 ? CP_SPACE.group : 0, md: 0 },
-                  },
-                }
-              : undefined
-          }
+          sx={{
+            minWidth: 0,
+            px: CP_SPACE.compact,
+            borderLeft: {
+              xs: index % 2 ? `1px solid ${uiColors.border}` : "none",
+              sm: index ? `1px solid ${uiColors.border}` : "none",
+            },
+            overflowWrap: "anywhere",
+          }}
         >
+          <Typography
+            component="div"
+            sx={{
+              mb: 0.5,
+              color: index ? uiColors.textStrong : uiColors.primary,
+              fontSize: { xs: 17, sm: 19 },
+              fontWeight: 700,
+              lineHeight: 1.25,
+            }}
+          >
+            {format === "workload"
+              ? formatContestWorkload(value)
+              : format === "ratio"
+                ? formatManagerRatio(value)
+                : metricValue(value, format || "integer")}
+          </Typography>
           {help ? (
             <MetricLabel
               text={label}
               tooltipText={help}
-              color="text.primary"
-              sx={{ fontSize: "14px !important" }}
+              sx={{ fontSize: "13px !important" }}
             />
           ) : (
-            <Typography
-              component="div"
-              variant="body2"
-              color="text.primary"
-            >
+            <Typography component="div" color="text.secondary" sx={{ fontSize: 13 }}>
               {label}
             </Typography>
           )}
-          <Typography
-            component="div"
-            variant="h5"
-            sx={{ fontWeight: 700 }}
-          >
-            {format === "duration" ? formatContestDuration(value) : formatContestNumber(value, 0)}
-          </Typography>
         </Box>
       ))}
     </Box>
   );
 }
 
-function KitchenSummary({ summary, details, calculatedPeriod }) {
+function KitchenSummary({ summary, details }) {
   const missingPlace = summary.rank == null && summary.eligibility !== "ineligible";
   return (
     <>
       <SummaryMetrics
         items={[
-          [
-            calculatedPeriod ? "Место за рассчитанный период" : "Место за весь период",
-            summary.rank,
-          ],
+          ["Нагрузка, мин/ч", summary.metrics?.workload_min_per_hour, "workload"],
+          ["Поварская нагрузка", summary.metrics?.cook_seconds, "duration"],
+          ["Отработано поваром", summary.metrics?.worked_seconds, "duration"],
           ["Отработано дней", summary.metrics?.worked_days],
+          ...(excludedSeconds(summary.metrics?.other_role_cook_seconds)
+            ? [["Нагрузка в другой роли, не учтена", summary.metrics.other_role_cook_seconds, "duration"]]
+            : []),
+          ...(excludedSeconds(summary.metrics?.no_shift_cook_seconds)
+            ? [["Нагрузка без смены, не учтена", summary.metrics.no_shift_cook_seconds, "duration"]]
+            : []),
         ]}
       />
       {details.reason || details.issues.length || missingPlace ? (
@@ -1201,18 +1537,13 @@ function KitchenSummary({ summary, details, calculatedPeriod }) {
   );
 }
 
-function QualitySummary({ summary, details, warnings, remarksIncluded = true, calculatedPeriod }) {
+function QualitySummary({ summary, details, warnings, remarksIncluded = true }) {
   const reason = qualityReason(details.reason, { ...summary, warnings, remarksIncluded });
   const issues = qualityPersonalIssues(details.issues, warnings);
   return (
     <>
       <SummaryMetrics
-        fourColumns
         items={[
-          [
-            calculatedPeriod ? "Место за рассчитанный период" : "Место за весь период",
-            summary.rank,
-          ],
           ["Отработано дней", summary.metrics?.worked_days],
           ["Подтверждённые ошибки", summary.metrics?.confirmed_errors],
           ...(remarksIncluded
@@ -1252,19 +1583,15 @@ function QualitySummary({ summary, details, warnings, remarksIncluded = true, ca
   );
 }
 
-function ManagerSummary({ summary, warnings, calculatedPeriod, meta }) {
+function ManagerSummary({ summary, warnings, meta }) {
   const reason = managerReason(
     contestIndividualReason(summary.reason, warnings, summary.data_status !== "complete"),
   );
   return (
     <>
       <SummaryMetrics
-        fourColumns
         items={[
-          [
-            calculatedPeriod ? "Место за рассчитанный период" : "Место за весь период",
-            summary.rank,
-          ],
+          ["Нарушений в день", summary.metrics, "ratio"],
           ["Дней ответственным", summary.metrics?.responsible_days],
           [
             "Заказы дольше 40 минут",
@@ -1299,7 +1626,7 @@ function ManagerSummary({ summary, warnings, calculatedPeriod, meta }) {
   );
 }
 
-function CourierSummary({ summary, warnings, calculatedPeriod }) {
+function CourierSummary({ summary, warnings }) {
   const personal = employeePersonalDetails(summary, warnings, summary.point_id);
   const reason =
     summary.eligibility === "pending"
@@ -1309,13 +1636,9 @@ function CourierSummary({ summary, warnings, calculatedPeriod }) {
   return (
     <>
       <SummaryMetrics
-        fourColumns
         items={[
-          [
-            calculatedPeriod ? "Место за рассчитанный период" : "Место за весь период",
-            summary.rank,
-          ],
           ["Выполненные доставки", summary.metrics?.delivered_orders],
+          ["Отработано дней", summary.metrics?.worked_days],
           ["Подтверждённые ошибки", summary.metrics?.confirmed_errors],
           ["Замечания об ожидании", summary.metrics?.waiting_remarks],
         ]}
@@ -1363,7 +1686,9 @@ function CourierSummary({ summary, warnings, calculatedPeriod }) {
   );
 }
 
-export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrder }) {
+export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrder, podium = false }) {
+  const [section, setSection] = useState("days");
+  const [matrixOpen, setMatrixOpen] = useState(false);
   const [archivedOrder, setArchivedOrder] = useState(null);
   const isMobile = useMediaQuery((theme) => theme.breakpoints.down("sm"));
   const periodDetail = contest?.detail;
@@ -1402,6 +1727,11 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
     retainedPeriod.current.value = contestCalculatedPeriod(point, periodApplied);
   }
   const calculatedPeriod = supportsCalculatedPeriod ? retainedPeriod.current.value : null;
+  useEffect(() => {
+    setSection("days");
+    setMatrixOpen(false);
+    setArchivedOrder(null);
+  }, [periodContext]);
   const selectedDayOutsidePeriod = Boolean(
     calculatedPeriod &&
     periodDetail?.date &&
@@ -1456,6 +1786,8 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
   const summaryPoint = hasPeriodSummary
     ? rowsOf(detailMeta?.points).find((point) => String(point.point_id) === String(pointId))
     : null;
+  const ready = Boolean(!detail.loading && !detail.error && data && summary && !selectedDayOutsidePeriod);
+  const showSummary = ready || (hasPeriodSummary && Boolean(summary));
   const qualityRemarksIncluded = data?.meta?.quality_remarks_included !== false;
   const useCompactDetails =
     nomination === "kitchen_load" ||
@@ -1540,6 +1872,32 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
           (hasPeriodSummary && (!detailMeta || summaryPoint?.is_preliminary)) ||
           warnings.some((warning) => warning?.code === "rules_provisional"),
       );
+  const tabs = [];
+  if (nomination !== "quality" || days.length) {
+    tabs.push({ id: "days", label: "По дням" });
+  }
+  if (nomination === "kitchen_load") {
+    tabs.push({ id: "stages", label: "Этапы" });
+  }
+  if (nomination === "manager_speed") {
+    tabs.push({ id: "orders", label: "Заказы" });
+    if (Array.isArray(detail.violations)) tabs.push({ id: "violations", label: "Нарушения" });
+  }
+  if (nomination === "courier" || nomination === "quality") {
+    tabs.push({ id: "errors", label: "Ошибки" });
+  }
+  if ((nomination === "kitchen_load" || nomination === "quality") && shifts.length) {
+    const shiftTab = { id: "shifts", label: "Смены" };
+    if (nomination === "quality" && !days.length) tabs.unshift(shiftTab);
+    else tabs.push(shiftTab);
+  }
+  const tab = tabs.find((item) => item.id === section) ?? tabs[0];
+  const show = (name) => !podium || tab.id === name;
+  const violationsOnly = podium && tab.id === "violations";
+  const visibleOrders = violationsOnly ? detail.violations : rows;
+  const sectionSx = podium
+    ? { border: 0, borderRadius: 0, minWidth: 0 }
+    : { p: { xs: CP_SPACE.compact, sm: CP_SPACE.component }, minWidth: 0 };
   const managerPageLoading = nomination === "manager_speed" && Boolean(detail.pageLoading);
   const paginationControl =
     nomination !== "kitchen_load" && pagination && pagination.total > detail.perPage ? (
@@ -1576,8 +1934,34 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
     <JacoModal
       open
       onClose={contest.closeDetails}
-      title={`Детализация: ${employeeName}`}
-      maxWidth="xl"
+      title={
+        <ParticipantTitle
+          contest={contest}
+          pointId={pointId}
+          employeeName={employeeName}
+          podium={podium}
+        />
+      }
+      maxWidth={podium ? "md" : "xl"}
+      titleSx={{ fontWeight: 600, color: uiColors.textStrong }}
+      titleContainerSx={{ py: { xs: 0.5, sm: 1.25 } }}
+      contentSx={{
+        px: { xs: 1.5, sm: 2.5 },
+        pt: 2,
+        "& .MuiChip-label": { fontSize: "13px !important" },
+        ...(podium && {
+          "& .MuiTableCell-root": {
+            fontSize: { xs: "12px !important", sm: "14px !important" },
+            "& span": { fontSize: "inherit !important" },
+          },
+          "& .MuiTableHead-root": { bgcolor: uiStateColors.hover },
+          "& .MuiTableCell-head": { color: uiColors.text, fontWeight: 500, lineHeight: 1.4 },
+          "& .MuiTableCell-root .MuiButton-root": { minWidth: 0, px: 1, fontSize: "inherit" },
+          "& .MuiAlert-message": { minWidth: 0, overflowWrap: "anywhere" },
+        }),
+      }}
+      actionsSx={{ py: 1, px: 2.5 }}
+      paperSx={podium && !isMobile ? { maxWidth: 760 } : undefined}
       containedDesktopScroll
       mobileCloseLabel={useCompactDetails ? "Закрыть детализацию" : null}
       actions={
@@ -1592,7 +1976,7 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
       }
     >
       <Stack
-        spacing={CP_SPACE.group}
+        spacing={CP_SPACE.compact}
         role={showMobileTextClose ? "dialog" : undefined}
         aria-modal={showMobileTextClose ? true : undefined}
         aria-label={showMobileTextClose ? `Детализация: ${employeeName}` : undefined}
@@ -1612,89 +1996,68 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
             Закрыть детализацию
           </JacoButton>
         ) : null}
-        {calculatedPeriod ? (
-          <Stack
-            direction={{ xs: "column", md: "row" }}
-            spacing={CP_SPACE.component}
-            sx={{
-              justifyContent: "space-between",
-              alignItems: { xs: "flex-start", md: "center" },
-              minWidth: 0,
-            }}
-          >
-            <Stack
-              spacing={CP_SPACE.micro}
-              sx={{ minWidth: 0, maxWidth: "100%" }}
-            >
-              <Typography
-                component="div"
-                variant="body1"
-                sx={{
-                  fontSize: 16,
-                  fontWeight: 400,
-                  overflowWrap: "anywhere",
-                  textWrap: { xs: "balance", md: "wrap" },
-                }}
-              >
-                Выбранный период: {contestPeriodLabel(applied)}
-              </Typography>
-              <Typography
-                component="div"
-                variant="body1"
-                sx={{
-                  fontSize: 16,
-                  fontWeight: 500,
-                  overflowWrap: "anywhere",
-                  textWrap: { xs: "balance", md: "wrap" },
-                }}
-              >
-                Рассчитанный период: {contestPeriodLabel(calculatedPeriod)}
-              </Typography>
-            </Stack>
-            {detailMeta?.calculated_at ? (
-              <Typography
-                component="div"
-                variant="body2"
-                color="text.secondary"
-                sx={{ fontSize: 14, maxWidth: "100%", flexShrink: 0, overflowWrap: "anywhere" }}
-              >
-                Рассчитано: {contestUpdatedAt(detailMeta.calculated_at)}
-              </Typography>
-            ) : null}
-          </Stack>
-        ) : isMobileCompactDetails ? (
-          <Stack spacing={CP_SPACE.micro}>
-            <Typography
-              component="div"
-              variant="body2"
-              sx={
-                nomination === "manager_speed" ? { fontSize: 16, textWrap: "balance" } : undefined
-              }
-            >
-              Период результата: {contestPeriodLabel(applied)}
-            </Typography>
-            {detailMeta?.calculated_at ? (
-              <Typography
-                component="div"
-                variant="caption"
-                color="text.secondary"
-                sx={nomination === "manager_speed" ? { fontSize: 14 } : undefined}
-              >
-                Рассчитано: {contestUpdatedAt(detailMeta.calculated_at)}
-              </Typography>
-            ) : null}
-          </Stack>
-        ) : (
-          <Typography
-            variant="body2"
-            color="text.secondary"
-          >
-            Период результата: {contestPeriodLabel(applied)}
-            {detailMeta?.calculated_at
-              ? ` · Рассчитано: ${contestUpdatedAt(detailMeta.calculated_at, applied)}`
-              : ""}
+        {showSummary ? (
+          <ParticipantHeading
+            employeeName={employeeName}
+            summary={summary}
+            status={nomination === "kitchen_load" ? null : status}
+            calculatedPeriod={calculatedPeriod}
+          />
+        ) : null}
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={0.5}
+          useFlexGap
+          sx={{ flexWrap: "wrap", justifyContent: "space-between", color: "text.secondary" }}
+        >
+          <Typography component="div" variant="caption">
+            {calculatedPeriod ? "Выбранный период" : "Период результата"}: {contestPeriodLabel(applied)}
           </Typography>
-        )}
+          {calculatedPeriod && (
+            <Typography component="div" variant="caption" sx={{ fontWeight: 600, color: "text.primary" }}>
+              Рассчитанный период: {contestPeriodLabel(calculatedPeriod)}
+            </Typography>
+          )}
+          {detailMeta?.calculated_at ? (
+            <Typography component="div" variant="caption">
+              Рассчитано: {contestUpdatedAt(detailMeta.calculated_at, calculatedPeriod || isMobile ? undefined : applied)}
+            </Typography>
+          ) : null}
+        </Stack>
+        {showSummary ? (
+          nomination === "manager_speed" ? (
+            <ManagerSummary
+              summary={summary}
+              warnings={managerWarnings}
+              meta={detailMeta}
+            />
+          ) : nomination === "courier" ? (
+            <CourierSummary summary={summary} warnings={warnings} />
+          ) : nomination === "kitchen_load" ? (
+            <KitchenSummary summary={summary} details={kitchenDetails} />
+          ) : nomination === "quality" ? (
+            <QualitySummary
+              summary={summary}
+              details={personalDetails}
+              warnings={commonQualityWarnings}
+              remarksIncluded={qualityRemarksIncluded}
+            />
+          ) : (
+            <>
+              {individualReason ? (
+                <Typography variant="body2">{individualReason}</Typography>
+              ) : summary.rank == null && summary.eligibility !== "ineligible" ? (
+                <Typography variant="body2">Место не рассчитано</Typography>
+              ) : null}
+              {metrics.map((metric) => (
+                <Typography key={metric.key} variant="body2">
+                  {metric.label}:{" "}
+                  {metricValue(summary.metrics?.[metric.key], metric.format, metric.key)}
+                </Typography>
+              ))}
+            </>
+          )
+        ) : null}
         {nomination !== "courier" &&
         applied.date_start &&
         applied.date_end &&
@@ -1741,30 +2104,7 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
             />
           </Box>
         ) : null}
-        {hasPeriodSummary && summary ? (
-          <SectionCard
-            title={employeeName}
-            subtitle={`${summary.point_name} · ${summary.role || "Роль не подтверждена"}`}
-            action={<ContestStatus {...status} />}
-          >
-            <Stack spacing={CP_SPACE.related}>
-              {nomination === "manager_speed" ? (
-                <ManagerSummary
-                  summary={summary}
-                  warnings={managerWarnings}
-                  calculatedPeriod={calculatedPeriod}
-                  meta={detailMeta}
-                />
-              ) : (
-                <CourierSummary
-                  summary={summary}
-                  warnings={warnings}
-                  calculatedPeriod={calculatedPeriod}
-                />
-              )}
-            </Stack>
-          </SectionCard>
-        ) : null}
+
         {detail.loading && !(nomination === "courier" && detail.date) ? (
           <Stack
             role="status"
@@ -1801,80 +2141,13 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
           <JacoSurface
             component="section"
             aria-label="Сведения о расчёте"
-            sx={{ p: { xs: CP_SPACE.compact, sm: CP_SPACE.component }, minWidth: 0 }}
+            sx={sectionSx}
           >
             <ContestReasonList warnings={warnings} />
           </JacoSurface>
         ) : null}
-        {nomination === "courier" && courierPeriodDays.length ? (
-          <JacoSurface
-            component="section"
-            aria-label="Результаты по дням"
-            sx={{
-              p: { xs: CP_SPACE.compact, sm: CP_SPACE.component },
-              width: "100%",
-              boxSizing: "border-box",
-              minWidth: 0,
-            }}
-          >
-            <DaySummary
-              days={courierPeriodDays}
-              nomination={nomination}
-              onDay={contest.changeDetailDate}
-              summary={summary}
-              applied={applied}
-            />
-          </JacoSurface>
-        ) : null}
-        {!detail.loading && !detail.error && data && summary && !selectedDayOutsidePeriod ? (
+        {ready && (
           <>
-            {!hasPeriodSummary ? (
-              <SectionCard
-                title={employeeName}
-                subtitle={`${summary.point_name} · ${summary.role || "Роль не подтверждена"}`}
-                action={nomination === "kitchen_load" ? null : <ContestStatus {...status} />}
-              >
-                <Stack spacing={CP_SPACE.related}>
-                  {nomination === "kitchen_load" ? (
-                    <KitchenSummary
-                      summary={summary}
-                      details={kitchenDetails}
-                      calculatedPeriod={calculatedPeriod}
-                    />
-                  ) : nomination === "quality" ? (
-                    <QualitySummary
-                      summary={summary}
-                      details={personalDetails}
-                      warnings={commonQualityWarnings}
-                      remarksIncluded={qualityRemarksIncluded}
-                      calculatedPeriod={calculatedPeriod}
-                    />
-                  ) : (
-                    <>
-                      <Typography variant="body2">
-                        Место за весь период: {formatContestNumber(summary.rank, 0)}
-                      </Typography>
-                      {individualReason ? (
-                        <Typography variant="body2">{individualReason}</Typography>
-                      ) : summary.rank == null &&
-                        summary.eligibility !== "ineligible" &&
-                        !kitchenDetails?.issues.length ? (
-                        <Typography variant="body2">Место не рассчитано</Typography>
-                      ) : null}
-                      {metrics.map((metric) => (
-                        <Typography
-                          key={metric.key}
-                          variant="body2"
-                        >
-                          {metric.label}:{" "}
-                          {metricValue(summary.metrics?.[metric.key], metric.format, metric.key)}
-                        </Typography>
-                      ))}
-                    </>
-                  )}
-                </Stack>
-              </SectionCard>
-            ) : null}
             {dateMismatch && nomination !== "courier" ? (
               <JacoAlert severity="warning">
                 В ответе есть строки другой даты; они не показаны в выбранном дне.
@@ -1885,7 +2158,7 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
                 <JacoSurface
                   component="section"
                   aria-label="Сведения о расчёте"
-                  sx={{ p: { xs: CP_SPACE.compact, sm: CP_SPACE.component }, minWidth: 0 }}
+                  sx={sectionSx}
                 >
                   <ContestReasonList items={qualityCalculationItems} />
                 </JacoSurface>
@@ -1893,45 +2166,120 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
             ) : nomination !== "kitchen_load" && nomination !== "courier" ? (
               <ContestReasonList warnings={managerWarnings} />
             ) : null}
-            {nomination === "quality" &&
-            (summary.metrics?.confirmed_errors === 0 ||
-              (qualityRemarksIncluded && summary.metrics?.confirmed_remarks === 0)) ? (
-              <JacoAlert severity="info">
-                <Stack spacing={CP_SPACE.micro}>
-                  {summary.metrics?.confirmed_errors === 0 ? (
-                    <Typography
-                      component="div"
-                      variant="body2"
-                    >
-                      Подтверждённых ошибок за период нет.
-                    </Typography>
-                  ) : null}
-                  {qualityRemarksIncluded && summary.metrics?.confirmed_remarks === 0 ? (
-                    <Typography
-                      component="div"
-                      variant="body2"
-                    >
-                      Подтверждённых замечаний за период нет.
-                    </Typography>
-                  ) : null}
-                </Stack>
-              </JacoAlert>
-            ) : null}
-            {nomination === "kitchen_load" ? (
-              <>
-                <KitchenDays
-                  days={days.map((day) => ({
-                    ...day,
-                    hours: rowsOf(day.hours).filter(
-                      (hour) => !hour.work_date || hour.work_date === day.date,
-                    ),
-                  }))}
-                  summary={summary}
-                  applied={applied}
-                  selectedDay={detail.date}
-                  calculatedPeriod={calculatedPeriod}
-                />
-                {cookRows.length ? (
+          </>
+        )}
+        {podium && ready && (
+          <JacoCompactTabs
+            aria-label="Разделы детализации"
+            items={tabs}
+            value={tab.id}
+            onChange={(_, value) => {
+              setMatrixOpen(false);
+              setSection(value);
+            }}
+            variant="standard"
+            sx={{ borderBottom: 1, borderColor: "divider" }}
+            tabSx={{
+              minWidth: 0,
+              px: { xs: 1, sm: 2 },
+              fontSize: { xs: 13, sm: 14 },
+              color: uiColors.text,
+              fontWeight: 600,
+            }}
+          />
+        )}
+        <Stack
+          spacing={CP_SPACE.component}
+          role={podium && ready ? "tabpanel" : undefined}
+          aria-label={podium && ready ? tab.label : undefined}
+          sx={{ minWidth: 0 }}
+        >
+          {podium && ready && detail.date && nomination !== "courier" && (
+            <Typography component="div" variant="caption" color="text.secondary">
+              Детализация за {formatContestDate(detail.date)}. Итоговые показатели — за {contestPeriodLabel(calculatedPeriod || applied)}.
+            </Typography>
+          )}
+          {nomination === "courier" && show("days") && courierPeriodDays.length ? (
+            <JacoSurface
+              component="section"
+              aria-label="Результаты по дням"
+              sx={sectionSx}
+            >
+              <DaySummary
+                compact={podium}
+                days={courierPeriodDays}
+                nomination={nomination}
+                onDay={contest.changeDetailDate}
+                summary={summary}
+                applied={applied}
+              />
+            </JacoSurface>
+          ) : null}
+          {ready ? (
+            <>
+              {nomination === "quality" && show("errors") &&
+              (summary.metrics?.confirmed_errors === 0 ||
+                (qualityRemarksIncluded && summary.metrics?.confirmed_remarks === 0)) ? (
+                <JacoAlert severity="info">
+                  <Stack spacing={CP_SPACE.micro}>
+                    {summary.metrics?.confirmed_errors === 0 ? (
+                      <Typography
+                        component="div"
+                        variant="body2"
+                      >
+                        Подтверждённых ошибок за период нет.
+                      </Typography>
+                    ) : null}
+                    {qualityRemarksIncluded && summary.metrics?.confirmed_remarks === 0 ? (
+                      <Typography
+                        component="div"
+                        variant="body2"
+                      >
+                        Подтверждённых замечаний за период нет.
+                      </Typography>
+                    ) : null}
+                  </Stack>
+                </JacoAlert>
+              ) : null}
+              {nomination === "kitchen_load" && show("days") && (
+                <>
+                  {podium && (
+                    <KitchenDailyTotals
+                      days={days}
+                      selectedDay={detail.date}
+                      onDay={contest.changeDetailDate}
+                      cookRows={cookRows}
+                    />
+                  )}
+                  <Box
+                    component={podium ? "details" : "div"}
+                    onToggle={podium ? (event) => setMatrixOpen(event.currentTarget.open) : undefined}
+                  >
+                    {podium && (
+                      <Typography component="summary" variant="body2" sx={{ cursor: "pointer" }}>
+                        Матрица по дням и часам
+                      </Typography>
+                    )}
+                    {(!podium || matrixOpen) && (
+                      <KitchenDays
+                        days={days.map((day) => ({
+                          ...day,
+                          hours: rowsOf(day.hours).filter(
+                            (hour) => !hour.work_date || hour.work_date === day.date,
+                          ),
+                        }))}
+                        summary={summary}
+                        applied={applied}
+                        selectedDay={detail.date}
+                        calculatedPeriod={calculatedPeriod}
+                      />
+                    )}
+                  </Box>
+                </>
+              )}
+              {nomination === "kitchen_load" && show("stages") && cookRows.length > 0 && (
+                <>
+                  {podium && <KitchenStages rows={cookRows} />}
                   <Box component="details">
                     <Typography
                       component="summary"
@@ -1947,83 +2295,101 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
                       selectedDay={detail.date}
                     />
                   </Box>
-                ) : null}
-              </>
-            ) : nomination === "quality" ? (
-              <>
-                {!confirmedEmpty || rows.length ? (
-                  <JacoSurface
-                    component="section"
-                    aria-label="Основание результата"
-                    sx={{ p: { xs: CP_SPACE.compact, sm: CP_SPACE.component }, minWidth: 0 }}
-                  >
-                    <Stack spacing={CP_SPACE.component}>
-                      <Typography
-                        variant="subtitle1"
-                        component="h3"
-                        sx={{ fontWeight: 600 }}
-                      >
-                        Основание результата
-                      </Typography>
-                      <BasisRows
-                        rows={rows}
-                        nomination={nomination}
-                        pointId={pointId}
-                        onOrderOpen={onOrderOpen}
-                        selectedDay={detail.date}
-                      />
-                      {paginationControl}
-                    </Stack>
-                  </JacoSurface>
-                ) : null}
-              </>
-            ) : nomination === "manager_speed" ? (
-              <>
+                </>
+              )}
+              {podium && show("stages") && !cookRows.length && (
+                <Typography variant="body2" color="text.secondary">
+                  Нет данных о составе нагрузки за выбранный период.
+                </Typography>
+              )}
+              {podium && nomination === "quality" && show("errors") && !rows.length &&
+                summary.metrics?.confirmed_errors == null && (
+                  <Typography variant="body2" color="text.secondary">
+                    Полнота учёта личных ошибок не подтверждена.
+                  </Typography>
+                )}
+              {nomination === "quality" && show("errors") && (!confirmedEmpty || rows.length > 0) && (
+                <JacoSurface
+                  component="section"
+                  aria-label="Основание результата"
+                  sx={sectionSx}
+                >
+                  <Stack spacing={CP_SPACE.component}>
+                    <Typography
+                      variant="subtitle1"
+                      component="h3"
+                      sx={{ fontWeight: 600 }}
+                    >
+                      Основание результата
+                    </Typography>
+                    <BasisRows
+                      rows={rows}
+                      nomination={nomination}
+                      pointId={pointId}
+                      onOrderOpen={onOrderOpen}
+                      selectedDay={detail.date}
+                    />
+                    {paginationControl}
+                  </Stack>
+                </JacoSurface>
+              )}
+              {show("days") && (nomination === "manager_speed" || (nomination === "quality" && days.length > 0)) && (
                 <JacoSurface
                   component="section"
                   aria-label="Результаты по дням"
-                  sx={{ p: { xs: CP_SPACE.compact, sm: CP_SPACE.component }, minWidth: 0 }}
+                  sx={sectionSx}
                 >
-                  <Stack spacing={CP_SPACE.component}>
-                    <DaySummary
-                      days={days}
-                      nomination={nomination}
-                      onDay={contest.changeDetailDate}
-                      summary={summary}
-                      applied={applied}
-                      selectedDay={detail.date}
-                      calculatedPeriod={calculatedPeriod}
-                    />
-                  </Stack>
+                  <DaySummary
+                    compact={podium}
+                    days={days}
+                    nomination={nomination}
+                    onDay={(date) => {
+                      contest.changeDetailDate(date);
+                      if (podium && nomination === "manager_speed") setSection("orders");
+                    }}
+                    summary={summary}
+                    applied={applied}
+                    selectedDay={detail.date}
+                    calculatedPeriod={calculatedPeriod}
+                    qualityRemarksIncluded={qualityRemarksIncluded}
+                  />
                 </JacoSurface>
+              )}
+              {nomination === "manager_speed" && (show("orders") || violationsOnly) && (
                 <JacoSurface
                   component="section"
-                  aria-label="Заказы"
+                  aria-label={violationsOnly ? "Нарушения" : "Заказы"}
                   aria-busy={managerPageLoading || undefined}
-                  sx={{ p: { xs: CP_SPACE.compact, sm: CP_SPACE.component }, minWidth: 0 }}
+                  sx={sectionSx}
                 >
                   <Stack spacing={CP_SPACE.component}>
-                    <Stack
-                      direction="row"
-                      spacing={CP_SPACE.component}
-                      sx={{ justifyContent: "space-between", alignItems: "center", minHeight: 32 }}
-                    >
-                      <Typography
-                        variant="subtitle1"
-                        component="h3"
-                        sx={{ fontWeight: 600 }}
-                      >
+                    {!podium && (
+                      <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
                         Заказы
                       </Typography>
-                    </Stack>
+                    )}
+                    {podium && detail.date && (
+                      <JacoButton
+                        compact
+                        tone="secondary"
+                        onClick={() => {
+                          contest.changeDetailDate(null);
+                          setSection("days");
+                        }}
+                        sx={{ alignSelf: "flex-start" }}
+                      >
+                        <ChevronLeftRoundedIcon fontSize="small" />
+                        Все дни
+                      </JacoButton>
+                    )}
                     <BasisRows
-                      rows={rows}
+                      rows={visibleOrders}
                       nomination={nomination}
                       pointId={pointId}
                       onOrderOpen={managerPageLoading ? undefined : onOrderOpen}
                       selectedDay={detail.date}
                     />
-                    {paginationControl ? (
+                    {!violationsOnly && paginationControl ? (
                       <Stack
                         role="group"
                         aria-label="Страницы заказов"
@@ -2089,129 +2455,93 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
                     ) : null}
                   </Stack>
                 </JacoSurface>
-              </>
-            ) : nomination === "courier" ? null : (
-              <>
-                <DaySummary
-                  days={days}
-                  nomination={nomination}
-                  onDay={contest.changeDetailDate}
-                  summary={summary}
-                  applied={applied}
-                  selectedDay={detail.date}
-                  qualityRemarksIncluded={qualityRemarksIncluded}
-                />
-                {rows.length ? (
-                  <Typography
-                    variant="subtitle1"
-                    component="h3"
-                  >
-                    Основание результата
+              )}
+              {podium && show("days") && nomination === "courier" && !courierPeriodDays.length && (
+                <Typography variant="body2" color="text.secondary">
+                  Нет сведений по дням за выбранный период.
+                </Typography>
+              )}
+              {podium && nomination === "courier" && show("errors") && !events.length && (
+                <Stack spacing={CP_SPACE.micro}>
+                  <Typography variant="body2">
+                    {summary.metrics?.confirmed_errors === 0
+                      ? "Подтверждённых ошибок за период нет."
+                      : summary.metrics?.confirmed_errors == null
+                        ? "Полнота учёта личных ошибок не подтверждена."
+                        : "Нет детализации ошибок."}
                   </Typography>
-                ) : null}
-                {!confirmedEmpty || rows.length ? (
-                  <BasisRows
-                    rows={rows}
-                    nomination={nomination}
+                  <Typography variant="body2" color="text.secondary">
+                    {summary.metrics?.waiting_remarks === 0
+                      ? "Подтверждённых замечаний об ожидании за период нет."
+                      : summary.metrics?.waiting_remarks == null
+                        ? unclassified.length
+                          ? "Полнота замечаний об ожидании не подтверждена. Найденные записи — ниже."
+                          : "Записей о замечаниях по курьеру нет. Реестр замечаний о долгом ожидании не утверждён, поэтому итог предварительный."
+                        : "Нет детализации замечаний об ожидании."}
+                  </Typography>
+                </Stack>
+              )}
+              {nomination === "courier" && show("errors") && events.length > 0 && (
+                <JacoSurface
+                  component="section"
+                  aria-label="События допуска"
+                  sx={sectionSx}
+                >
+                  <EventList
+                    events={events}
+                    title="События допуска"
                     pointId={pointId}
                     onOrderOpen={onOrderOpen}
-                    selectedDay={detail.date}
+                    courierEvidence
                   />
-                ) : null}
-              </>
-            )}
-            {nomination !== "quality" && nomination !== "manager_speed" && nomination !== "courier"
-              ? paginationControl
-              : null}
-            {nomination === "quality" && days.length ? (
-              <JacoSurface
-                component="section"
-                aria-label="Результаты по дням"
-                sx={{
-                  p: { xs: CP_SPACE.compact, sm: CP_SPACE.component },
-                  width: "100%",
-                  maxWidth: 480,
-                  boxSizing: "border-box",
-                  minWidth: 0,
-                }}
-              >
-                <DaySummary
-                  days={days}
-                  nomination={nomination}
-                  onDay={contest.changeDetailDate}
-                  summary={summary}
-                  applied={applied}
-                  selectedDay={detail.date}
-                  qualityRemarksIncluded={qualityRemarksIncluded}
-                />
-              </JacoSurface>
-            ) : null}
-            {nomination === "courier" && events.length ? (
-              <JacoSurface
-                component="section"
-                aria-label="События допуска"
-                sx={{ p: { xs: CP_SPACE.compact, sm: CP_SPACE.component }, minWidth: 0 }}
-              >
-                <EventList
-                  events={events}
-                  title="События допуска"
-                  pointId={pointId}
-                  onOrderOpen={onOrderOpen}
-                  courierEvidence
-                />
-              </JacoSurface>
-            ) : null}
-            {unclassified.length ? (
-              <Box component="details">
-                <Typography
-                  component="summary"
-                  variant="body2"
-                  sx={{ cursor: "pointer" }}
-                >
-                  {nomination === "quality"
-                    ? "Замечания вне расчёта"
-                    : "Неклассифицированные замечания"}{" "}
-                  ({unclassified.length})
-                </Typography>
-                <EventList
-                  events={unclassified}
-                  title={
-                    nomination === "quality"
+                </JacoSurface>
+              )}
+              {unclassified.length && (show("errors") || !["quality", "courier"].includes(nomination)) ? (
+                <Box component="details" open={nomination === "courier"}>
+                  <Typography
+                    component="summary"
+                    variant="body2"
+                    sx={{ cursor: "pointer" }}
+                  >
+                    {nomination === "quality"
                       ? "Замечания вне расчёта"
-                      : "Замечания, требующие проверки"
-                  }
-                  showTitle={nomination !== "quality"}
-                  pointId={pointId}
-                  onOrderOpen={onOrderOpen}
-                  courierEvidence={nomination === "courier"}
-                />
-              </Box>
-            ) : null}
-            {nomination === "quality" ? (
-              shifts.length ? (
-                <Box
-                  component="section"
-                  aria-label="Смены и записанные интервалы"
-                  sx={{ pt: CP_SPACE.component, borderTop: 1, borderColor: "divider", minWidth: 0 }}
-                >
-                  <ShiftList
-                    shifts={shifts}
-                    showDisclaimer={false}
-                    showRoleHistory={false}
+                      : nomination === "courier"
+                        ? "Требуют проверки, на допуск не влияют"
+                        : "Неклассифицированные замечания"}{" "}
+                    ({unclassified.length})
+                  </Typography>
+                  <EventList
+                    events={unclassified}
+                    title={
+                      nomination === "quality"
+                        ? "Замечания вне расчёта"
+                        : nomination === "courier"
+                          ? "События курьера, требующие проверки"
+                          : "Замечания, требующие проверки"
+                    }
+                    showTitle={nomination !== "quality" && nomination !== "courier"}
+                    pointId={pointId}
+                    onOrderOpen={onOrderOpen}
+                    courierEvidence={nomination === "courier"}
                   />
                 </Box>
-              ) : null
-            ) : nomination !== "manager_speed" && nomination !== "courier" ? (
-              <ShiftList
-                shifts={shifts}
-                showDisclaimer={!useCompactDetails}
-                showRoleHistory={!useCompactDetails}
-              />
-            ) : null}
-          </>
-        ) : null}
+              ) : null}
+              {show("shifts") && shifts.length > 0 &&
+                (nomination === "quality" || nomination === "kitchen_load") && (
+                  <Box component="section" aria-label="Смены и записанные интервалы">
+                    <ShiftList
+                      shifts={shifts}
+                      expanded={podium}
+                      showDisclaimer={false}
+                      showRoleHistory={false}
+                    />
+                  </Box>
+                )}
+            </>
+          ) : null}
+        </Stack>
       </Stack>
-      {archived && archivedOrder && rows.includes(archivedOrder) && (
+      {archived && archivedOrder && visibleOrders.includes(archivedOrder) && (
         <JacoModal
           open
           title={`Заказ №${archivedOrder.order_number} · версия №${version?.version}`}

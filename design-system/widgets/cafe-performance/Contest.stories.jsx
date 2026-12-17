@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Box } from "@mui/material";
+import { JacoButton } from "@/design-system/shared/ui";
 import PageFilters from "@/components/bi/cafe_performance/components/PageFilters";
 import ContestTab from "@/components/bi/cafe_performance/tabs/ContestTab";
 import ContestOrderEvidence from "@/components/bi/cafe_performance/components/ContestOrderEvidence";
@@ -143,6 +144,194 @@ function Canvas({ contest, onOrderOpen = noop }) {
     </Box>
   );
 }
+
+const podiumNames = ["Морозов К. Г.", "Белов А. В.", "Осин А. С.", "Ким С. В.", "Крылов Д. Т.", "Ильин А. А."];
+const podiumPeriod = { date_start: "2026-11-18", date_end: "2026-12-16" };
+
+function podiumRow(nomination, index) {
+  const courier = nomination === "courier";
+  const manager = nomination === "manager_speed";
+  const kitchen = nomination === "kitchen_load";
+  const errors = !kitchen && !manager && index === 5 ? 2 : 0;
+  const days = [24, 21, 19, 17, 15, 14][index];
+  const load = [47.6, 45.5, 44.55, 39.25, 32.1, 23.5][index];
+  const responsible = [8, 7, 5, 4, 2, 3][index];
+  const metrics = {
+    courier: {
+      delivered_orders: [604, 482, 450, 438, 368, 440][index],
+      confirmed_errors: errors,
+      waiting_remarks: null,
+      worked_days: days,
+    },
+    kitchen_load: {
+      cook_seconds: Math.round(load * days * 8 * 60),
+      worked_seconds: days * 8 * 3600,
+      workload_min_per_hour: load,
+      worked_days: days,
+    },
+    manager_speed: {
+      responsible_days: responsible,
+      measured_orders: responsible * 10,
+      orders_over_40: [1, 2, 2, 2, 1, 2][index],
+      handoff_avg_seconds: 1200,
+    },
+    quality: { confirmed_errors: errors, worked_days: days },
+  };
+  return {
+    ...employee,
+    employee_id: employee.employee_id + index,
+    employee_name: podiumNames[index],
+    role: courier ? "Курьер" : manager ? "Менеджер" : "Повар",
+    rank: errors ? null : manager ? [1, 2, 3, 4, 4, 6][index] : index + 1,
+    eligibility: errors ? "ineligible" : courier ? "pending" : "eligible",
+    data_status: courier ? "pending" : "complete",
+    reason: errors ? "Есть подтверждённые ошибки." : "",
+    metrics: metrics[nomination],
+  };
+}
+
+function podiumDetail(summary, meta, date, { page, perPage }) {
+  const { metrics } = summary;
+  const count = metrics.worked_days ?? metrics.responsible_days;
+  const rows = [];
+  const days = Array.from({ length: count }, (_, day) => {
+    const date = new Date(Date.parse(podiumPeriod.date_start) + day * 86400000).toISOString().slice(0, 10);
+    if (meta.nomination === "kitchen_load") {
+      const load = Math.round(metrics.workload_min_per_hour * 60);
+      const hours = Array.from({ length: 8 }, (_, hour) => ({
+        date, work_date: date, employee_id: summary.employee_id, work_hour: hour + 10,
+        stage1_sec: load - 900, stage2_sec: 600, pizza3_sec: 120,
+        mentor1_sec: 180, mentor2_sec: 0, mentor_pizza3_sec: 0, worked_sec: 3600,
+        load_status: "complete", hours_status: "complete",
+      }));
+      rows.push(...hours);
+      return { date, hours, cook_seconds: load * 8, worked_seconds: 28800, workload_min_per_hour: metrics.workload_min_per_hour };
+    }
+    if (meta.nomination === "quality")
+      return { date, confirmed_errors: day === 0 ? metrics.confirmed_errors : 0 };
+    const courier = meta.nomination === "courier";
+    const total = metrics.delivered_orders ?? metrics.measured_orders;
+    const amount = Math.floor(total / count) + Number(day < total % count);
+    const long = day < metrics.orders_over_40;
+    for (let index = 0; index < amount; index++) {
+      const order = { date, order_id: rows.length + 1001, order_number: String(rows.length + 1001) };
+      const minutes = long && index === 0 ? 47 : long && index <= 3 ? 11 : 20;
+      rows.push(courier ? { ...order, kind: "delivery", given_time_present: true } : {
+        ...order,
+        created_at: date + " 12:00:00", given_at: date + " 12:" + minutes + ":00",
+        over_40: minutes > 40, over_40_duration_seconds: minutes * 60,
+        handoff_seconds: minutes * 60, long_candidate: true, preorder: false,
+        assignment_source: "main_user_day",
+      });
+    }
+    return courier
+      ? { date, delivered_orders: amount }
+      : { date, measured_orders: amount, orders_over_40: Number(long), handoff_avg_seconds: 1200 };
+  });
+  const matches = (item) => !date || item.date === date;
+  const events = matches(days[0]) ? Array.from({ length: metrics.confirmed_errors ?? 0 }, (_, index) => ({
+    source: "err_order_price_users", kind: "error", event_id: index + 1, quantity: 1,
+    name: "Перепутали позиции", order_id: 1001 + index, order_number: String(1001 + index),
+    event_date: days[0].date, confirmed_at: days[0].date + " 18:00:00",
+  })) : [];
+  const quality = meta.nomination === "quality";
+  if (quality) {
+    for (const event of events) rows.push({ ...event, date: event.event_date, events: [event] });
+  }
+  const visible = rows.filter(matches);
+  const orders = ["courier", "manager_speed"].includes(meta.nomination);
+  return {
+    open: true, date, page, perPage, employee: summary,
+    periodDays: meta.nomination === "courier" ? days : undefined,
+    violations: meta.nomination === "manager_speed" ? visible.filter((item) => item.over_40) : undefined,
+    data: {
+      summary, meta: { ...meta, all_orders: orders },
+      days: days.filter((day) => matches(day) && (!quality || day.confirmed_errors > 0)),
+      rows: orders ? visible.slice(page * perPage, (page + 1) * perPage) : visible,
+      pagination: { page: page + 1, per_page: perPage, total: visible.length },
+      shifts: days.filter(matches).map((item, index) => ({
+        day_id: index + 1, date: item.date, min: 480,
+        recorded_intervals: [{ time_start: "10:00:00", time_end: "18:00:00" }], role_history: [],
+      })),
+      events,
+      unclassified_events: [],
+    },
+  };
+}
+
+export const Podium = () => {
+  const [filters, setFilters] = useState({ nomination: "courier", employee_id: null });
+  const [draft, setDraft] = useState(filters);
+  const [selected, setSelected] = useState(null);
+  const [date, setDate] = useState(null);
+  const [order, setOrder] = useState(null);
+  const [sort, setSort] = useState({ sortBy: "rank", sortDir: "asc" });
+  const [paging, setPaging] = useState({ page: 0, perPage: 50 });
+  const { nomination, employee_id } = filters;
+  const all = podiumNames.map((_, index) => podiumRow(nomination, index));
+  const rows = all.filter((row) => employee_id == null || row.employee_id === employee_id);
+  const requested = { ...applied, ...filters, ...podiumPeriod, date_end: "2026-12-17" };
+  const contest = fixture({
+    ...sort, draft, applied: requested, dirty: filters !== draft,
+    changeNomination: (nomination) => setDraft({ nomination, employee_id: null }),
+    changeEmployee: (employee_id) => setDraft({ ...draft, employee_id }),
+    changeSort: (sortBy, sortDir) => setSort({ sortBy, sortDir }),
+    openDetails: (row) => {
+      setSelected(row);
+      setDate(null);
+      setPaging({ page: 0, perPage: 50 });
+    },
+    closeDetails: () => setSelected(null),
+    changeDetailDate: (value) => {
+      setDate(value);
+      setPaging({ ...paging, page: 0 });
+    },
+    changeDetailPage: (page, perPage = paging.perPage) => setPaging({ page, perPage }),
+  });
+  const warnings = nomination === "courier" ? [{
+    point_id: 1, code: "remark_coverage_unconfirmed", date: null,
+    message: "Полнота учёта замечаний об ожидании не подтверждена.",
+  }] : [];
+  const meta = {
+    ...contest.data.meta, nomination, warnings, requested_period: requested, calculated_period: podiumPeriod,
+    calculated_at: "2026-12-17T19:04:00+04:00", source_updated_at: "2026-12-17 19:00:00",
+    is_preliminary: true, all_participants: true, quality_remarks_included: false,
+    points: [{
+      ...point, participants_count: all.length, ranked_count: all.filter((row) => row.rank != null).length,
+      is_preliminary: true, warnings, available_period: podiumPeriod, calculated_period: podiumPeriod,
+    }],
+  };
+  contest.config.period.current_end = requested.date_end;
+  contest.participants.options = buildContestParticipants(all);
+  contest.data = {
+    rows: sortContestRows(rows, sort.sortBy, sort.sortDir), meta,
+    pagination: { page: 1, per_page: rows.length, total: rows.length },
+  };
+  if (selected) contest.detail = podiumDetail(selected, meta, date, paging);
+  return (
+    <>
+      {contest.dirty && (
+        <JacoButton onClick={() => setFilters(draft)} sx={{ mb: 2 }}>Показать</JacoButton>
+      )}
+      <Canvas contest={contest} onOrderOpen={setOrder} />
+      {order && (
+        <OrderDetailsModal
+          open
+          onClose={() => setOrder(null)}
+          orderNumber={String(order.order_id)}
+          order={{ order: { order_id: order.order_id, sum_order: 200 }, order_items: [] }}
+          contextContent={
+            order.qualityEvents ? <ContestOrderEvidence events={order.qualityEvents} />
+              : order.managerOrder ? <ManagerOrderEvidence order={order.managerOrder} />
+              : <CourierOrderEvidence order={order.courierEvidence} />
+          }
+          hideIntercom
+          hideCustomerDetails
+        />
+      )}
+    </>
+  );
+};
 
 export const Complete = () => {
   const [sort, setSort] = useState({ sortBy: "rank", sortDir: "asc" });

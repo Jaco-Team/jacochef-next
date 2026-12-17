@@ -114,7 +114,9 @@ function renderPresentation({ rows = [participant()], point = {}, meta = {}, ...
     retry: vi.fn(),
     ...extra,
   };
-  return { contest, ...renderWithProviders(<ContestTab contest={contest} />) };
+  const view = renderWithProviders(<ContestTab contest={contest} />);
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  return { contest, ...view };
 }
 
 test.each([
@@ -154,6 +156,51 @@ test("CON-P02 calculated time identifies the result rather than the older source
   expect(screen.queryByText(/Обновлено:|Источник обновлён:|20:00/)).not.toBeInTheDocument();
 });
 
+test.each([
+  ["kitchen_load", "Король кухни", "временем работы поваром", "Чем больше минут на час", "50% нагрузки каждого стажёра"],
+  ["quality", "Безупречность в работе", "отсутствие личных ошибок", "отработал больше дней", "замечания не учитываем"],
+  ["manager_speed", "Скорость и точность", "менеджеры", "меньше нарушений на день ответственности", "свыше 40 минут и выдаче позже назначенного времени"],
+  ["courier", "Мастер логистики", "хотя бы одна выполненная доставка", "выполнил больше доставок", "отсутствие личных ошибок и замечаний о долгом ожидании"],
+])("CON-R01 %s displays one set of requirements and ranking rules across cafes", (nomination, title, admission, ranking, condition) => {
+  renderPresentation({
+    draft: { nomination, employee_id: null },
+    applied: { ...uiContest().applied, nomination },
+    meta: { nomination, points: metadata().points, quality_remarks_included: false },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Условия" }));
+  const section = screen.getByRole("region", { name: `Условия номинации «${title}»` });
+  expect(screen.getAllByRole("region", { name: /^Условия номинации/ })).toHaveLength(1);
+  expect(section).toHaveTextContent("Условия по ТЗ");
+  expect(section).toHaveTextContent(admission);
+  expect(section).toHaveTextContent(ranking);
+  expect(section).toHaveTextContent(condition);
+  expect(section).toHaveTextContent("При равном результате место общее.");
+});
+
+test("CON-R02 quality explains included remarks only for the corresponding calculation", () => {
+  renderPresentation({
+    draft: { nomination: "quality", employee_id: null },
+    applied: { ...uiContest().applied, nomination: "quality" },
+    meta: { nomination: "quality", quality_remarks_included: true },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Условия" }));
+  const section = screen.getByRole("region", { name: /^Условия номинации/ });
+  expect(section).toHaveTextContent("подтвердить отсутствие замечаний");
+  expect(section).not.toHaveTextContent("замечания не учитываем");
+});
+
+test("CON-R03 changing to quality never uses the previous nomination's remarks flag", () => {
+  renderPresentation({
+    dirty: true,
+    draft: { nomination: "quality", employee_id: null },
+    meta: { quality_remarks_included: false },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Условия" }));
+  const section = screen.getByRole("region", { name: "Условия номинации «Безупречность в работе»" });
+  expect(section).toHaveTextContent("утверждённые для конкурса виды");
+  expect(section).not.toHaveTextContent("В этом расчёте");
+});
+
 test("CON-P03 changed nomination updates the draft heading while preserving the applied period, server rank and one apply notice", () => {
   const base = uiContest();
   renderPresentation({
@@ -168,8 +215,11 @@ test("CON-P03 changed nomination updates the draft heading while preserving the 
     "Фильтры изменены. Нажмите «Показать», чтобы обновить данные.",
   );
   expect(screen.getByText(/^Рассчитано:/)).toHaveTextContent("07.12.2026, 10:00");
-  expect(screen.getByRole("combobox", { name: "Номинация" })).toHaveTextContent("Мастер логистики");
+  expect(screen.getByRole("button", { name: "Мастер логистики", pressed: true })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Мастер логистики", exact: true })).toBeVisible();
+  expect(screen.getByRole("status", { name: "Фильтры изменены" })).toHaveTextContent(
+    "Ниже показан рейтинг «Король кухни».",
+  );
   expect(
     screen.queryByRole("heading", { name: "Король кухни", exact: true }),
   ).not.toBeInTheDocument();
@@ -177,6 +227,10 @@ test("CON-P03 changed nomination updates the draft heading while preserving the 
   const table = screen.getByRole("table", { name: `Участники: ${cafeName}` });
   expect(within(table).getByRole("columnheader", { name: /Нагрузка, мин\/ч/ })).toBeVisible();
   expect(within(table).getByRole("cell", { name: "8", exact: true })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Условия" }));
+  const conditions = screen.getByRole("region", { name: "Условия номинации «Мастер логистики»" });
+  expect(conditions).toHaveTextContent("Опоздание само по себе не подтверждает замечание");
+  expect(conditions).toHaveTextContent("один раз, отдельно от замечаний");
 });
 
 test("CON-P04 quality retains a raw cafe reason without row duplicates or loss of a personal exception", () => {

@@ -997,6 +997,22 @@ const allManagerDetails = () => {
   });
 };
 
+test("manager violations use every order in the selected date range independently of the visible page", async () => {
+  const response = allManagerDetails();
+  for (const index of [0, 130, 212]) response.rows[index].over_40 = true;
+  Object.assign(response.rows[1], { preorder: true, handoff_seconds: 2640, over_40: false });
+  const { result } = await openOrderDetails(() => response);
+  const violations = () => result.current.detail.violations.map((order) => order.order_id);
+  expect(violations()).toEqual([1, 131, 213]);
+  act(() => result.current.changeDetailPage(3));
+  expect(violations()).toEqual([1, 131, 213]);
+  act(() => result.current.changeDetailDate("2026-09-02"));
+  expect(violations()).toEqual([213]);
+  act(() => result.current.changeDetailDate(null));
+  expect(violations()).toEqual([1, 131, 213]);
+  expect(calls("get_contest_details")).toHaveLength(1);
+});
+
 const allCourierDetails = () => {
   const source = allManagerDetails();
   return {

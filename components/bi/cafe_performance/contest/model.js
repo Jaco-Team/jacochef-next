@@ -36,11 +36,37 @@ const finiteNumber = (value) =>
   (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) &&
   Number.isFinite(Number(value));
 
-export function sortContestRows(rows, field, direction) {
+const metricValue = (key) => (row) => {
+  const raw = row.metrics?.[key];
+  return finiteNumber(raw) ? Number(raw) : null;
+};
+const managerRatio = (row) => {
+  const long = metricValue("orders_over_40")(row);
+  const days = metricValue("responsible_days")(row);
+  return long != null && days > 0 ? long / days : null;
+};
+// Без места участники идут по показателю номинации, пустые значения — последними.
+const NOMINATION_ORDER = {
+  kitchen_load: [[metricValue("workload_min_per_hour"), -1]],
+  quality: [[metricValue("confirmed_errors"), 1], [metricValue("worked_days"), -1]],
+  manager_speed: [[managerRatio, 1]],
+  courier: [[metricValue("delivered_orders"), -1]],
+};
+
+export function sortContestRows(rows, field, direction, nomination = null) {
   const compare = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
   const value = (row) => {
     const raw = row[field] ?? row.metrics?.[field] ?? null;
     return field === "employee_name" ? raw : finiteNumber(raw) ? Number(raw) : null;
+  };
+  const nominationOrder = (left, right) => {
+    for (const [read, sign] of field === "rank" ? NOMINATION_ORDER[nomination] || [] : []) {
+      const a = read(left);
+      const b = read(right);
+      const order = a == null || b == null ? compare(a == null, b == null) : compare(a, b) * sign;
+      if (order) return order;
+    }
+    return 0;
   };
   return [...rows].sort((left, right) => {
     const pointOrder = compare(Number(left.point_id), Number(right.point_id));
@@ -48,9 +74,9 @@ export function sortContestRows(rows, field, direction) {
     const a = value(left);
     const b = value(right);
     const order =
-      a == null || b == null
+      (a == null || b == null
         ? compare(a == null, b == null)
-        : compare(a, b) * (direction === "desc" ? -1 : 1);
+        : compare(a, b) * (direction === "desc" ? -1 : 1)) || nominationOrder(left, right);
     return (
       order ||
       compare(left.employee_name ?? "", right.employee_name ?? "") ||

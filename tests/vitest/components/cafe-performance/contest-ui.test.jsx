@@ -1,4 +1,4 @@
-import { fireEvent, renderWithProviders, screen, waitFor, within } from "../../render";
+import { fireEvent, renderWithProviders, screen, within } from "../../render";
 import { expect, test, vi } from "vitest";
 import ContestTab from "@/components/bi/cafe_performance/tabs/ContestTab";
 import { buildContestParticipants } from "@/components/bi/cafe_performance/contest/model";
@@ -23,12 +23,13 @@ function renderContest(extra = {}) {
   );
   const contest = { ...uiContest(), ...handlers, ...extra };
   const onOrderOpen = vi.fn();
+  const view = (state) => <ContestTab contest={state} onOrderOpen={onOrderOpen} />;
+  const showDetails = contest.canView && contest.detail.open;
   const rendered = renderWithProviders(
-    <ContestTab
-      contest={contest}
-      onOrderOpen={onOrderOpen}
-    />,
+    view(showDetails ? { ...contest, detail: { ...contest.detail, open: false } } : contest),
   );
+  if (contest.canView) fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  if (showDetails) rendered.rerender(view(contest));
   return { ...rendered, contest, onOrderOpen };
 }
 
@@ -305,7 +306,7 @@ test("CON-V10 row and numeric sort actions delegate unchanged participant and me
   );
 });
 
-test("CON-V11 nomination menu preserves page scrolling on selection and Escape while selectors retain draft handlers", async () => {
+test("CON-V11 nomination navigation preserves page scrolling and delegates draft changes", () => {
   const originalStyle = document.body.style.cssText;
   const originalWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
   const clientWidth = vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(980);
@@ -329,16 +330,12 @@ test("CON-V11 nomination menu preserves page scrolling on selection and Escape w
     const { contest } = rendered;
     unmount = rendered.unmount;
     expectBodyStable();
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Номинация" }));
-    await screen.findByRole("listbox");
-    expectBodyStable();
-    fireEvent.click(screen.getByRole("option", { name: "Мастер логистики" }));
+    const navigation = within(screen.getByRole("navigation", { name: "Номинация" }));
+    fireEvent.click(navigation.getByRole("button", { name: "Король кухни", pressed: true }));
+    expect(contest.changeNomination).not.toHaveBeenCalled();
+    fireEvent.click(navigation.getByRole("button", { name: "Мастер логистики", pressed: false }));
     expect(contest.changeNomination).toHaveBeenCalledWith("courier");
-    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
-    expectBodyStable();
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Номинация" }));
-    fireEvent.keyDown(await screen.findByRole("listbox"), { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expectBodyStable();
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Сотрудник" }));
     expect(contest.loadParticipants).toHaveBeenCalled();
@@ -745,6 +742,7 @@ test("CON-V22 all four cafe rosters are complete and independently selectable wi
     ),
   );
   const { contest, container } = renderContest({
+    applied: { ...uiContest().applied, point_list: cafes },
     data: list({
       rows,
       meta: metadata({
@@ -784,6 +782,20 @@ test("CON-V22 all four cafe rosters are complete and independently selectable wi
     screen.queryByRole("combobox", { name: "Участников на странице" }),
   ).not.toBeInTheDocument();
   expect(screen.queryByText(/другой странице/)).not.toBeInTheDocument();
+});
+
+test("CON-V22a cafe tabs follow the cafes selected in the page filter", () => {
+  const extra = { point_id: 3, point_name: "Тольятти, Матросова 32", data_status: "complete", warnings: [] };
+  const rows = [participant(), participant({ point_id: 2, point_name: points[1].name, employee_id: 8 })];
+  const data = list({ rows, meta: metadata({ points: [...metadata().points, extra] }) });
+  const { rerender, contest } = renderContest({ data });
+  const tablist = screen.getByRole("tablist", { name: "Кафе конкурса" });
+  expect(within(tablist).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(
+    points.map((point) => point.name),
+  );
+  rerender(<ContestTab contest={{ ...contest, applied: { ...contest.applied, point_list: [points[0]] } }} />);
+  expect(screen.queryByRole("tablist", { name: "Кафе конкурса" })).not.toBeInTheDocument();
+  expect(screen.getByRole("table", { name: `Участники: ${points[0].name}` })).toBeVisible();
 });
 
 test("CON-V23 selected cafe survives details/return and falls back when removed from the selected set", () => {

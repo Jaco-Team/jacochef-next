@@ -1,0 +1,286 @@
+import { expect, test, vi } from "vitest";
+import { fireEvent, renderWithProviders, screen, within } from "../../render";
+import ContestTab from "@/components/bi/cafe_performance/tabs/ContestTab";
+import { details, list, metadata, participant, points, uiContest } from "./fixtures";
+
+function showRating(nomination, rows, { point, ...overrides } = {}) {
+  const filters = { nomination, employee_id: null };
+  const contest = uiContest({
+    draft: filters,
+    applied: { ...uiContest().applied, ...filters },
+    data: list({
+      rows,
+      meta: {
+        nomination,
+        points: [{ ...metadata().points[0], participants_count: rows.length, ...point }],
+      },
+    }),
+    openDetails: vi.fn(),
+    closeDetails: vi.fn(),
+    changeDetailDate: vi.fn(),
+    changeSort: vi.fn(),
+    ...overrides,
+  });
+  const onOrderOpen = vi.fn();
+  const view = (detail) => (
+    <ContestTab contest={{ ...contest, detail }} onOrderOpen={onOrderOpen} />
+  );
+  const { rerender } = renderWithProviders(view(contest.detail));
+  const showDetail = (summary, data, extra = {}) => {
+    rerender(view({ ...contest.detail, open: true, employee: summary, data, ...extra }));
+    return within(screen.getByRole("dialog", { name: `Детализация: ${summary.employee_name}` }));
+  };
+  return { contest, showDetail, onOrderOpen };
+}
+
+const employeeButton = (row) => screen.getByRole("button", {
+  name: `Подробнее: ${row.employee_name}, ${row.point_name}`,
+});
+
+test("the default podium honours server ranks, exposes the original row and preserves the sorted table", () => {
+  const rows = [4, 3, 2, 1, null].map((rank, index) => participant({
+    employee_id: 35 + index,
+    employee_name: `Повар ${index + 1}`,
+    rank,
+  }));
+  const { contest } = showRating("kitchen_load", rows, { sortDir: "desc" });
+  const leaders = within(screen.getByRole("group", { name: "Пьедестал" }));
+  expect(leaders.getAllByRole("button")).toEqual([rows[2], rows[3], rows[1]].map(employeeButton));
+  expect(employeeButton(rows[3])).toHaveTextContent("30,00");
+  expect(employeeButton(rows[3])).toHaveTextContent("мин/ч");
+  const others = within(screen.getByRole("group", { name: "Остальные участники" }));
+  expect(others.getAllByRole("button")).toEqual([rows[0], rows[4]].map(employeeButton));
+  expect(employeeButton(rows[4])).toHaveTextContent("Без места");
+  for (const row of rows) {
+    fireEvent.click(employeeButton(row));
+    expect(contest.openDetails).toHaveBeenLastCalledWith(row);
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Таблица", pressed: false }));
+  const table = within(screen.getByRole("table", { name: `Участники: ${points[0].name}` }));
+  expect(table.getAllByRole("button", { name: /^Подробнее:/ })).toEqual(rows.map(employeeButton));
+  fireEvent.click(screen.getByRole("button", { name: "Пьедестал", pressed: false }));
+  expect(screen.getByRole("group", { name: "Пьедестал" })).toBeVisible();
+  expect(contest.changeSort).not.toHaveBeenCalled();
+});
+
+test("quality ties include every employee with a medal and leave skipped places empty", () => {
+  const rows = [1, 1, 3, 3, 5].map((rank, index) => participant({
+    employee_id: 10 + index,
+    employee_name: `Сотрудник ${index + 1}`,
+    rank,
+    metrics: { worked_days: rank === 1 ? 21 : rank === 3 ? 17 : 10, confirmed_errors: 0 },
+  }));
+  showRating("quality", rows);
+  const leaders = within(screen.getByRole("group", { name: "Пьедестал" }));
+  expect(leaders.getAllByRole("button")).toHaveLength(4);
+  expect(leaders.getAllByText("1 место")).toHaveLength(2);
+  expect(leaders.queryByText("2 место")).not.toBeInTheDocument();
+  expect(leaders.getAllByText("3 место")).toHaveLength(2);
+  expect(employeeButton(rows[0])).toHaveTextContent("21");
+  expect(employeeButton(rows[0])).toHaveTextContent("0 ошибок");
+});
+
+test("only the applied cafe has podium participants, a filtered rank of eight stays eight", () => {
+  const other = participant({ point_id: 2, point_name: points[1].name, rank: 1 });
+  const filtered = participant();
+  showRating("kitchen_load", [filtered, other], {
+    data: list({ rows: [filtered, other] }),
+    applied: { ...uiContest().applied, employee_id: filtered.employee_id },
+    draft: { nomination: "kitchen_load", employee_id: filtered.employee_id },
+  });
+  expect(screen.queryByRole("group", { name: "Пьедестал" })).not.toBeInTheDocument();
+  expect(employeeButton(filtered)).toHaveAccessibleDescription(/8 место/);
+  fireEvent.click(screen.getByRole("tab", { name: points[1].name }));
+  expect(employeeButton(other)).toHaveAccessibleDescription(/1 место/);
+  expect(screen.getAllByRole("button", { name: /^Подробнее:/ })).toHaveLength(1);
+});
+
+test("one courier coverage banner separates unknown remarks, unknown errors and an explicit zero", () => {
+  const rows = [0, null].map((confirmed_errors, i) => participant({
+    rank: i + 1,
+    employee_id: 20 + i,
+    employee_name: `Курьер ${i + 1}`,
+    role: "Курьер",
+    eligibility: "pending",
+    metrics: { delivered_orders: 604 - i, confirmed_errors, waiting_remarks: null },
+  }));
+  const warning = {
+    code: "remark_coverage_unconfirmed",
+    message: "Полнота замечаний об ожидании не подтверждена.",
+    point_id: 1,
+  };
+  showRating("courier", rows, { point: { warnings: [warning], is_preliminary: true } });
+  const banner = screen.getByRole("button", { name: "Данные расчёта", expanded: false });
+  expect(banner).toHaveTextContent("Предварительный рейтинг");
+  expect(banner).toHaveTextContent(/Замечания об ожидании/);
+  expect(employeeButton(rows[0])).toHaveTextContent("604");
+  expect(employeeButton(rows[0])).toHaveTextContent("0 ошибок");
+  expect(employeeButton(rows[1])).toHaveTextContent("Ошибки требуют проверки");
+  fireEvent.click(banner);
+  expect(screen.getAllByText(warning.message)).toHaveLength(1);
+});
+
+test("a draft nomination shows its own rules but keeps the applied metrics read-only in either view", () => {
+  const row = participant({ rank: 1 });
+  showRating("kitchen_load", [row], {
+    dirty: true,
+    draft: { nomination: "courier", employee_id: null },
+  });
+  expect(screen.getByRole("heading", { name: "Мастер логистики" })).toBeVisible();
+  expect(screen.getByRole("status", { name: "Фильтры изменены" })).toHaveTextContent("Король кухни");
+  expect(employeeButton(row)).toHaveTextContent("мин/ч");
+  expect(employeeButton(row)).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  expect(employeeButton(row)).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Условия" }));
+  expect(screen.getByRole("region", { name: "Условия номинации «Мастер логистики»" })).toBeVisible();
+});
+
+test.each([
+  ["courier", true, "По дням"],
+  ["quality", true, "Смены"],
+  ["quality", false, "Ошибки"],
+])("%s with shifts=%s and no events opens %s without inventing error days", (nomination, withShifts, tab) => {
+  const row = participant({
+    rank: 1,
+    role: nomination === "courier" ? "Курьер" : "Повар",
+    metrics: { worked_days: 1, delivered_orders: 10, confirmed_errors: 0, waiting_remarks: null },
+  });
+  const { showDetail } = showRating(nomination, [row]);
+  const dialog = showDetail(row, details({
+    summary: row,
+    days: nomination === "quality" ? [] : [{ date: "2026-09-01", delivered_orders: 10 }],
+    shifts: withShifts ? details().shifts : [],
+    rows: [],
+    meta: metadata({ nomination, quality_remarks_included: false }),
+  }));
+  expect(dialog.getByRole("tab", { name: tab, selected: true })).toBeVisible();
+  if (nomination === "quality") {
+    expect(dialog.queryByRole("tab", { name: "По дням" })).not.toBeInTheDocument();
+    if (withShifts) expect(dialog.getByRole("tabpanel", { name: "Смены" })).toHaveTextContent(/10:00.*18:00/);
+  }
+  fireEvent.click(dialog.getByRole("tab", { name: "Ошибки" }));
+  const panel = dialog.getByRole("tabpanel", { name: "Ошибки" });
+  expect(panel).toHaveTextContent("Подтверждённых ошибок за период нет.");
+  if (nomination === "courier")
+    expect(panel).toHaveTextContent(
+      "Записей о замечаниях по курьеру нет. Реестр замечаний о долгом ожидании не утверждён, поэтому итог предварительный.",
+    );
+  else expect(panel).not.toHaveTextContent("Подтверждённых замечаний за период нет.");
+});
+
+test("kitchen drill-down switches from days to hours and stages and navigates only within the cafe", () => {
+  const first = participant({ rank: 1 });
+  const second = participant({ employee_id: 9, employee_name: "Петров Пётр", rank: 2 });
+  const other = participant({ employee_id: 8, point_id: 2, point_name: points[1].name, rank: 1 });
+  const { contest, showDetail } = showRating("kitchen_load", [second, other, first]);
+  const source = details({ summary: first });
+  const dialog = showDetail(first, source);
+  expect(dialog.getByRole("button", { name: "Предыдущий участник" })).toBeDisabled();
+  fireEvent.click(dialog.getByRole("button", { name: "Нагрузка за 01.09.2026" }));
+  expect(contest.changeDetailDate).toHaveBeenCalledWith("2026-09-01");
+  showDetail(first, source, { date: "2026-09-01" });
+  expect(dialog.getByRole("table", { name: "Нагрузка по часам" })).toHaveTextContent("10:00");
+  fireEvent.click(dialog.getByRole("tab", { name: "Этапы" }));
+  expect(dialog.getByRole("table", { name: "Нагрузка по этапам" })).toHaveTextContent("27 ч 15 мин");
+  fireEvent.click(dialog.getByRole("tab", { name: "Смены" }));
+  expect(dialog.getByRole("tabpanel", { name: "Смены" })).toHaveTextContent(/10:00.*18:00/);
+  fireEvent.click(dialog.getByRole("button", { name: "Следующий участник" }));
+  expect(contest.openDetails).toHaveBeenCalledWith(second);
+});
+
+test("kitchen detail counts only cook-role load and shows the excluded part separately", () => {
+  const row = participant({
+    rank: 1,
+    role: "Кассир / Повар",
+    metrics: {
+      cook_seconds: 3000, worked_seconds: 3600, workload_min_per_hour: 50, worked_days: 1,
+      other_role_cook_seconds: 1500, no_shift_cook_seconds: 0,
+    },
+  });
+  const { showDetail } = showRating("kitchen_load", [row]);
+  const hour = (work_hour, stage1_sec, worked_sec, excluded) => ({
+    date: "2026-09-01", work_hour, employee_id: row.employee_id, stage1_sec, stage2_sec: 0, pizza3_sec: 0,
+    mentor1_sec: 0, mentor2_sec: 0, mentor_pizza3_sec: 0, worked_sec,
+    ...(excluded ? {
+      excluded_cook_seconds: excluded, excluded_reason: "other_role", other_role_seconds: 1800,
+      excluded_types: { stage1_sec: excluded, stage2_sec: 0, pizza3_sec: 0, mentor1_sec: 0, mentor2_sec: 0, mentor_pizza3_sec: 0 },
+    } : {}),
+  });
+  const data = details({
+    summary: row,
+    days: [{
+      date: "2026-09-01", cook_seconds: 3000, other_role_cook_seconds: 1500, no_shift_cook_seconds: 0,
+      worked_seconds: 3600, workload_min_per_hour: 50, load_status: "complete", hours_status: "complete",
+      hours: [hour(10, 2400, 1800, 600), hour(11, 900, 0, 900), hour(12, 1200, 1800, 0)],
+    }],
+  });
+  const dialog = showDetail(row, data);
+  expect(dialog.getByRole("group", { name: "Нагрузка в другой роли, не учтена" })).toHaveTextContent("25 мин");
+  expect(dialog.getByRole("table", { name: "Результаты по дням" })).toHaveTextContent("В другой роли: 25 мин");
+  showDetail(row, data, { date: "2026-09-01" });
+  const hours = dialog.getByRole("table", { name: "Нагрузка по часам" });
+  expect(within(hours).getAllByRole("row")[1]).toHaveTextContent(/30 мин.*В другой роли: 10 мин/);
+  expect(within(hours).getAllByRole("row")[2]).toHaveTextContent(/0 сек.*В другой роли: 15 мин/);
+  fireEvent.click(dialog.getByRole("tab", { name: "Этапы" }));
+  expect(dialog.getByRole("table", { name: "Нагрузка по этапам" })).toHaveTextContent("50 мин");
+});
+
+test("courier review events stay expanded and do not change admission", () => {
+  const row = participant({
+    rank: 1, role: "Курьер", eligibility: "pending",
+    metrics: { worked_days: 1, delivered_orders: 10, confirmed_errors: 0, waiting_remarks: null },
+  });
+  const { showDetail } = showRating("courier", [row]);
+  const dialog = showDetail(row, details({
+    summary: row,
+    days: [{ date: "2026-09-01", delivered_orders: 10 }],
+    rows: [],
+    events: [],
+    unclassified_events: [{
+      source: "err_orders", event_id: "case:5", order_id: 51, order_number: "51", event_date: "2026-09-01",
+      confirmed_at: "2026-09-02 10:00:00", name: "Долгое ожидание", quantity: 1, kind: "error", waiting: true,
+      reason: "Ошибка кухни; ответственность курьера требует проверки.",
+    }],
+    meta: metadata({ nomination: "courier" }),
+  }));
+  fireEvent.click(dialog.getByRole("tab", { name: "Ошибки" }));
+  const panel = dialog.getByRole("tabpanel", { name: "Ошибки" });
+  expect(panel).toHaveTextContent("Полнота замечаний об ожидании не подтверждена. Найденные записи — ниже.");
+  expect(within(panel).getByText(/Требуют проверки, на допуск не влияют/).closest("details")).toHaveAttribute("open");
+  expect(within(panel).getByRole("table", { name: "События курьера, требующие проверки" }))
+    .toHaveTextContent(/Долгое ожидание.*Статистика ошибок.*Ошибка кухни; ответственность курьера требует проверки\./);
+});
+
+test("manager card shows violations per day and opens an off-page violation using the exact order", () => {
+  const manager = participant({
+    rank: 1, role: "Менеджер",
+    metrics: { responsible_days: 8, orders_over_40: 1, handoff_avg_seconds: 900, measured_orders: 51 },
+  });
+  const { showDetail, onOrderOpen } = showRating("manager_speed", [manager]);
+  expect(employeeButton(manager)).toHaveTextContent("0,125");
+  const violation = {
+    date: "2026-09-01", order_id: 51, order_number: "00051", over_40: true,
+    over_40_duration_seconds: 2711, handoff_seconds: 2711,
+  };
+  const data = details({
+    summary: manager, rows: [], days: [], shifts: [],
+    meta: metadata({ nomination: "manager_speed", all_orders: true }),
+    pagination: { page: 1, per_page: 50, total: 51 },
+  });
+  const dialog = showDetail(manager, data, { violations: [violation] });
+  fireEvent.click(dialog.getByRole("tab", { name: "Нарушения" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Открыть заказ 00051" }));
+  expect(onOrderOpen).toHaveBeenCalledWith(expect.objectContaining({ managerOrder: violation }));
+});
+
+test("legacy manager pages never imply a complete list of violations", () => {
+  const manager = participant({
+    rank: null, role: "Менеджер", metrics: { responsible_days: 0, orders_over_40: 0 },
+  });
+  const { showDetail } = showRating("manager_speed", [manager]);
+  expect(employeeButton(manager)).not.toHaveTextContent(/0,000|NaN|Infinity/);
+  const dialog = showDetail(manager, details({ summary: manager, rows: [], days: [], shifts: [] }));
+  expect(dialog.getByRole("tab", { name: "Заказы" })).toBeVisible();
+  expect(dialog.queryByRole("tab", { name: "Нарушения" })).not.toBeInTheDocument();
+});
