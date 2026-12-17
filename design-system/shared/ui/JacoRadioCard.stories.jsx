@@ -7,13 +7,31 @@ import JacoRadioCard from "./JacoRadioCard";
 
 export default {
   title: "Chef Design System/Shared UI/Radio Card",
+  parameters: {
+    docs: {
+      description: {
+        component:
+          "Карточка для одного варианта в группе выбора, когда нужны подпись, пояснение или иконка. В примере пользователь выбирает канал получения кода — SMS, Telegram или звонок. Показаны выбранная и заблокированная карточки и размещение на узком экране.",
+      },
+    },
+  },
   component: JacoRadioCard,
 };
 
 const options = [
   { value: "sms", label: "SMS", description: "Сообщение на ваш номер", icon: <SmsOutlinedIcon /> },
-  { value: "telegram", label: "Telegram", description: "Код в приложении Telegram", icon: <TelegramIcon /> },
-  { value: "voice", label: "Звонок", description: "Продиктуем код по телефону", icon: <PhoneOutlinedIcon /> },
+  {
+    value: "telegram",
+    label: "Telegram",
+    description: "Код в приложении Telegram",
+    icon: <TelegramIcon />,
+  },
+  {
+    value: "voice",
+    label: "Звонок",
+    description: "Продиктуем код по телефону",
+    icon: <PhoneOutlinedIcon />,
+  },
 ];
 
 function Choices({ initialValue = "sms", disabled = false, narrow = false }) {
@@ -45,7 +63,12 @@ function Choices({ initialValue = "sms", disabled = false, narrow = false }) {
 export const Default = () => <Choices />;
 export const Selected = () => <Choices initialValue="telegram" />;
 export const Disabled = () => <Choices disabled />;
-export const Narrow = () => <Choices initialValue="voice" narrow />;
+export const Narrow = () => (
+  <Choices
+    initialValue="voice"
+    narrow
+  />
+);
 export const SelectionStates = () => (
   <Stack spacing={2}>
     <Choices initialValue="sms" />

@@ -5,7 +5,15 @@ import EmployeeDismissalDialog from "@/components/employees/EmployeeDismissalDia
 
 export default {
   title: "Chef Design System/Modules/Employees/Dismissal",
-  parameters: { layout: "fullscreen" },
+  parameters: {
+    layout: "fullscreen",
+    docs: {
+      description: {
+        component:
+          "Диалог увольнения в модуле «Сотрудники». Показывает подтверждение действия с учётом данных конкретного сотрудника, обработку отказа в доступе и мобильное представление.",
+      },
+    },
+  },
 };
 
 function Demo({ fail = false }) {

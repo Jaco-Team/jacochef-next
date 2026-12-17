@@ -21,6 +21,8 @@
 
 Перед реализацией UI проверь [Storybook-first правила](STORYBOOK_PROMPT.md), [публичный API](shared/ui/index.js) и истории [Controls](shared/ui/__stories__/Controls.stories.jsx), [Forms](shared/ui/__stories__/Forms.stories.jsx), [Modals](shared/ui/__stories__/Modals.stories.jsx) и [Surfaces and Feedback](shared/ui/__stories__/SurfacesAndFeedback.stories.jsx).
 
+В разделе Docs соответствующей истории Storybook смотри назначение, типовые случаи использования, путь импорта и ограничения компонента. Для сложного сценария описание указывает конкретные экраны и действия в Chef.
+
 Выноси паттерн в дизайн-систему при наличии общего контракта и актуальной истории. Для стандартного MUI-контрола используй тему и токены Chef, для предметного сценария — композицию в модуле.
 
 ## Сегментированные вкладки

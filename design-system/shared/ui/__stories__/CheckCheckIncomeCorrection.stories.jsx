@@ -6,7 +6,15 @@ import OnlineCheckAudit from "@/components/check_check/OnlineCheckAudit";
 
 export default {
   title: "Chef Design System/Modules/Check Check/Income Correction",
-  parameters: { layout: "padded" },
+  parameters: {
+    layout: "padded",
+    docs: {
+      description: {
+        component:
+          "Сценарий корректировки выручки в модуле «Чек-чек». Пользователь открывает проблемный случай и проверяет доступность корректировки и её предварительный результат. Примеры охватывают отсутствующий чек, отсутствие доступа, отказ на этапе проверки и случай, где доступна только учётная запись операции.",
+      },
+    },
+  },
 };
 
 const context = {

@@ -15,7 +15,15 @@ import {
 export default {
   title: "Chef Design System/Widgets/Cafe Performance/Конкурс",
   component: ContestTab,
-  parameters: { layout: "padded" },
+  parameters: {
+    layout: "padded",
+    docs: {
+      description: {
+        component:
+          "Раздел «Конкурс» в модуле эффективности кафе. Показывает результаты по выбранным фильтрам и позволяет просматривать детализацию показателей. Примеры охватывают полные и неполные данные, загрузку, ошибку, отсутствие доступа и изменение фильтров.",
+      },
+    },
+  },
 };
 
 const noop = () => {};
@@ -1470,23 +1478,21 @@ export const Courier = () => {
           summary: selected,
           rows: visibleRows,
           days: days.filter(matches),
-          shifts: days
-            .filter(matches)
-            .map((day, index) => ({
-              day_id: index + 1,
-              date: day.date,
-              app_id: 8,
-              min: 480,
-              recorded_intervals: [{ time_start: "10:00:00", time_end: "18:00:00" }],
-              role_history: [
-                {
-                  id: index + 1,
-                  new_app: 0,
-                  role_name: "Курьер",
-                  date_time_update: `${day.date} 10:00:00`,
-                },
-              ],
-            })),
+          shifts: days.filter(matches).map((day, index) => ({
+            day_id: index + 1,
+            date: day.date,
+            app_id: 8,
+            min: 480,
+            recorded_intervals: [{ time_start: "10:00:00", time_end: "18:00:00" }],
+            role_history: [
+              {
+                id: index + 1,
+                new_app: 0,
+                role_name: "Курьер",
+                date_time_update: `${day.date} 10:00:00`,
+              },
+            ],
+          })),
           events: events.filter(matches),
           unclassified_events: unclassified.filter(matches),
           pagination: {
