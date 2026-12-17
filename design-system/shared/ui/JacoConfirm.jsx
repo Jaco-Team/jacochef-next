@@ -74,13 +74,6 @@ export function useJacoConfirm() {
         onClose={handleCancel}
         title={state.title}
         maxWidth="xs"
-        titleContainerSx={{
-          py: 1.25,
-          backgroundColor: state.tone === "success" ? uiColors.successHover : "#FF3333",
-          borderBottom: "none",
-        }}
-        titleSx={{ color: "#FFFFFF", fontWeight: 700, fontSize: 16 }}
-        closeButtonSx={{ color: "#FFFFFF" }}
         paperSx={{ borderRadius: uiRadii.lg }}
         contentSx={{ py: 3 }}
         actionsSx={{ justifyContent: "center", pt: 0, pb: 3, borderTop: "none" }}

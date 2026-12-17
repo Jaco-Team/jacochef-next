@@ -1,12 +1,12 @@
 "use client";
+import JacoPopup from "./JacoPopup";
 
-import { JacoDatePicker } from "@/design-system/shared/ui";
+import { JacoDatePicker, JacoAutocomplete, JacoButton } from "@/design-system/shared/ui";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Button, DialogActions, DialogContent, Stack, Typography } from "@mui/material";
+import { Stack, Typography } from "@mui/material";
 import dayjs from "dayjs";
-import { MyAutocomplite } from "@/ui/Forms";
-import MyModal from "@/ui/MyModal";
+
 import useVendorDetailsStore from "./useVendorDetailsStore";
 import useVendorDocumentsView from "./useVendorDocumentsView";
 import useVendorsStore from "./useVendorsStore";
@@ -32,82 +32,91 @@ export default function ModalAddDeclaration({ open, onClose, onSubmit }) {
     !docModalItemId || !docModalFile || (Boolean(docModalFile) && !docModalExpiresAt) || isLoading;
 
   return (
-    <MyModal
+    <JacoPopup
       open={open}
       onClose={onClose}
       title="Добавить декларацию"
       maxWidth="sm"
+      actions={
+        <>
+          <JacoButton
+            tone="secondary"
+            onClick={onClose}
+            disabled={isLoading}
+          >
+            Отмена
+          </JacoButton>
+          <JacoButton
+            tone="primary"
+            variant="contained"
+            onClick={onSubmit}
+            disabled={submitDisabled}
+          >
+            Добавить
+          </JacoButton>
+        </>
+      }
     >
-      <DialogContent>
-        <Stack spacing={2}>
-          <MyAutocomplite
-            multiple={false}
-            label="Товар поставщика"
-            data={vendorItemsOptions}
-            value={selectedVendorItem}
-            func={(_, value) => setDocModalItemId(value?.id || "")}
-            disabled={isLoading || !vendorItems.length}
-          />
+      <Stack spacing={2}>
+        <JacoAutocomplete
+          filterSelectedOptions
+          disableCloseOnSelect={false}
+          getOptionLabel={(option) => option?.name || ""}
+          isOptionEqualToValue={(option, selected) =>
+            parseInt(option?.id) === parseInt(selected?.id)
+          }
+          multiple={false}
+          label="Товар поставщика"
+          data={vendorItemsOptions}
+          value={selectedVendorItem}
+          func={(_, value) => setDocModalItemId(value?.id || "")}
+          disabled={isLoading || !vendorItems.length}
+        />
 
-          <Stack spacing={1}>
-            <Button
-              variant="outlined"
-              component="label"
-              disabled={isLoading}
-              sx={{ alignSelf: "flex-start" }}
-            >
-              Выбрать файл
-              <input
-                hidden
-                type="file"
-                accept=".jpg,.jpeg,.png,.pdf,.docx,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  setDocModalFile(file || null);
-                  if (!file) {
-                    setDocModalExpiresAt(null);
-                  }
-                }}
-              />
-            </Button>
-            <Typography
-              variant="body2"
-              sx={{
-                color: "text.secondary",
+        <Stack spacing={1}>
+          <JacoButton
+            tone="secondary"
+            variant="outlined"
+            component="label"
+            disabled={isLoading}
+            sx={{ alignSelf: "flex-start" }}
+          >
+            Выбрать файл
+            <input
+              hidden
+              type="file"
+              accept=".jpg,.jpeg,.png,.pdf,.docx,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                setDocModalFile(file || null);
+                if (!file) {
+                  setDocModalExpiresAt(null);
+                }
               }}
-            >
-              {docModalFile ? docModalFile.name : "Файл не выбран"}
-            </Typography>
-          </Stack>
-
-          {docModalFile ? (
-            <JacoDatePicker
-              size="small"
-              label="Действует до"
-              required
-              minDate={dayjs().add(1, "week")}
-              value={docModalExpiresAt}
-              func={(value) => setDocModalExpiresAt(value || null)}
             />
-          ) : null}
+          </JacoButton>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+            }}
+          >
+            {docModalFile ? docModalFile.name : "Файл не выбран"}
+          </Typography>
         </Stack>
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 3 }}>
-        <Button
-          onClick={onClose}
-          disabled={isLoading}
-        >
-          Отмена
-        </Button>
-        <Button
-          variant="contained"
-          onClick={onSubmit}
-          disabled={submitDisabled}
-        >
-          Добавить
-        </Button>
-      </DialogActions>
-    </MyModal>
+
+        {docModalFile ? (
+          <JacoDatePicker
+            size="small"
+            label="Действует до"
+            required
+            minDate={dayjs().add(1, "week")}
+            value={docModalExpiresAt}
+            func={(value) => setDocModalExpiresAt(value || null)}
+          />
+        ) : null}
+      </Stack>
+    </JacoPopup>
   );
 }

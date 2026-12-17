@@ -1,14 +1,7 @@
 "use client";
+import { JacoCheckbox } from "@/design-system/shared/ui";
 
-import {
-  Card,
-  CardContent,
-  Checkbox,
-  FormControlLabel,
-  FormGroup,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Card, CardContent, FormControlLabel, FormGroup, Stack, Typography } from "@mui/material";
 import useVendorOverviewView from "../useVendorOverviewView";
 
 function FieldCard({ title, rows }) {
@@ -59,10 +52,9 @@ function FieldCard({ title, rows }) {
 function SettingRow({ checked, disabled, label, onChange }) {
   return (
     <FormControlLabel
-      sx={{ m: 0 }}
+      sx={{ mx: 0, my: 0.5, gap: 1 }}
       control={
-        <Checkbox
-          sx={{ py: 0.5, pr: 1 }}
+        <JacoCheckbox
           checked={checked}
           disabled={disabled}
           onChange={onChange}
@@ -125,34 +117,53 @@ export default function TabInfo({
                 <SettingRow
                   checked={Boolean(Number(vendor.is_show))}
                   disabled={!canEdit}
-                  onChange={withConfirm(onToggleVendorActive, "Изменить активность поставщика?")}
+                  onChange={withConfirm(onToggleVendorActive, {
+                    title: "Требуется подтверждение",
+                    message: "Изменить активность поставщика?",
+                    cancelLabel: "Отмена",
+                    confirmLabel: "ОК",
+                    tone: "success",
+                    confirmTone: "primary",
+                  })}
                   label="Активность"
                 />
                 <SettingRow
                   checked={Boolean(Number(vendor.bill_ex))}
                   disabled={!canEdit}
-                  onChange={withConfirm(
-                    () => onToggleVendorField("bill_ex"),
-                    "Изменить работу по счетам?",
-                  )}
+                  onChange={withConfirm(() => onToggleVendorField("bill_ex"), {
+                    title: "Требуется подтверждение",
+                    message: "Изменить работу по счетам?",
+                    cancelLabel: "Отмена",
+                    confirmLabel: "ОК",
+                    tone: "success",
+                    confirmTone: "primary",
+                  })}
                   label="Работа по счетам"
                 />
                 <SettingRow
                   checked={Boolean(Number(vendor.need_img_bill_ex))}
                   disabled={!canEdit}
-                  onChange={withConfirm(
-                    () => onToggleVendorField("need_img_bill_ex"),
-                    "Изменить необходимость картинки накладной?",
-                  )}
+                  onChange={withConfirm(() => onToggleVendorField("need_img_bill_ex"), {
+                    title: "Требуется подтверждение",
+                    message: "Изменить необходимость картинки накладной?",
+                    cancelLabel: "Отмена",
+                    confirmLabel: "ОК",
+                    tone: "success",
+                    confirmTone: "primary",
+                  })}
                   label="Необходима картинка накладной"
                 />
                 <SettingRow
                   checked={Boolean(Number(vendor.is_priority))}
                   disabled={!canEdit}
-                  onChange={withConfirm(
-                    () => onToggleVendorField("is_priority"),
-                    "Изменить приоритетность поставщика?",
-                  )}
+                  onChange={withConfirm(() => onToggleVendorField("is_priority"), {
+                    title: "Требуется подтверждение",
+                    message: "Изменить приоритетность поставщика?",
+                    cancelLabel: "Отмена",
+                    confirmLabel: "ОК",
+                    tone: "success",
+                    confirmTone: "primary",
+                  })}
                   label="Приоритетный поставщик"
                 />
               </FormGroup>

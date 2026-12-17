@@ -1,8 +1,8 @@
 "use client";
 
-import { JacoTextInput } from "@/design-system/shared/ui";
-import { Box, Button, Grid, Stack, Typography } from "@mui/material";
-import { MySelect } from "@/ui/Forms";
+import { JacoTextInput, JacoSelect, JacoButton } from "@/design-system/shared/ui";
+import { Box, Grid, Stack, Typography } from "@mui/material";
+
 import { formatUnitPriceLabel } from "./vendorItemPriceUtils";
 
 export default function VendorPriceItemForm({
@@ -54,7 +54,7 @@ export default function VendorPriceItemForm({
           />
         </Grid>
         <Grid size={{ xs: 12, md: 4 }}>
-          <MySelect
+          <JacoSelect
             label="Объём упаковки, шт"
             data={draft.pqs || []}
             value={draft.rec_pq == 0 || draft.rec_pq === "0" ? "" : draft.rec_pq}
@@ -86,15 +86,17 @@ export default function VendorPriceItemForm({
             mt: 2,
           }}
         >
-          <Button
+          <JacoButton
+            tone="secondary"
             onClick={onCancel}
             disabled={isLoading}
             fullWidth
             sx={{ width: { sm: "auto" } }}
           >
             Отмена
-          </Button>
-          <Button
+          </JacoButton>
+          <JacoButton
+            tone="primary"
             variant="contained"
             onClick={onSave}
             disabled={isLoading}
@@ -102,7 +104,7 @@ export default function VendorPriceItemForm({
             sx={{ width: { sm: "auto" } }}
           >
             Сохранить
-          </Button>
+          </JacoButton>
         </Stack>
       ) : null}
     </Box>

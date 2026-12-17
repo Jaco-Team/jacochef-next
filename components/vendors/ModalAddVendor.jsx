@@ -1,12 +1,12 @@
 "use client";
+import JacoPopup from "./JacoPopup";
 
-import { JacoAlert } from "@/design-system/shared/ui";
+import { JacoAlert, JacoButton } from "@/design-system/shared/ui";
 import { useEffect, useState } from "react";
-import { Button, DialogActions, DialogContent, Stack } from "@mui/material";
+import { Stack } from "@mui/material";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import useApi from "@/src/hooks/useApi";
 import useMyAlert from "@/src/hooks/useMyAlert";
-import MyModal from "@/ui/MyModal";
 import useVendorAccess from "./useVendorAccess";
 import useVendorsStore from "./useVendorsStore";
 import {
@@ -110,69 +110,72 @@ export default function ModalAddVendor({ onSaved }) {
 
   return (
     <>
-      <MyModal
+      <JacoPopup
         open={Boolean(open)}
         onClose={close}
         maxWidth="md"
         title="Новый поставщик"
-      >
-        <DialogContent sx={{ pb: 2 }}>
-          <Stack spacing={3}>
-            <VendorMainSection
-              vendor={vendor}
-              vendorCities={vendorCities}
-              allCities={allCities}
-              onVendorChange={(field, value) => setVendor((prev) => ({ ...prev, [field]: value }))}
-              onCitiesChange={setVendorCities}
-            />
-            <VendorSettingsSection
-              mode="create"
-              vendor={vendor}
-              onVendorToggle={(field) =>
-                setVendor((prev) => ({ ...prev, [field]: Number(prev[field]) ? 0 : 1 }))
-              }
-            />
-            <VendorPointMailsSection
-              mails={mails}
-              allPoints={allPoints}
-              vendorCities={vendorCities}
-              onMailChange={(index, field, value) =>
-                setMails((prev) =>
-                  prev.map((mail, mailIndex) =>
-                    mailIndex === index ? { ...mail, [field]: value } : mail,
-                  ),
-                )
-              }
-              onAddMail={(mail) => setMails((prev) => [...prev, mail])}
-              onRemoveMail={(index) =>
-                setMails((prev) => prev.filter((_, mailIndex) => mailIndex !== index))
-              }
-            />
-            <VendorItemsSection
-              allItems={catalogItems}
-              selectedItems={selectedItems}
-              onSelectedItemsChange={setSelectedItems}
+        contentSx={{ pb: 2 }}
+        actions={
+          <>
+            <JacoButton
+              tone="secondary"
+              onClick={close}
               disabled={isSubmitting}
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 3 }}>
-          <Button
-            onClick={close}
+            >
+              Отмена
+            </JacoButton>
+            <JacoButton
+              tone="primary"
+              variant="contained"
+              startIcon={<SaveOutlinedIcon />}
+              onClick={handleSubmit}
+              disabled={isSubmitting || !vendor.name?.trim() || !canEdit}
+            >
+              Создать поставщика
+            </JacoButton>
+          </>
+        }
+      >
+        <Stack spacing={3}>
+          <VendorMainSection
+            vendor={vendor}
+            vendorCities={vendorCities}
+            allCities={allCities}
+            onVendorChange={(field, value) => setVendor((prev) => ({ ...prev, [field]: value }))}
+            onCitiesChange={setVendorCities}
+          />
+          <VendorSettingsSection
+            mode="create"
+            vendor={vendor}
+            onVendorToggle={(field) =>
+              setVendor((prev) => ({ ...prev, [field]: Number(prev[field]) ? 0 : 1 }))
+            }
+          />
+          <VendorPointMailsSection
+            mails={mails}
+            allPoints={allPoints}
+            vendorCities={vendorCities}
+            onMailChange={(index, field, value) =>
+              setMails((prev) =>
+                prev.map((mail, mailIndex) =>
+                  mailIndex === index ? { ...mail, [field]: value } : mail,
+                ),
+              )
+            }
+            onAddMail={(mail) => setMails((prev) => [...prev, mail])}
+            onRemoveMail={(index) =>
+              setMails((prev) => prev.filter((_, mailIndex) => mailIndex !== index))
+            }
+          />
+          <VendorItemsSection
+            allItems={catalogItems}
+            selectedItems={selectedItems}
+            onSelectedItemsChange={setSelectedItems}
             disabled={isSubmitting}
-          >
-            Отмена
-          </Button>
-          <Button
-            variant="contained"
-            startIcon={<SaveOutlinedIcon />}
-            onClick={handleSubmit}
-            disabled={isSubmitting || !vendor.name?.trim() || !canEdit}
-          >
-            Создать поставщика
-          </Button>
-        </DialogActions>
-      </MyModal>
+          />
+        </Stack>
+      </JacoPopup>
 
       <JacoAlert
         isOpen={isAlert}

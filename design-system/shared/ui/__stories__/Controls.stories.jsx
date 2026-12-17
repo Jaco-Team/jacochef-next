@@ -263,6 +263,35 @@ export function CheckboxStates() {
             slotProps={{ input: { "aria-label": "Недоступен, выбран частично" } }}
           />
         </Stack>
+        <Stack spacing={1}>
+          <Typography>
+            Размер значка — 24 px или 20 px для small. Внешний отступ увеличивает область нажатия и
+            сохраняет квадратную форму значка.
+          </Typography>
+          <Stack
+            direction="row"
+            spacing={2}
+            sx={{ alignItems: "center" }}
+          >
+            <JacoCheckbox
+              defaultChecked
+              sx={{ py: 0.5, pr: 1 }}
+              slotProps={{ input: { "aria-label": "Обычный размер с отступами" } }}
+            />
+            <JacoCheckbox
+              size="small"
+              defaultChecked
+              sx={{ p: 1 }}
+              slotProps={{ input: { "aria-label": "Маленький размер с отступами" } }}
+            />
+            <JacoCheckbox
+              indeterminate
+              disabled
+              sx={{ p: 1 }}
+              slotProps={{ input: { "aria-label": "Недоступен с отступами" } }}
+            />
+          </Stack>
+        </Stack>
         <JacoCheckboxField
           checked
           disabled

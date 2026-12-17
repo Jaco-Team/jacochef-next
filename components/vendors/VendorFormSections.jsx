@@ -1,20 +1,16 @@
 "use client";
 
-import { JacoTextInput } from "@/design-system/shared/ui";
-import { Fragment } from "react";
 import {
-  Button,
-  Card,
-  CardContent,
-  Divider,
-  Grid,
-  IconButton,
-  Stack,
-  Typography,
-} from "@mui/material";
+  JacoTextInput,
+  JacoAutocomplete,
+  JacoCheckboxField,
+  JacoButton,
+} from "@/design-system/shared/ui";
+import { Fragment } from "react";
+import { Card, CardContent, Divider, Grid, IconButton, Stack, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
-import { MyAutocomplite, MyCheckBox } from "@/ui/Forms";
+
 import { createEmptyMail, getPointOptions } from "./vendorFormUtils";
 
 export function VendorMainSection({
@@ -116,7 +112,13 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={12}>
-              <MyAutocomplite
+              <JacoAutocomplete
+                filterSelectedOptions
+                disableCloseOnSelect={true}
+                getOptionLabel={(option) => option?.name || ""}
+                isOptionEqualToValue={(option, selected) =>
+                  parseInt(option?.id) === parseInt(selected?.id)
+                }
                 multiple
                 label="Локации"
                 data={allCities}
@@ -152,7 +154,7 @@ export function VendorSettingsSection({ mode, vendor, onVendorToggle }) {
           >
             {mode === "update" ? (
               <Grid size={{ xs: 12, md: 4 }}>
-                <MyCheckBox
+                <JacoCheckboxField
                   label="Активность"
                   value={Boolean(Number(vendor.is_show))}
                   func={() => onVendorToggle("is_show")}
@@ -160,14 +162,14 @@ export function VendorSettingsSection({ mode, vendor, onVendorToggle }) {
               </Grid>
             ) : null}
             <Grid size={{ xs: 12, md: 4 }}>
-              <MyCheckBox
+              <JacoCheckboxField
                 label="Работа по счетам"
                 value={Boolean(Number(vendor.bill_ex))}
                 func={() => onVendorToggle("bill_ex")}
               />
             </Grid>
             <Grid size={{ xs: 12, md: 4 }}>
-              <MyCheckBox
+              <JacoCheckboxField
                 label="Необходима картинка накладной"
                 value={Boolean(Number(vendor.need_img_bill_ex))}
                 func={() => onVendorToggle("need_img_bill_ex")}
@@ -175,7 +177,7 @@ export function VendorSettingsSection({ mode, vendor, onVendorToggle }) {
             </Grid>
             {mode === "update" ? (
               <Grid size={{ xs: 12, md: 4 }}>
-                <MyCheckBox
+                <JacoCheckboxField
                   label="Приоритетный поставщик"
                   value={Boolean(Number(vendor.is_priority))}
                   func={() => onVendorToggle("is_priority")}
@@ -219,13 +221,14 @@ export function VendorPointMailsSection({
             >
               Контакты по точкам
             </Typography>
-            <Button
+            <JacoButton
+              tone="secondary"
               variant="outlined"
               startIcon={<AddIcon />}
               onClick={() => onAddMail(createEmptyMail())}
             >
               Добавить email
-            </Button>
+            </JacoButton>
           </Stack>
 
           {mails.length === 0 ? (
@@ -248,7 +251,13 @@ export function VendorPointMailsSection({
                 }}
               >
                 <Grid size={{ xs: 12, md: 4 }}>
-                  <MyAutocomplite
+                  <JacoAutocomplete
+                    filterSelectedOptions
+                    disableCloseOnSelect={false}
+                    getOptionLabel={(option) => option?.name || ""}
+                    isOptionEqualToValue={(option, selected) =>
+                      parseInt(option?.id) === parseInt(selected?.id)
+                    }
                     multiple={false}
                     label="Точка"
                     data={pointOptions}
@@ -307,7 +316,13 @@ export function VendorItemsSection({
           >
             Товары поставщика
           </Typography>
-          <MyAutocomplite
+          <JacoAutocomplete
+            filterSelectedOptions
+            disableCloseOnSelect={true}
+            getOptionLabel={(option) => option?.name || ""}
+            isOptionEqualToValue={(option, selected) =>
+              parseInt(option?.id) === parseInt(selected?.id)
+            }
             multiple
             label="Товары"
             data={allItems}

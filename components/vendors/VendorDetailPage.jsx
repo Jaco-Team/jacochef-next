@@ -1,6 +1,6 @@
 "use client";
 
-import { JacoAlert } from "@/design-system/shared/ui";
+import { JacoAlert, JacoButton, useJacoConfirm } from "@/design-system/shared/ui";
 import { useCallback, useState } from "react";
 import { useRouter } from "next/router";
 import { useShallow } from "zustand/react/shallow";
@@ -25,7 +25,6 @@ import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
 import SummarizeOutlinedIcon from "@mui/icons-material/SummarizeOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
-import { useConfirm } from "@/src/hooks/useConfirm";
 import TabPanel from "@/ui/TabPanel/TabPanel";
 import a11yProps from "@/ui/TabPanel/a11yProps";
 import TabInfo from "./tabs/TabInfo";
@@ -107,7 +106,7 @@ export default function VendorDetailPage() {
         vendorCities: state.vendorCities || [],
       })),
     );
-  const { ConfirmDialog, withConfirm } = useConfirm();
+  const { ConfirmDialog, withConfirm } = useJacoConfirm();
   const {
     alertMessage,
     alertStatus,
@@ -182,12 +181,22 @@ export default function VendorDetailPage() {
         allCities={allCities}
         isSubmitting={isLoading}
         onClose={() => setIsInfoDialogOpen(false)}
-        onSubmit={withConfirm(async (nextVendor, nextVendorCities) => {
-          const isSaved = await handleVendorInfoSubmit(nextVendor, nextVendorCities);
-          if (isSaved) {
-            setIsInfoDialogOpen(false);
-          }
-        }, "Сохранить изменения в информации о поставщике?")}
+        onSubmit={withConfirm(
+          async (nextVendor, nextVendorCities) => {
+            const isSaved = await handleVendorInfoSubmit(nextVendor, nextVendorCities);
+            if (isSaved) {
+              setIsInfoDialogOpen(false);
+            }
+          },
+          {
+            title: "Требуется подтверждение",
+            message: "Сохранить изменения в информации о поставщике?",
+            cancelLabel: "Отмена",
+            confirmLabel: "ОК",
+            tone: "success",
+            confirmTone: "primary",
+          },
+        )}
       />
       <VendorPointMailsDialog
         open={isPointMailsDialogOpen}
@@ -196,12 +205,22 @@ export default function VendorDetailPage() {
         vendorCities={vendorCities}
         isSubmitting={isLoading}
         onClose={() => setIsPointMailsDialogOpen(false)}
-        onSubmit={withConfirm(async (nextMails) => {
-          const isSaved = await handleVendorMailsSubmit(nextMails);
-          if (isSaved) {
-            setIsPointMailsDialogOpen(false);
-          }
-        }, "Сохранить изменения в email по точкам?")}
+        onSubmit={withConfirm(
+          async (nextMails) => {
+            const isSaved = await handleVendorMailsSubmit(nextMails);
+            if (isSaved) {
+              setIsPointMailsDialogOpen(false);
+            }
+          },
+          {
+            title: "Требуется подтверждение",
+            message: "Сохранить изменения в email по точкам?",
+            cancelLabel: "Отмена",
+            confirmLabel: "ОК",
+            tone: "success",
+            confirmTone: "primary",
+          },
+        )}
       />
       <Grid
         container
@@ -216,8 +235,17 @@ export default function VendorDetailPage() {
             <CardContent sx={{ p: 0 }}>
               <Stack spacing={0}>
                 <Button
+                  variant="text"
+                  color="primary"
                   startIcon={<KeyboardBackspaceIcon />}
-                  sx={{ justifyContent: "flex-start", p: 2 }}
+                  sx={{
+                    alignSelf: "flex-start",
+                    justifyContent: "flex-start",
+                    mx: 2,
+                    mt: 1,
+                    mb: 2,
+                    px: 1,
+                  }}
                   onClick={() => {
                     setLoading(true);
                     router.push("/vendors");
@@ -281,7 +309,8 @@ export default function VendorDetailPage() {
           >
             <Box>
               <Box sx={{ display: { xs: "flex", md: "none" }, mb: 1 }}>
-                <Button
+                <JacoButton
+                  tone="secondary"
                   startIcon={<KeyboardBackspaceIcon />}
                   onClick={() => {
                     setLoading(true);
@@ -289,7 +318,7 @@ export default function VendorDetailPage() {
                   }}
                 >
                   Назад
-                </Button>
+                </JacoButton>
               </Box>
 
               <Stack
@@ -317,7 +346,8 @@ export default function VendorDetailPage() {
                         width: { xs: "100%", sm: "auto" },
                       }}
                     >
-                      <Button
+                      <JacoButton
+                        tone="secondary"
                         variant="outlined"
                         startIcon={<EditOutlinedIcon />}
                         onClick={() =>
@@ -329,18 +359,23 @@ export default function VendorDetailPage() {
                         sx={{ width: { xs: "100%", sm: "auto" } }}
                       >
                         Редактировать
-                      </Button>
-                      <Button
+                      </JacoButton>
+                      <JacoButton
+                        tone="danger"
                         variant="contained"
                         startIcon={<DeleteOutlineIcon />}
-                        onClick={withConfirm(
-                          handleDeleteVendor,
-                          "Удалить поставщика без возможности восстановления?",
-                        )}
+                        onClick={withConfirm(handleDeleteVendor, {
+                          title: "Требуется подтверждение",
+                          message: "Удалить поставщика без возможности восстановления?",
+                          cancelLabel: "Отмена",
+                          confirmLabel: "ОК",
+                          tone: "danger",
+                          confirmTone: "danger",
+                        })}
                         sx={{ width: { xs: "100%", sm: "auto" } }}
                       >
                         Удалить
-                      </Button>
+                      </JacoButton>
                     </Stack>
                   ) : null
                 ) : null}
@@ -358,10 +393,7 @@ export default function VendorDetailPage() {
                   <TabInfo
                     canEdit={canEdit}
                     onToggleVendorField={handleQuickToggleVendorField}
-                    onToggleVendorActive={withConfirm(
-                      () => handleQuickToggleVendorField("is_show"),
-                      "Изменить активность поставщика?",
-                    )}
+                    onToggleVendorActive={() => handleQuickToggleVendorField("is_show")}
                     withConfirm={withConfirm}
                   />
                 </TabPanel>

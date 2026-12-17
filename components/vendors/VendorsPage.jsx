@@ -1,6 +1,12 @@
 "use client";
 
-import { JacoAlert, JacoTextInput } from "@/design-system/shared/ui";
+import {
+  JacoAlert,
+  JacoTextInput,
+  JacoSelect,
+  JacoButton,
+  useJacoConfirm,
+} from "@/design-system/shared/ui";
 import { memo, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import {
@@ -8,7 +14,6 @@ import {
   AccordionDetails,
   AccordionSummary,
   Backdrop,
-  Button,
   Chip,
   CircularProgress,
   Grid,
@@ -28,10 +33,9 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
-import { MySelect } from "@/ui/Forms";
+
 import useApi from "@/src/hooks/useApi";
 import useMyAlert from "@/src/hooks/useMyAlert";
-import { useConfirm } from "@/src/hooks/useConfirm";
 import ModalAddVendor from "./ModalAddVendor";
 import useVendorAccess from "./useVendorAccess";
 import useVendorsStore from "./useVendorsStore";
@@ -42,7 +46,7 @@ function VendorsPage() {
   const router = useRouter();
 
   const { api_laravel } = useApi("vendors");
-  const { ConfirmDialog, withConfirm } = useConfirm();
+  const { ConfirmDialog, withConfirm } = useJacoConfirm();
   const { isAlert, closeAlert, showAlert, alertMessage, alertStatus } = useMyAlert();
   const [search, setSearch] = useState("");
   const [isBootstrapped, setIsBootstrapped] = useState(false);
@@ -327,10 +331,15 @@ function VendorsPage() {
                         <IconButton
                           onClick={(event) => {
                             event.stopPropagation();
-                            withConfirm(
-                              () => handleDeleteVendor(vendor.id),
-                              "Удалить неактивного поставщика без возможности восстановления?",
-                            )();
+                            withConfirm(() => handleDeleteVendor(vendor.id), {
+                              title: "Требуется подтверждение",
+                              message:
+                                "Удалить неактивного поставщика без возможности восстановления?",
+                              cancelLabel: "Отмена",
+                              confirmLabel: "ОК",
+                              tone: "danger",
+                              confirmTone: "danger",
+                            })();
                           }}
                           sx={{ color: "primary.main" }}
                         >
@@ -388,7 +397,7 @@ function VendorsPage() {
             justifyContent: "space-between",
           }}
         >
-          <MySelect
+          <JacoSelect
             label="Город"
             data={(cities || []).map((option) => ({
               id: option.id,
@@ -407,7 +416,8 @@ function VendorsPage() {
             sx={{ maxWidth: { xs: "auto", sm: 300 } }}
           />
 
-          <Button
+          <JacoButton
+            tone="primary"
             variant="contained"
             startIcon={<AddIcon />}
             onClick={openModal}
@@ -415,7 +425,7 @@ function VendorsPage() {
             sx={{ minWidth: 180, whiteSpace: "nowrap", ml: { sm: "auto", xs: "none" } }}
           >
             Добавить поставщика
-          </Button>
+          </JacoButton>
         </Grid>
 
         <Grid size={12}>
