@@ -1,11 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { Box, Typography, Card, CardContent, Stack, Divider } from "@mui/material";
-import { JacoButton, JacoStatusChip } from "@/design-system/shared/ui";
+import { JacoButton, JacoStatusChip, useJacoConfirm } from "@/design-system/shared/ui";
 import Grid from "@mui/material/Grid";
-
-import AdsDeleteConfirmation from "../AdsDeleteConfirmation";
 
 import AdsAddConnectionModal from "../AdsAddConnectionModal";
 import AdsOauthCodeModal from "../AdsOauthCodeModal";
@@ -13,7 +10,7 @@ import AdsSyncModal from "../AdsSyncModal";
 import { useAdsStore } from "../useAdsStore";
 
 export default function SettingsTab({ api_laravel, showAlert, canAccess }) {
-  const [deleteTarget, setDeleteTarget] = useState(null);
+  const { withConfirm, ConfirmDialog } = useJacoConfirm();
 
   const connections = useAdsStore((s) => s.connections);
 
@@ -130,11 +127,7 @@ export default function SettingsTab({ api_laravel, showAlert, canAccess }) {
 
   return (
     <>
-      <AdsDeleteConfirmation
-        open={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={() => deleteConnection(deleteTarget)}
-      />
+      <ConfirmDialog />
       <AdsAddConnectionModal
         api_laravel={api_laravel}
         isOpened={isAddOpen}
@@ -312,11 +305,12 @@ export default function SettingsTab({ api_laravel, showAlert, canAccess }) {
                         <JacoButton
                           size="small"
                           tone="danger"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            event.preventDefault();
-                            setDeleteTarget(conn);
-                          }}
+                          onClick={withConfirm(() => deleteConnection(conn), {
+                            message: "Подтвердите удаление",
+                            delay: 5,
+                            cancelLabel: "Отмена",
+                            confirmTone: "danger",
+                          })}
                           disabled={!canAccess("settings")}
                         >
                           Удалить

@@ -26,12 +26,12 @@ import {
   FilterAlt,
 } from "@mui/icons-material";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useDDSConfirm as useConfirm } from "../useDDSConfirm";
 import {
   JacoAutocomplete,
   JacoButton,
   JacoCheckbox,
   JacoTextInput,
+  useJacoConfirm,
 } from "@/design-system/shared/ui";
 import useDDSStore from "../useDDSStore";
 import { formatRUR } from "@/src/helpers/utils/i18n";
@@ -76,7 +76,7 @@ export default function TransactionsTable({ showAlert }) {
   // make a ref for table to scroll up
   const tableRef = useRef(null);
 
-  const { withConfirm, ConfirmDialog } = useConfirm();
+  const { withConfirm, ConfirmDialog } = useJacoConfirm();
 
   const [selected, setSelected] = useState([]);
   const toggleSelect = (tx) =>

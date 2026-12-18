@@ -16,8 +16,7 @@ import {
 } from "@mui/material";
 import { UploadFile, Add, Edit, Delete, FilterAlt, Clear } from "@mui/icons-material";
 import { useEffect, useMemo, useState } from "react";
-import { useDDSConfirm as useConfirm } from "../useDDSConfirm";
-import { JacoButton, JacoTextInput } from "@/design-system/shared/ui";
+import { JacoButton, JacoTextInput, useJacoConfirm } from "@/design-system/shared/ui";
 import useDDSStore from "../useDDSStore";
 import ModalAddEditArticle from "../modals/ModalAddEditArticle";
 import useApi from "@/src/hooks/useApi";
@@ -28,7 +27,7 @@ import ModalPrepareArticles from "../modals/ModalPrepareArticles";
 import { GROUPS } from "../config";
 
 export default function TabSettings({ showAlert }) {
-  const { withConfirm, ConfirmDialog } = useConfirm();
+  const { withConfirm, ConfirmDialog } = useJacoConfirm();
   const { articles, articlesRefreshToken, module } = useDDSStore();
   const setState = useDDSStore.setState;
 

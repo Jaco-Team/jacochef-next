@@ -1,6 +1,6 @@
 "use client";
 
-import { JacoAutocomplete, JacoButton } from "@/design-system/shared/ui";
+import { JacoAutocomplete, JacoButton, useJacoConfirm } from "@/design-system/shared/ui";
 
 import {
   Box,
@@ -16,7 +16,6 @@ import {
 import { useState } from "react";
 import useDDSStore from "../useDDSStore";
 import DDSModal from "./DDSModal";
-import { useDDSConfirm } from "../useDDSConfirm";
 
 import { formatRUR } from "@/src/helpers/utils/i18n";
 import useApi from "@/src/hooks/useApi";
@@ -34,7 +33,7 @@ export default function ModalArticleTransactions({ onClose, showAlert }) {
   const setState = useDDSStore.setState;
   const { api_laravel } = useApi(module);
   const [selectedArticle, setSelectedArticle] = useState(null);
-  const { withConfirm, ConfirmDialog } = useDDSConfirm();
+  const { withConfirm, ConfirmDialog } = useJacoConfirm();
 
   const updateTransactions = async (payload) => {
     try {
