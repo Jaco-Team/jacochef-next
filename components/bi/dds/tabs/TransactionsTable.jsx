@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Checkbox,
   IconButton,
   Paper,
   Table,
@@ -11,9 +10,7 @@ import {
   TableHead,
   TableRow,
   Chip,
-  Button,
   TableSortLabel,
-  TextField,
   Stack,
   TablePagination,
   ToggleButtonGroup,
@@ -29,13 +26,18 @@ import {
   FilterAlt,
 } from "@mui/icons-material";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useConfirm } from "@/src/hooks/useConfirm";
+import { useDDSConfirm as useConfirm } from "../useDDSConfirm";
+import {
+  JacoAutocomplete,
+  JacoButton,
+  JacoCheckbox,
+  JacoTextInput,
+} from "@/design-system/shared/ui";
 import useDDSStore from "../useDDSStore";
 import { formatRUR } from "@/src/helpers/utils/i18n";
 import useApi from "@/src/hooks/useApi";
 import { useDebounce } from "@/src/hooks/useDebounce";
 import { formatYMD } from "@/src/helpers/ui/formatDate";
-import { MyAutoCompleteWithAll } from "@/ui/Forms";
 
 export default function TransactionsTable({ showAlert }) {
   const [
@@ -232,7 +234,8 @@ export default function TransactionsTable({ showAlert }) {
         <Stack
           sx={{ p: 1, gap: 1, flexDirection: { sm: "column", md: "row" }, alignItems: "center" }}
         >
-          <Button
+          <JacoButton
+            tone="secondary"
             variant="text"
             size="small"
             disabled={!selected?.length}
@@ -240,8 +243,9 @@ export default function TransactionsTable({ showAlert }) {
             onClick={assignGroupArticle}
           >
             Присвоить статью ({selected?.length})
-          </Button>
-          <Button
+          </JacoButton>
+          <JacoButton
+            tone="danger"
             variant="text"
             size="small"
             disabled={!selected?.length}
@@ -254,8 +258,8 @@ export default function TransactionsTable({ showAlert }) {
             })}
           >
             Удалить выбранные ({selected.length})
-          </Button>
-          <TextField
+          </JacoButton>
+          <JacoTextInput
             size="small"
             placeholder="Фильтр…"
             onChange={onSearch}
@@ -291,13 +295,17 @@ export default function TransactionsTable({ showAlert }) {
               Все
             </ToggleButton>
           </ToggleButtonGroup>
-          <MyAutoCompleteWithAll
+          <JacoAutocomplete
+            multiple
+            disableCloseOnSelect
+            filterSelectedOptions
+            isOptionEqualToValue={(a, b) => a.id === b.id}
             options={[
               { id: null, name: "Требует классификации (не указана)" },
               ...(article_idsFilterItems || []),
             ]}
             value={article_ids || []}
-            onChange={handleArticleIdsFilter}
+            onChange={(_, selected) => handleArticleIdsFilter(selected)}
             // withAll
             // withAllSelected
             label="Только статьи..."
@@ -314,7 +322,7 @@ export default function TransactionsTable({ showAlert }) {
             <TableHead>
               <TableRow>
                 <TableCell padding="checkbox">
-                  <Checkbox
+                  <JacoCheckbox
                     checked={
                       selected?.filter((tx) => !tx.is_order)?.length ===
                         transactions.filter((tx) => !tx.is_order)?.length &&
@@ -367,7 +375,7 @@ export default function TransactionsTable({ showAlert }) {
                     <TableCell padding="checkbox">
                       <Tooltip title="Выбрать">
                         <span>
-                          <Checkbox
+                          <JacoCheckbox
                             checked={checked}
                             title="Выбрать"
                             onChange={() => toggleSelect(t)}

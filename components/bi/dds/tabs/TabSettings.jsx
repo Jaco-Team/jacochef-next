@@ -4,7 +4,6 @@ import {
   Grid,
   Paper,
   Typography,
-  Button,
   Table,
   TableBody,
   TableCell,
@@ -13,12 +12,12 @@ import {
   TableRow,
   IconButton,
   TableSortLabel,
-  TextField,
   Stack,
 } from "@mui/material";
 import { UploadFile, Add, Edit, Delete, FilterAlt, Clear } from "@mui/icons-material";
 import { useEffect, useMemo, useState } from "react";
-import { useConfirm } from "@/src/hooks/useConfirm";
+import { useDDSConfirm as useConfirm } from "../useDDSConfirm";
+import { JacoButton, JacoTextInput } from "@/design-system/shared/ui";
 import useDDSStore from "../useDDSStore";
 import ModalAddEditArticle from "../modals/ModalAddEditArticle";
 import useApi from "@/src/hooks/useApi";
@@ -200,8 +199,8 @@ export default function TabSettings({ showAlert }) {
           }}
         >
           <Grid size={{ xs: 12, sm: "auto" }}>
-            <Button
-              variant="outlined"
+            <JacoButton
+              tone="secondary"
               component="label"
               size="small"
               startIcon={<UploadFile fontSize="small" />}
@@ -213,18 +212,18 @@ export default function TabSettings({ showAlert }) {
                 hidden
                 onInput={handleFile}
               />
-            </Button>
+            </JacoButton>
           </Grid>
 
           <Grid size={{ xs: 12, sm: "auto" }}>
-            <Button
+            <JacoButton
               variant="contained"
               startIcon={<Add />}
               sx={{ whiteSpace: "nowrap" }}
               onClick={() => setOpenAdd(true)}
             >
               Добавить статью
-            </Button>
+            </JacoButton>
           </Grid>
         </Grid>
       </Paper>
@@ -249,7 +248,7 @@ export default function TabSettings({ showAlert }) {
           >
             Справочник статей ДДС
           </Typography>
-          <TextField
+          <JacoTextInput
             size="small"
             placeholder="Наименование…"
             value={searchQuery}

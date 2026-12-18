@@ -1,9 +1,9 @@
 "use client";
 
+import { JacoButton, JacoCheckbox, JacoSelect, JacoTextInput } from "@/design-system/shared/ui";
+
 import { useState, useMemo } from "react";
 import {
-  Button,
-  Checkbox,
   DialogActions,
   DialogContent,
   IconButton,
@@ -14,12 +14,11 @@ import {
   TableHead,
   TableRow,
   TableSortLabel,
-  TextField,
 } from "@mui/material";
 import { Delete } from "@mui/icons-material";
 
-import MyModal from "@/ui/MyModal";
-import { MySelect } from "@/ui/Forms";
+import DDSModal from "./DDSModal";
+
 import useDDSStore from "../useDDSStore";
 import { GROUPS, OPERATIONS } from "../config";
 import useApi from "@/src/hooks/useApi";
@@ -125,7 +124,7 @@ export default function ModalPrepareArticles({ open, onClose, showAlert, onConfi
   };
 
   return (
-    <MyModal
+    <DDSModal
       open={open}
       onClose={onClose}
       maxWidth="xl"
@@ -145,7 +144,7 @@ export default function ModalPrepareArticles({ open, onClose, showAlert, onConfi
             <TableHead>
               <TableRow>
                 <TableCell padding="checkbox">
-                  <Checkbox
+                  <JacoCheckbox
                     checked={allSelected}
                     indeterminate={indeterminate}
                     onChange={toggleAll}
@@ -191,7 +190,7 @@ export default function ModalPrepareArticles({ open, onClose, showAlert, onConfi
                     hover
                   >
                     <TableCell padding="checkbox">
-                      <Checkbox
+                      <JacoCheckbox
                         checked={isChecked}
                         onChange={() => toggleRow(absoluteIndex)}
                       />
@@ -199,7 +198,7 @@ export default function ModalPrepareArticles({ open, onClose, showAlert, onConfi
 
                     {/* NAME EDIT */}
                     <TableCell sx={{ minWidth: 260 }}>
-                      <TextField
+                      <JacoTextInput
                         value={row.name}
                         onChange={(e) => updateField(absoluteIndex, { name: e.target.value })}
                         fullWidth
@@ -209,7 +208,7 @@ export default function ModalPrepareArticles({ open, onClose, showAlert, onConfi
 
                     {/* GROUP EDIT */}
                     <TableCell sx={{ minWidth: 220 }}>
-                      <MySelect
+                      <JacoSelect
                         label=""
                         data={GROUPS}
                         value={row.group_id}
@@ -229,7 +228,7 @@ export default function ModalPrepareArticles({ open, onClose, showAlert, onConfi
 
                     {/* OPERATION EDIT */}
                     <TableCell sx={{ minWidth: 220 }}>
-                      <MySelect
+                      <JacoSelect
                         label=""
                         data={opsForGroup}
                         value={row.operation_id}
@@ -259,14 +258,19 @@ export default function ModalPrepareArticles({ open, onClose, showAlert, onConfi
         </TableContainer>
       </DialogContent>
       <DialogActions>
-        <Button onClick={handleCancel}>Отмена</Button>
-        <Button
+        <JacoButton
+          tone="secondary"
+          onClick={handleCancel}
+        >
+          Отмена
+        </JacoButton>
+        <JacoButton
           variant="contained"
           onClick={handleSubmitSelected}
         >
           Импортировать выбранные ({Object.keys(selected).length})
-        </Button>
+        </JacoButton>
       </DialogActions>
-    </MyModal>
+    </DDSModal>
   );
 }

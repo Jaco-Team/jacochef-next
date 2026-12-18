@@ -1,8 +1,9 @@
 "use client";
 
+import { JacoAutocomplete, JacoButton } from "@/design-system/shared/ui";
+
 import {
   Box,
-  Button,
   Paper,
   Table,
   TableBody,
@@ -14,9 +15,9 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import useDDSStore from "../useDDSStore";
-import MyModal from "@/ui/MyModal";
-import { useConfirm } from "@/src/hooks/useConfirm";
-import { MyAutocomplite } from "@/ui/Forms";
+import DDSModal from "./DDSModal";
+import { useDDSConfirm } from "../useDDSConfirm";
+
 import { formatRUR } from "@/src/helpers/utils/i18n";
 import useApi from "@/src/hooks/useApi";
 
@@ -33,7 +34,7 @@ export default function ModalArticleTransactions({ onClose, showAlert }) {
   const setState = useDDSStore.setState;
   const { api_laravel } = useApi(module);
   const [selectedArticle, setSelectedArticle] = useState(null);
-  const { withConfirm, ConfirmDialog } = useConfirm();
+  const { withConfirm, ConfirmDialog } = useDDSConfirm();
 
   const updateTransactions = async (payload) => {
     try {
@@ -77,7 +78,7 @@ export default function ModalArticleTransactions({ onClose, showAlert }) {
 
   return (
     <>
-      <MyModal
+      <DDSModal
         open={isModalArticleTxOpen}
         onClose={close}
         maxWidth="md"
@@ -100,7 +101,7 @@ export default function ModalArticleTransactions({ onClose, showAlert }) {
               >
                 Назначить статью:
               </Typography>
-              <MyAutocomplite
+              <JacoAutocomplete
                 data={articles}
                 value={selectedArticle}
                 func={(_, v) => setSelectedArticle(v)}
@@ -157,7 +158,7 @@ export default function ModalArticleTransactions({ onClose, showAlert }) {
               </Table>
             </TableContainer>
 
-            <Button
+            <JacoButton
               variant="contained"
               disabled={!selectedArticle}
               onClick={withConfirm(
@@ -173,10 +174,10 @@ export default function ModalArticleTransactions({ onClose, showAlert }) {
               )}
             >
               Назначить
-            </Button>
+            </JacoButton>
           </Box>
         </Paper>
-      </MyModal>
+      </DDSModal>
       <ConfirmDialog />
     </>
   );
