@@ -12,7 +12,8 @@ import uuid
 from urllib.parse import urlsplit
 
 
-PUBLIC_KEYS = ("NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_SMARTCAPTCHA_CLIENT_KEY")
+YANDEX_KEYS = ("NEXT_PUBLIC_YANDEX_MAPS_API_KEY", "NEXT_PUBLIC_YANDEX_SUGGEST_API_KEY")
+PUBLIC_KEYS = ("NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_SMARTCAPTCHA_CLIENT_KEY", *YANDEX_KEYS)
 MAX_JSON_BYTES = 4096
 MAX_VALUE_CHARACTERS = 512
 BUILD_KV_PATH = "projects/chef/prod/frontend-build"
@@ -20,6 +21,7 @@ REPOSITORY = "Jaco-Team/jacochef-next"
 BRANCH = "main"
 API_HOSTS = {"jacosoft-dop.ru"}
 SMARTCAPTCHA_CLIENT_KEY = re.compile(r"ysc1_[A-Za-z0-9]{16,128}")
+YANDEX_API_KEY = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 
 
 def _url(value: str, hosts: set[str], path_pattern: str) -> None:
@@ -58,6 +60,9 @@ def validate_public_config(data: object) -> dict[str, str]:
     _url(result["NEXT_PUBLIC_API_URL"], API_HOSTS, r"/api")
     if not SMARTCAPTCHA_CLIENT_KEY.fullmatch(result["NEXT_PUBLIC_SMARTCAPTCHA_CLIENT_KEY"]):
         raise ValueError("PUBLIC_TOKEN_FORMAT_INVALID")
+    for name in YANDEX_KEYS:
+        if not YANDEX_API_KEY.fullmatch(result[name]) or not uuid.UUID(result[name]).int:
+            raise ValueError("YANDEX_API_KEY_INVALID")
     if len(json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()) > MAX_JSON_BYTES:
         raise ValueError("PUBLIC_CONFIG_TOO_LARGE")
     return result

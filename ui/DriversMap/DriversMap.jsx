@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
+import { YANDEX_MAPS_SCRIPT_URL } from "@/src/helpers/utils/yandexMaps";
 import Backdrop from "@mui/material/Backdrop";
 import CircularProgress from "@mui/material/CircularProgress";
 import { api_laravel } from "@/src/api_new";
@@ -213,6 +214,7 @@ const DriversMap = ({ pointId = 0, onShowOrder = defaultCallBack }) => {
   }, [pointId]);
 
   useEffect(() => {
+    if (!YANDEX_MAPS_SCRIPT_URL) return;
     const ymaps = window["ymaps"];
     if (!ymaps) {
       console.error("no ymaps");
@@ -230,9 +232,7 @@ const DriversMap = ({ pointId = 0, onShowOrder = defaultCallBack }) => {
 
   return (
     <div style={{ position: "relative" }}>
-      {!mapRef.current && (
-        <Script src="https://api-maps.yandex.ru/2.1/?apikey=665f5b53-8905-4934-9502-4a6a7b06a900&lang=ru_RU" />
-      )}
+      {YANDEX_MAPS_SCRIPT_URL && !mapRef.current && <Script src={YANDEX_MAPS_SCRIPT_URL} />}
       <Grid
         container
         spacing={3}
