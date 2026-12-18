@@ -1,17 +1,11 @@
 "use client";
+
+import { JacoButton, JacoSelect, JacoTextInput } from "@/design-system/shared/ui";
 import { useState, useMemo, useEffect } from "react";
-import {
-  Button,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Grid,
-  TextField,
-  Typography,
-} from "@mui/material";
+import { DialogActions, DialogContent, Grid, Typography } from "@mui/material";
 import useDDSStore from "../useDDSStore";
-import MyModal from "@/ui/MyModal";
-import { MySelect } from "@/ui/Forms";
+import DDSModal from "./DDSModal";
+
 import useApi from "@/src/hooks/useApi";
 import { GROUPS, OPERATIONS } from "../config";
 
@@ -37,6 +31,7 @@ export default function ModalAddEditArticle({ open, onClose, showAlert, article 
 
   const handleClose = () => {
     setForm(emptyForm);
+    setErrors({});
     onClose();
   };
 
@@ -110,6 +105,8 @@ export default function ModalAddEditArticle({ open, onClose, showAlert, article 
   };
 
   useEffect(() => {
+    if (!open) return;
+    setErrors({});
     if (article) {
       setForm({
         name: article.name,
@@ -117,11 +114,13 @@ export default function ModalAddEditArticle({ open, onClose, showAlert, article 
         operation_id: OPERATIONS.find((op) => op.name === article.operation)?.id,
         type: article.type,
       });
+    } else {
+      setForm(emptyForm);
     }
-  }, [article]);
+  }, [article, open]);
 
   return (
-    <MyModal
+    <DDSModal
       open={open}
       onClose={handleClose}
       maxWidth="sm"
@@ -137,7 +136,7 @@ export default function ModalAddEditArticle({ open, onClose, showAlert, article 
           spacing={2}
         >
           <Grid size={{ xs: 12 }}>
-            <TextField
+            <JacoTextInput
               label="Наименование *"
               placeholder="Введите название статьи"
               value={form.name}
@@ -150,7 +149,7 @@ export default function ModalAddEditArticle({ open, onClose, showAlert, article 
           </Grid>
 
           <Grid size={{ xs: 12 }}>
-            <MySelect
+            <JacoSelect
               label="Группа *"
               data={GROUPS}
               value={form.group_id}
@@ -164,7 +163,7 @@ export default function ModalAddEditArticle({ open, onClose, showAlert, article 
           </Grid>
 
           <Grid size={{ xs: 12 }}>
-            <MySelect
+            <JacoSelect
               label="Вид операции *"
               data={filteredOperations}
               value={form.operation_id}
@@ -179,7 +178,7 @@ export default function ModalAddEditArticle({ open, onClose, showAlert, article 
           </Grid>
 
           <Grid size={{ xs: 12 }}>
-            <TextField
+            <JacoTextInput
               label="Тип показателя"
               placeholder="Например: Основная деятельность"
               value={form.type}
@@ -192,15 +191,20 @@ export default function ModalAddEditArticle({ open, onClose, showAlert, article 
       </DialogContent>
 
       <DialogActions sx={{ p: 2 }}>
-        <Button onClick={handleClose}>Отмена</Button>
-        <Button
+        <JacoButton
+          tone="secondary"
+          onClick={handleClose}
+        >
+          Отмена
+        </JacoButton>
+        <JacoButton
           variant="contained"
           onClick={article ? updateArticle : addArticle}
         >
           {article ? "Сохранить" : "Создать"}
-        </Button>
+        </JacoButton>
       </DialogActions>
-    </MyModal>
+    </DDSModal>
   );
 }
 

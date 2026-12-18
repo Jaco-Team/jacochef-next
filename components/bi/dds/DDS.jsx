@@ -1,15 +1,11 @@
 "use client";
 
 import useMyAlert from "@/src/hooks/useMyAlert";
-import MyAlert from "@/ui/MyAlert";
-import TestAccess from "@/ui/TestAccess";
-import { Backdrop, Box, CircularProgress, Grid, Paper, Tab, Tabs, Typography } from "@mui/material";
+import { JacoAlert, JacoBackdropLoader, JacoTabPanel } from "@/design-system/shared/ui";
+import { Grid, Paper, Tab, Tabs, Typography } from "@mui/material";
 import useDDSStore from "./useDDSStore";
 import { api_laravel } from "@/src/api_new";
 import { useEffect, useState } from "react";
-
-import a11yProps from "@/ui/TabPanel/a11yProps";
-import TabPanel from "@/ui/TabPanel/TabPanel";
 
 import TabList from "./tabs/TabList";
 import TabSettings from "./tabs/TabSettings";
@@ -87,17 +83,12 @@ export default function DDS() {
 
   return (
     <>
-      <Backdrop
-        sx={{ zIndex: (theme) => theme.zIndex.modal + 2 }}
-        open={is_load}
-      >
-        <CircularProgress />
-      </Backdrop>
+      <JacoBackdropLoader open={is_load} />
       {/* <TestAccess
         access={access}
         setAccess={(access) => setStateKey("acces", { ...acces })}
       /> */}
-      <MyAlert
+      <JacoAlert
         isOpen={isAlert}
         onClose={closeAlert}
         status={alertStatus}
@@ -124,7 +115,8 @@ export default function DDS() {
             >
               {TABS.map((tab) => (
                 <Tab
-                  {...a11yProps(tab.key)}
+                  id={`jaco-tab-${tab.id}`}
+                  aria-controls={`jaco-tabpanel-${tab.id}`}
                   key={tab.key}
                   value={tab.id}
                   label={tab.name}
@@ -135,14 +127,13 @@ export default function DDS() {
           </Paper>
 
           {TABS.map((tab) => (
-            <TabPanel
+            <JacoTabPanel
               key={tab.key}
               value={currentTab}
               index={tab.id}
-              id={tab.key}
             >
               {tab.component}
-            </TabPanel>
+            </JacoTabPanel>
           ))}
         </Grid>
       </Grid>

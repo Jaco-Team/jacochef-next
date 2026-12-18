@@ -44,8 +44,8 @@ import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
 import SavingsRoundedIcon from "@mui/icons-material/SavingsRounded";
 // import { api_laravel_local as api_laravel } from "@/src/api_new";
 import { api_laravel } from "@/src/api_new";
-import { MyCheckBox, MyDatePickerNew, MySelect, MyTextInput } from "@/ui/Forms";
-import MyAlert from "@/ui/MyAlert";
+import { MyCheckBox, MySelect } from "@/ui/Forms";
+import { JacoAlert, JacoDatePicker, JacoTextInput } from "@/design-system/shared/ui";
 
 const CURRENCIES = ["RUB", "EUR", "USD"];
 const CURRENCY_OPTIONS = CURRENCIES.map((currency) => ({ id: currency, name: currency }));
@@ -333,7 +333,7 @@ function SubscriptionDialog({ open, value, onClose, onSave }) {
         onSave(form);
       }}
     >
-      <MyTextInput
+      <JacoTextInput
         required
         label="Сервис"
         value={form.name || ""}
@@ -344,7 +344,7 @@ function SubscriptionDialog({ open, value, onClose, onSave }) {
         spacing={2}
       >
         <Grid size={{ xs: 8, sm: 8 }}>
-          <MyTextInput
+          <JacoTextInput
             required
             type="number"
             label="Стоимость за период"
@@ -369,7 +369,7 @@ function SubscriptionDialog({ open, value, onClose, onSave }) {
         spacing={2}
       >
         <Grid size={{ xs: 5, sm: 5 }}>
-          <MyTextInput
+          <JacoTextInput
             required
             type="number"
             label="Каждые"
@@ -391,13 +391,13 @@ function SubscriptionDialog({ open, value, onClose, onSave }) {
           />
         </Grid>
       </Grid>
-      <MyDatePickerNew
+      <JacoDatePicker
         required
         label="Ближайшая дата платежа"
         value={form.billing_anchor_date || ""}
         func={(value) => setForm({ ...form, billing_anchor_date: pickerDate(value) })}
       />
-      <MyTextInput
+      <JacoTextInput
         label="Комментарий"
         multiline
         minRows={2}
@@ -449,7 +449,7 @@ function WalletDialog({ open, value, onClose, onSave }) {
         onSave({ ...form, opening_cost_rub: isRub ? form.opening_balance : form.opening_cost_rub });
       }}
     >
-      <MyTextInput
+      <JacoTextInput
         required
         label="Название банка или кошелька"
         value={form.name || ""}
@@ -463,7 +463,7 @@ function WalletDialog({ open, value, onClose, onSave }) {
         value={form.currency || "RUB"}
         func={(event) => setForm({ ...form, currency: event.target.value })}
       />
-      <MyTextInput
+      <JacoTextInput
         required
         type="number"
         label="Начальный остаток"
@@ -473,7 +473,7 @@ function WalletDialog({ open, value, onClose, onSave }) {
         func={(event) => setForm({ ...form, opening_balance: numberValue(event.target.value) })}
       />
       {!isRub ? (
-        <MyTextInput
+        <JacoTextInput
           type="number"
           label="Рублёвая стоимость начального остатка"
           helperText="Обязательно для расчёта фактических расходов из существующего валютного остатка"
@@ -518,13 +518,13 @@ function BudgetDialog({ open, value, dateFrom, onClose, onSave }) {
         onSave(form);
       }}
     >
-      <MyDatePickerNew
+      <JacoDatePicker
         required
         label="Дата получения денег"
         value={form.received_date || ""}
         func={(value) => setForm({ ...form, received_date: pickerDate(value) })}
       />
-      <MyTextInput
+      <JacoTextInput
         required
         type="number"
         label="Получено, ₽"
@@ -533,7 +533,7 @@ function BudgetDialog({ open, value, dateFrom, onClose, onSave }) {
         value={form.base_amount_rub ?? ""}
         func={(event) => setForm({ ...form, base_amount_rub: numberValue(event.target.value) })}
       />
-      <MyTextInput
+      <JacoTextInput
         label="Комментарий"
         value={form.comment || ""}
         func={(event) => setForm({ ...form, comment: event.target.value })}
@@ -565,13 +565,13 @@ function BudgetSettingsDialog({ open, value, dateFrom, onClose, onSave }) {
       <Alert severity="info">
         Расходы до этой даты останутся в истории, но не будут уменьшать доступный бюджет.
       </Alert>
-      <MyDatePickerNew
+      <JacoDatePicker
         required
         label="Считать бюджет с"
         value={form.tracking_start_date || ""}
         func={(value) => setForm({ ...form, tracking_start_date: pickerDate(value) })}
       />
-      <MyTextInput
+      <JacoTextInput
         required
         type="number"
         label="Доступно на начало, ₽"
@@ -602,13 +602,13 @@ function AdjustmentDialog({ open, onClose, onSave }) {
       }}
       submitLabel="Добавить"
     >
-      <MyDatePickerNew
+      <JacoDatePicker
         required
         label="Дата"
         value={form.adjustment_date}
         func={(value) => setForm({ ...form, adjustment_date: pickerDate(value) })}
       />
-      <MyTextInput
+      <JacoTextInput
         required
         type="number"
         label="Сумма, ₽"
@@ -617,7 +617,7 @@ function AdjustmentDialog({ open, onClose, onSave }) {
         value={form.amount_rub}
         func={(event) => setForm({ ...form, amount_rub: numberValue(event.target.value) })}
       />
-      <MyTextInput
+      <JacoTextInput
         required
         label="Комментарий"
         value={form.comment}
@@ -715,7 +715,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
           });
         }}
       />
-      <MyDatePickerNew
+      <JacoDatePicker
         required
         label="Дата"
         value={form.operation_date || ""}
@@ -785,7 +785,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
             spacing={2}
           >
             <Grid size={{ xs: 7, sm: 7 }}>
-              <MyTextInput
+              <JacoTextInput
                 required
                 type="number"
                 label={`Сумма списания${sourceWallet || subscription ? `, ${sourceWallet?.currency || subscription?.currency}` : ""}`}
@@ -803,7 +803,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
               />
             </Grid>
             <Grid size={{ xs: 5, sm: 5 }}>
-              <MyTextInput
+              <JacoTextInput
                 type="number"
                 label="Комиссия"
                 min={0}
@@ -818,7 +818,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
             spacing={2}
           >
             <Grid size={{ xs: 6, sm: 6 }}>
-              <MyDatePickerNew
+              <JacoDatePicker
                 label="Начало периода"
                 value={form.period_start || ""}
                 clearable
@@ -827,7 +827,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
               />
             </Grid>
             <Grid size={{ xs: 6, sm: 6 }}>
-              <MyDatePickerNew
+              <JacoDatePicker
                 label="Конец периода"
                 value={form.period_end || ""}
                 clearable
@@ -840,7 +840,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
       ) : null}
       {form.operation_type === "purchase" ? (
         <>
-          <MyTextInput
+          <JacoTextInput
             required
             label="Название покупки"
             value={form.purchase_name || ""}
@@ -861,7 +861,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
             spacing={2}
           >
             <Grid size={{ xs: 7, sm: 7 }}>
-              <MyTextInput
+              <JacoTextInput
                 required
                 type="number"
                 label={`Сумма${sourceWallet ? `, ${sourceWallet.currency}` : ""}`}
@@ -874,7 +874,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
               />
             </Grid>
             <Grid size={{ xs: 5, sm: 5 }}>
-              <MyTextInput
+              <JacoTextInput
                 type="number"
                 label="Комиссия"
                 min={0}
@@ -940,7 +940,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
             value={form.source_wallet_id || ""}
             func={(event) => setForm({ ...form, source_wallet_id: event.target.value })}
           />
-          <MyTextInput
+          <JacoTextInput
             required
             type="number"
             label="Списано"
@@ -958,7 +958,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
             value={form.target_wallet_id || ""}
             func={(event) => setForm({ ...form, target_wallet_id: event.target.value })}
           />
-          <MyTextInput
+          <JacoTextInput
             required
             type="number"
             label={`Получено${targetWallet ? `, ${targetWallet.currency}` : ""}`}
@@ -981,7 +981,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
             value={form.target_wallet_id || ""}
             func={(event) => setForm({ ...form, target_wallet_id: event.target.value })}
           />
-          <MyTextInput
+          <JacoTextInput
             required
             type="number"
             label={`Сумма${targetWallet ? `, ${targetWallet.currency}` : ""}`}
@@ -991,7 +991,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
             func={(event) => setForm({ ...form, target_amount: numberValue(event.target.value) })}
           />
           {targetWallet && targetWallet.currency !== "RUB" ? (
-            <MyTextInput
+            <JacoTextInput
               required
               type="number"
               label="Рублёвая стоимость пополнения"
@@ -1003,7 +1003,7 @@ function OperationDialog({ open, value, wallets, subscriptions, budgets, onClose
           ) : null}
         </>
       ) : null}
-      <MyTextInput
+      <JacoTextInput
         label="Комментарий"
         multiline
         minRows={2}
@@ -1150,11 +1150,11 @@ export default function SubscriptionExpensesPage() {
       >
         <CircularProgress color="inherit" />
       </Backdrop>
-      <MyAlert
+      <JacoAlert
         isOpen={alert.open}
         onClose={() => setAlert((prev) => ({ ...prev, open: false }))}
         status={alert.status}
-        text={alert.text}
+        text={alert.text || undefined}
       />
       <Grid size={12}>
         <Stack
@@ -1186,7 +1186,7 @@ export default function SubscriptionExpensesPage() {
             spacing={2}
             sx={{ minWidth: { sm: 440 } }}
           >
-            <MyDatePickerNew
+            <JacoDatePicker
               label="Отчёт с"
               value={dateFrom}
               func={(value) => {
@@ -1196,7 +1196,7 @@ export default function SubscriptionExpensesPage() {
                 if (nextDate > dateTo) setDateTo(nextDate);
               }}
             />
-            <MyDatePickerNew
+            <JacoDatePicker
               label="Отчёт по"
               value={dateTo}
               func={(value) => {

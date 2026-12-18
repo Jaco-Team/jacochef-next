@@ -1,8 +1,9 @@
 "use client";
 
+import { JacoAutocomplete, JacoButton } from "@/design-system/shared/ui";
+
 import {
   Box,
-  Button,
   Paper,
   Typography,
   Table,
@@ -15,8 +16,8 @@ import {
 import Grid from "@mui/material/Grid";
 import { useEffect, useState } from "react";
 import useDDSStore from "../useDDSStore";
-import MyModal from "@/ui/MyModal";
-import { MyAutocomplite } from "@/ui/Forms";
+import DDSModal from "./DDSModal";
+
 import { formatRUR } from "@/src/helpers/utils/i18n";
 import useApi from "@/src/hooks/useApi";
 
@@ -92,7 +93,7 @@ export default function ModalEditTransaction({ onClose, showAlert }) {
   const amountFormatted = formatRUR(tx.amount);
 
   return (
-    <MyModal
+    <DDSModal
       open={isModalEditTxOpen}
       onClose={close}
       maxWidth="xl"
@@ -113,7 +114,7 @@ export default function ModalEditTransaction({ onClose, showAlert }) {
           spacing={3}
         >
           <Grid size={{ xs: 12, md: 6 }}>
-            <MyAutocomplite
+            <JacoAutocomplete
               label="Кафе"
               data={points}
               value={point}
@@ -123,7 +124,7 @@ export default function ModalEditTransaction({ onClose, showAlert }) {
           </Grid>
 
           <Grid size={{ xs: 12, md: 6 }}>
-            <MyAutocomplite
+            <JacoAutocomplete
               label="Статья ДДС"
               data={articles}
               value={article}
@@ -187,21 +188,21 @@ export default function ModalEditTransaction({ onClose, showAlert }) {
             mt: 1,
           }}
         >
-          <Button
-            variant="outlined"
+          <JacoButton
+            tone="secondary"
             onClick={close}
           >
             Отмена
-          </Button>
-          <Button
+          </JacoButton>
+          <JacoButton
             variant="contained"
             onClick={save}
             disabled={!isDirty}
           >
             Сохранить
-          </Button>
+          </JacoButton>
         </Box>
       </Paper>
-    </MyModal>
+    </DDSModal>
   );
 }

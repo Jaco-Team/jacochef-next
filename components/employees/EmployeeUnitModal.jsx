@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { JacoTextInput } from "@/design-system/shared/ui";
 import {
   Button,
   Dialog,
@@ -9,7 +10,7 @@ import {
   IconButton,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
-import { MyAutocomplite, MyTextInput } from "@/ui/Forms";
+import { MyAutocomplite } from "@/ui/Forms";
 
 export default function EmployeeUnitModal({
   open,
@@ -77,7 +78,7 @@ export default function EmployeeUnitModal({
           sx={{ pt: 1 }}
         >
           <Grid size={{ xs: 12, sm: 8 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Название"
               value={unit.name ?? ""}
               disabled={!canEdit}
@@ -85,7 +86,7 @@ export default function EmployeeUnitModal({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 4 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Порядок"
               type="number"
               value={unit.sort ?? 0}

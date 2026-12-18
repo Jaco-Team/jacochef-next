@@ -17,7 +17,6 @@ import {
   JacoTextInput,
 } from "@/design-system/shared/ui";
 import Dialog from "@mui/material/Dialog";
-import Alert from "@mui/material/Alert";
 import DialogTitle from "@mui/material/DialogTitle";
 import Typography from "@mui/material/Typography";
 import IconButton from "@mui/material/IconButton";
@@ -2643,13 +2642,13 @@ export class SkladSiteItemsEditorDialog extends React.Component {
           </DialogTitle>
           <DialogContent sx={dialogContentSx}>
             {missingCreateFields.length ? (
-              <Alert
+              <JacoAlert
                 severity="warning"
                 sx={{ mb: 2 }}
               >
                 Для создания недостаточно прав на обязательные поля:{" "}
                 {missingCreateFields.join(", ")}.
-              </Alert>
+              </JacoAlert>
             ) : null}
             <TabContext value={this.state.activeTab}>
               <Box

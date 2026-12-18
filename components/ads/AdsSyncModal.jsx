@@ -1,16 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  TextField,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { JacoButton, JacoModal, JacoTextInput } from "@/design-system/shared/ui";
+import { Stack, Typography } from "@mui/material";
 
 const DAYS_DEFAULT = "7";
 export default function AdsSyncModal({ open, connection, onClose, onSubmit }) {
@@ -27,45 +19,53 @@ export default function AdsSyncModal({ open, connection, onClose, onSubmit }) {
   };
 
   return (
-    <Dialog
+    <JacoModal
       open={open}
       onClose={onClose}
-      fullWidth
+      mobileCloseLabel="Закрыть"
       maxWidth="xs"
-    >
-      <DialogTitle>Синхронизировать Кабинет</DialogTitle>
-      <DialogContent>
+      title="Синхронизировать Кабинет"
+      actions={
         <Stack
-          spacing={2}
-          sx={{
-            mt: 1,
-          }}
+          direction="row"
+          spacing={1}
+          sx={{ justifyContent: "flex-end" }}
         >
-          <Typography
-            variant="body2"
-            sx={{ opacity: 0.8 }}
+          <JacoButton
+            tone="secondary"
+            onClick={onClose}
           >
-            Апи: {connection?.provider || "—"} • {connection?.name || connection?.id || "—"}
-          </Typography>
-
-          <TextField
-            fullWidth
-            label="Дней (1..90)"
-            value={days}
-            onChange={(e) => setDays(e.target.value)}
-            inputMode="numeric"
-          />
+            Отмена
+          </JacoButton>
+          <JacoButton
+            tone="primary"
+            onClick={handleSubmit}
+          >
+            Запустить
+          </JacoButton>
         </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Отмена</Button>
-        <Button
-          variant="contained"
-          onClick={handleSubmit}
+      }
+    >
+      <Stack
+        spacing={2}
+        sx={{
+          mt: 1,
+        }}
+      >
+        <Typography
+          variant="body2"
+          sx={{ opacity: 0.8 }}
         >
-          Запустить
-        </Button>
-      </DialogActions>
-    </Dialog>
+          Апи: {connection?.provider || "—"} • {connection?.name || connection?.id || "—"}
+        </Typography>
+
+        <JacoTextInput
+          label="Дней (1..90)"
+          value={days}
+          onChange={(e) => setDays(e.target.value)}
+          slotProps={{ htmlInput: { inputMode: "numeric" } }}
+        />
+      </Stack>
+    </JacoModal>
   );
 }

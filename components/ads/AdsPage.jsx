@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo } from "react";
-import { Backdrop, Box, CircularProgress, Grid, Paper, Tab, Tabs, Typography } from "@mui/material";
+import { Grid, Paper, Tab, Tabs } from "@mui/material";
 import useApi from "@/src/hooks/useApi";
 import useMyAlert from "@/src/hooks/useMyAlert";
-import MyAlert from "@/ui/MyAlert";
+import { JacoAlert, JacoBackdropLoader } from "@/design-system/shared/ui";
 
 import a11yProps from "@/ui/TabPanel/a11yProps";
 import TabPanel from "@/ui/TabPanel/TabPanel";
@@ -87,13 +87,8 @@ export default function AdsPage() {
 
   return (
     <>
-      <Backdrop
-        sx={{ zIndex: (theme) => theme.zIndex.modal + 2 }}
-        open={loading}
-      >
-        <CircularProgress />
-      </Backdrop>
-      <MyAlert
+      <JacoBackdropLoader open={loading} />
+      <JacoAlert
         isOpen={isAlert}
         onClose={closeAlert}
         status={alertStatus}

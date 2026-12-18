@@ -8,7 +8,6 @@ import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import {
-  Alert,
   Box,
   Button,
   Chip,
@@ -357,7 +356,7 @@ export default function SkladSiteItemViewDialog({
               >
                 <Stack spacing={2.5}>
                   {deletePreviewMeta.helper ? (
-                    <Alert
+                    <JacoAlert
                       severity={
                         detail?.delete_usage?.is_available === false ||
                         detail?.delete_usage?.status === "unavailable"
@@ -367,7 +366,7 @@ export default function SkladSiteItemViewDialog({
                       sx={{ borderRadius: 2 }}
                     >
                       {deletePreviewMeta.helper}
-                    </Alert>
+                    </JacoAlert>
                   ) : null}
 
                   <Grid

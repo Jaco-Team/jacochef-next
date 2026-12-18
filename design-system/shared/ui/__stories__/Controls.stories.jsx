@@ -26,8 +26,17 @@ const meta = {
   parameters: {
     docs: {
       description: {
-        component:
-          "Переиспользуемые контролы из design-system/shared/ui. Использовать как базовые действия, переключатели и табы для новых Chef-интерфейсов.",
+        component: `Импорт контролов — \`@/design-system/shared/ui\`.
+
+- **\`JacoButton\`** — действие формы или панели: в ДДС «Показать» — основной залитый, «Выбрать файл» — нейтральный с рамкой, «Отмена» — нейтральный, удаление — опасный. Выбирайте \`tone\` (\`primary\`, \`secondary\`, \`danger\`, \`success\`, \`warning\`) по смыслу, а \`variant\` (\`contained\`, \`outlined\`, \`text\`) — по заметности. Без \`variant\` основной и смысловые тона залиты, \`secondary\` обведён; \`outlinePrimary\` сохранён как прежний API красной обводки. \`compact\` уменьшает высоту, \`loading\` показывает ход операции, \`disabled\` блокирует действие.
+- **\`JacoIconButton\`** — стандартная квадратная кнопка Chef с рамкой. Например, для сброса значения в настройках очереди кухни. Передавайте доступное имя действия через \`aria-label\`.
+- **\`JacoCheckbox\` / \`JacoCheckboxField\`** — выбор с флажком. Первый удобен в таблице, второй добавляет видимую подпись для формы; проверяйте выбранное, промежуточное состояние у флажка и блокировку.
+- **\`JacoSwitch\` / \`JacoFieldSwitch\`** — переключение состояния «включено/выключено». Используйте поле с подписью в форме настроек, отдельный переключатель — когда подпись даёт окружение.
+- **\`JacoStatusChip\`** — чтение состояния объекта, например статуса уборки. Передавайте текст статуса и визуальный тон.
+- **\`JacoCompactTabs\` / \`JacoSegmentedTabs\`** — навигация между разделами, например на складе и в журнале уборок. Выбранный элемент управляется значением и обработчиком изменения.
+- **\`JacoTabPanel\`** — содержимое активной вкладки, используемое на складе. Проверьте связь панели с идентификатором вкладки и учитывайте, что содержимое неактивной панели размонтируется.
+- **\`JacoInfoLabel\`** — подпись с пояснением для поля или колонки, например в списке обращений.
+- **\`JacoChoiceChips\`** — одиночный выбор из короткого списка, например готового периода в отчёте конверсии. Второе нажатие снимает выбор при включённом \`allowDeselect\`.`,
       },
     },
   },
@@ -69,6 +78,12 @@ export function Buttons() {
         <JacoButton startIcon={<SaveIcon />}>Сохранить</JacoButton>
         <JacoButton tone="secondary">Отмена</JacoButton>
         <JacoButton
+          tone="secondary"
+          variant="text"
+        >
+          Показать ещё
+        </JacoButton>
+        <JacoButton
           tone="outlinePrimary"
           compact
           startIcon={<RefreshIcon />}
@@ -103,43 +118,73 @@ export function Buttons() {
 }
 
 export function ButtonStateMatrix() {
-  const tones = ["primary", "success", "warning", "secondary", "outlinePrimary", "danger"];
+  const tones = ["primary", "secondary", "danger", "success", "warning"];
+  const variants = ["contained", "outlined", "text"];
 
   return (
     <StoryCanvas>
-      <Stack spacing={1.5}>
+      <Stack spacing={2}>
+        <Typography variant="h6">Тон и вариант</Typography>
         {tones.map((tone) => (
           <Stack
             key={tone}
             direction="row"
-            sx={{
-              gap: 1.5,
-              flexWrap: "wrap",
-              alignItems: "center",
-            }}
+            sx={{ gap: 1.5, flexWrap: "wrap", alignItems: "center" }}
           >
             <Typography sx={{ width: 120, fontSize: 13, fontWeight: 700 }}>{tone}</Typography>
-            <JacoButton tone={tone}>{tone}</JacoButton>
-            <JacoButton
-              tone={tone}
-              compact
-            >
-              Compact
-            </JacoButton>
-            <JacoButton
-              tone={tone}
-              loading
-            >
-              Loading
-            </JacoButton>
-            <JacoButton
-              tone={tone}
-              disabled
-            >
-              Disabled
-            </JacoButton>
+            {variants.map((variant) => (
+              <JacoButton
+                key={variant}
+                tone={tone}
+                variant={variant}
+              >
+                {variant}
+              </JacoButton>
+            ))}
           </Stack>
         ))}
+        <Typography variant="h6">Состояния и прежний API</Typography>
+        <Stack
+          direction="row"
+          sx={{ gap: 1.5, flexWrap: "wrap", alignItems: "center" }}
+        >
+          <JacoButton
+            tone="secondary"
+            compact
+          >
+            Компактная
+          </JacoButton>
+          <JacoButton tone="outlinePrimary">outlinePrimary</JacoButton>
+          <JacoButton loading>Загрузка</JacoButton>
+          <JacoButton
+            tone="secondary"
+            variant="outlined"
+            loading
+          >
+            Загрузка
+          </JacoButton>
+          <JacoButton
+            tone="secondary"
+            variant="text"
+            loading
+          >
+            Загрузка
+          </JacoButton>
+          <JacoButton disabled>Недоступно</JacoButton>
+          <JacoButton
+            tone="secondary"
+            disabled
+          >
+            Недоступно
+          </JacoButton>
+          <JacoButton
+            tone="secondary"
+            variant="text"
+            disabled
+          >
+            Недоступно
+          </JacoButton>
+        </Stack>
       </Stack>
     </StoryCanvas>
   );
@@ -253,6 +298,35 @@ export function CheckboxStates() {
             disabled
             slotProps={{ input: { "aria-label": "Недоступен, выбран частично" } }}
           />
+        </Stack>
+        <Stack spacing={1}>
+          <Typography>
+            Размер значка — 24 px или 20 px для small. Внешний отступ увеличивает область нажатия и
+            сохраняет квадратную форму значка.
+          </Typography>
+          <Stack
+            direction="row"
+            spacing={2}
+            sx={{ alignItems: "center" }}
+          >
+            <JacoCheckbox
+              defaultChecked
+              sx={{ py: 0.5, pr: 1 }}
+              slotProps={{ input: { "aria-label": "Обычный размер с отступами" } }}
+            />
+            <JacoCheckbox
+              size="small"
+              defaultChecked
+              sx={{ p: 1 }}
+              slotProps={{ input: { "aria-label": "Маленький размер с отступами" } }}
+            />
+            <JacoCheckbox
+              indeterminate
+              disabled
+              sx={{ p: 1 }}
+              slotProps={{ input: { "aria-label": "Недоступен с отступами" } }}
+            />
+          </Stack>
         </Stack>
         <JacoCheckboxField
           checked

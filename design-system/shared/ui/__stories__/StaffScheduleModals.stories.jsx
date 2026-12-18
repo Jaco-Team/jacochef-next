@@ -22,6 +22,14 @@ import {
 
 const meta = {
   title: "Chef Design System/Modules/Staff Schedule",
+  parameters: {
+    docs: {
+      description: {
+        component:
+          "Диалоги модуля «График персонала»: изменение правил, быстрые действия для сотрудника или группы, журнал здоровья и цветовая легенда. Примеры показывают, как действия над выбранным периодом зависят от состава сотрудников, прав редактирования и ширины экрана.",
+      },
+    },
+  },
 };
 
 export default meta;
@@ -518,7 +526,9 @@ export function MonthAssignmentActions() {
 }
 MonthAssignmentActions.play = async () => {
   const tab = (label) =>
-    Array.from(document.querySelectorAll('[role="tab"]')).find((item) => item.textContent === label);
+    Array.from(document.querySelectorAll('[role="tab"]')).find(
+      (item) => item.textContent === label,
+    );
   if (tab("Часы")?.getAttribute("aria-selected") !== "true") {
     throw new Error("Карточка сотрудника должна открываться на вкладке «Часы»");
   }

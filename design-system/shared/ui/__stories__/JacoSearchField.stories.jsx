@@ -5,6 +5,14 @@ import JacoSearchField from "../JacoSearchField";
 
 const meta = {
   title: "Chef Design System/Shared UI/JacoSearchField",
+  parameters: {
+    docs: {
+      description: {
+        component:
+          "Поле поиска для фильтрации списка, например видов уборок или списка ручного добавления уборки. Поле можно очистить одной кнопкой. Примеры показывают пустое поле, введённый запрос и применение с задержкой, когда фильтрацию требуется отложить до паузы ввода.",
+      },
+    },
+  },
   component: JacoSearchField,
 };
 

@@ -4,7 +4,15 @@ import ExcelCompareSummary from "@/components/check_check/ExcelCompareSummary";
 
 export default {
   title: "Chef Design System/Modules/Check Check/Excel Operations",
-  parameters: { layout: "padded" },
+  parameters: {
+    layout: "padded",
+    docs: {
+      description: {
+        component:
+          "Диалог детализации операций в модуле «Чек-чек» перед работой с Excel. Примеры показывают детализацию сентября, детализацию по сменам и ответ старого формата. Используется, когда нужно изучить состав операций, а не только итоговую строку отчёта.",
+      },
+    },
+  },
 };
 
 const operation = (row_number, amount, operation_type, extra = {}) => ({

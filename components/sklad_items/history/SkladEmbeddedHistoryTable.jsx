@@ -7,7 +7,6 @@ import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
-  Alert,
   Box,
   Button,
   Chip,
@@ -26,6 +25,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { JacoAlert } from "@/design-system/shared/ui";
 import dayjs from "dayjs";
 import { useEffect, useMemo, useState } from "react";
 
@@ -1246,12 +1246,12 @@ export function SkladEmbeddedHistoryTable({ history, emptyText = "История
 
   if (!rows.length) {
     return (
-      <Alert
+      <JacoAlert
         severity="info"
         sx={{ borderRadius: 2 }}
       >
         {emptyText}
-      </Alert>
+      </JacoAlert>
     );
   }
 
@@ -1314,13 +1314,13 @@ export function SkladEmbeddedHistoryTable({ history, emptyText = "История
 
   return (
     <Stack spacing={2}>
-      {error ? <Alert severity="error">{error}</Alert> : null}
-      {resolutionWarning ? <Alert severity="warning">{resolutionWarning}</Alert> : null}
+      {error ? <JacoAlert severity="error">{error}</JacoAlert> : null}
+      {resolutionWarning ? <JacoAlert severity="warning">{resolutionWarning}</JacoAlert> : null}
       {selectedRow?.revision_status === "legacy" ? (
-        <Alert severity="warning">
+        <JacoAlert severity="warning">
           Старая версия: названия справочников без собственного снимка могут быть показаны в текущем
           состоянии.
-        </Alert>
+        </JacoAlert>
       ) : null}
       <Paper
         variant="outlined"
@@ -1626,7 +1626,7 @@ export function SkladEmbeddedHistoryTable({ history, emptyText = "История
               />
             </>
           ) : (
-            <Alert severity="warning">Полный снимок версии недоступен.</Alert>
+            <JacoAlert severity="warning">Полный снимок версии недоступен.</JacoAlert>
           )}
         </Stack>
       </Paper>
@@ -1644,12 +1644,12 @@ export function SkladEmbeddedImageHistoryTable({
 
   if (!rows.length) {
     return (
-      <Alert
+      <JacoAlert
         severity="info"
         sx={{ borderRadius: 2 }}
       >
         {emptyText}
-      </Alert>
+      </JacoAlert>
     );
   }
 
