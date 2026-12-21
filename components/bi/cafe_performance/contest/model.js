@@ -36,11 +36,37 @@ const finiteNumber = (value) =>
   (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) &&
   Number.isFinite(Number(value));
 
-export function sortContestRows(rows, field, direction) {
+const metricValue = (key) => (row) => {
+  const raw = row.metrics?.[key];
+  return finiteNumber(raw) ? Number(raw) : null;
+};
+const managerRatio = (row) => {
+  const long = metricValue("orders_over_40")(row);
+  const days = metricValue("responsible_days")(row);
+  return long != null && days > 0 ? long / days : null;
+};
+// Без места участники идут по показателю номинации, пустые значения — последними.
+const NOMINATION_ORDER = {
+  kitchen_load: [[metricValue("workload_min_per_hour"), -1]],
+  quality: [[metricValue("confirmed_errors"), 1], [metricValue("worked_days"), -1]],
+  manager_speed: [[managerRatio, 1]],
+  courier: [[metricValue("delivered_orders"), -1]],
+};
+
+export function sortContestRows(rows, field, direction, nomination = null) {
   const compare = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
   const value = (row) => {
     const raw = row[field] ?? row.metrics?.[field] ?? null;
     return field === "employee_name" ? raw : finiteNumber(raw) ? Number(raw) : null;
+  };
+  const nominationOrder = (left, right) => {
+    for (const [read, sign] of field === "rank" ? NOMINATION_ORDER[nomination] || [] : []) {
+      const a = read(left);
+      const b = read(right);
+      const order = a == null || b == null ? compare(a == null, b == null) : compare(a, b) * sign;
+      if (order) return order;
+    }
+    return 0;
   };
   return [...rows].sort((left, right) => {
     const pointOrder = compare(Number(left.point_id), Number(right.point_id));
@@ -48,9 +74,9 @@ export function sortContestRows(rows, field, direction) {
     const a = value(left);
     const b = value(right);
     const order =
-      a == null || b == null
+      (a == null || b == null
         ? compare(a == null, b == null)
-        : compare(a, b) * (direction === "desc" ? -1 : 1);
+        : compare(a, b) * (direction === "desc" ? -1 : 1)) || nominationOrder(left, right);
     return (
       order ||
       compare(left.employee_name ?? "", right.employee_name ?? "") ||
@@ -220,6 +246,15 @@ export function buildContestRelativePeriod(periodType, now = new Date()) {
   };
 }
 
+export function supportsContestVersions(filters, now = new Date()) {
+  return (
+    filters?.point_list?.length === 1 &&
+    filters.date_start === CONTEST_PERIOD.date_start &&
+    filters.date_end === CONTEST_PERIOD.date_end &&
+    getSamaraDate(now) >= "2027-01-01"
+  );
+}
+
 export function validateContestFilters(filters = {}, now = new Date()) {
   if (!Array.isArray(filters.point_list) || !filters.point_list.length)
     return "Выберите хотя бы одно кафе.";
@@ -239,6 +274,8 @@ export function validateContestFilters(filters = {}, now = new Date()) {
     return "Выберите номинацию.";
   if (filters.employee_id != null && !positiveId(filters.employee_id))
     return "Некорректный сотрудник.";
+  if (filters.version_id != null && (!positiveId(filters.version_id) || !supportsContestVersions(filters, now)))
+    return "Для версии выберите одно кафе и весь период конкурса.";
   return "";
 }
 
@@ -267,6 +304,7 @@ export function buildContestPayload(
       id,
     })),
     nomination: applied.nomination,
+    ...(applied.version_id != null ? { version_id: applied.version_id } : {}),
     ...(applied.employee_id != null ? { employee_id: Number(applied.employee_id) } : {}),
     sort_by: sortBy,
     sort_dir: sortDir,
@@ -287,6 +325,7 @@ export function buildContestDetailsPayload(
     point_id: Number(employee.point_id),
     employee_id: Number(employee.employee_id),
     nomination: applied.nomination,
+    ...(applied.version_id != null ? { version_id: applied.version_id } : {}),
     ...(date ? { date } : {}),
     sort_by: "date",
     sort_dir: "asc",

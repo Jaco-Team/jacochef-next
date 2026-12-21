@@ -1,6 +1,7 @@
 import React from "react";
 
 import Script from "next/script";
+import { YANDEX_MAPS_SCRIPT_URL } from "@/src/helpers/utils/yandexMaps";
 
 import Grid from "@mui/material/Grid";
 import Button from "@mui/material/Button";
@@ -259,6 +260,8 @@ class ZoneModules_Modal_History extends React.Component {
   }
 
   getZone(zone_data) {
+    if (!window.ymaps) return;
+
     ymaps.ready(() => {
       if (!this.map_2) {
         this.map_2 = new ymaps.Map(
@@ -534,6 +537,8 @@ class ZoneModules_Modal extends React.Component {
   }
 
   getZones(point, all_zones) {
+    if (!window.ymaps) return;
+
     if (!this.map) {
       ymaps.ready(() => {
         this.map = new ymaps.Map(
@@ -692,6 +697,8 @@ class ZoneModules_Modal extends React.Component {
   }
 
   startDrawing() {
+    if (!this.map) return;
+
     this.setState({
       isDrawing: !this.state.isDrawing,
     });
@@ -1241,6 +1248,7 @@ class ZoneModules_Modal extends React.Component {
               >
                 <Button
                   variant="contained"
+                  disabled={!YANDEX_MAPS_SCRIPT_URL}
                   onClick={
                     this.state.isDrawing
                       ? this.startDrawing.bind(this)
@@ -1920,10 +1928,12 @@ class ZoneModules_ extends React.Component {
   render() {
     return (
       <>
-        <Script
-          src="https://api-maps.yandex.ru/2.1/?apikey=665f5b53-8905-4934-9502-4a6a7b06a900&lang=ru_RU"
-          onReady={() => this.setState({ mapsReady: true })}
-        />
+        {YANDEX_MAPS_SCRIPT_URL && (
+          <Script
+            src={YANDEX_MAPS_SCRIPT_URL}
+            onReady={() => this.setState({ mapsReady: true })}
+          />
+        )}
         <Backdrop
           style={{ zIndex: 99 }}
           open={this.state.is_load}
@@ -2056,7 +2066,7 @@ class ZoneModules_ extends React.Component {
                   borderRadius: 2,
                 }}
               >
-                <CircularProgress size={32} />
+                {YANDEX_MAPS_SCRIPT_URL ? <CircularProgress size={32} /> : "Яндекс Карты не настроены"}
               </Box>
             )}
           </Grid>

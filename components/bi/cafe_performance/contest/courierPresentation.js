@@ -144,10 +144,10 @@ export function courierPendingReason(row, warnings = [], personalIssues = []) {
   ].find(([code]) => codes.has(code));
   if (critical) return critical[1];
   if (codes.has("error_coverage_unconfirmed") && codes.has("remark_coverage_unconfirmed"))
-    return "Не подтверждена полнота учёта ошибок и замечаний об ожидании.";
+    return "Доставки рассчитаны; сведения об ошибках и замечаниях требуют проверки.";
   if (codes.has("error_coverage_unconfirmed")) return "Не подтверждена полнота учёта ошибок.";
   if (codes.has("remark_coverage_unconfirmed"))
-    return "Не подтверждена полнота учёта замечаний об ожидании.";
+    return "Доставки рассчитаны; сведения о замечаниях требуют проверки.";
   if (codes.has("orders_coverage_unknown") && row.rank == null)
     return "Полнота заказов не подтверждена.";
   if (codes.has("source_error")) return "Не все необходимые источники доступны.";

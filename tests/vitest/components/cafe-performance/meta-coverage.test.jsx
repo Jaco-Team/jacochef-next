@@ -109,7 +109,8 @@ test("CON-M03 null coverage has a clear point-level limitation without empty dat
   ).not.toBeInTheDocument();
   openCalculationData(within(region));
   expect(within(region).getByText("Данные за выбранный период не подтверждены.")).toBeVisible();
-  expect(within(region).getByRole("cell", { name: "1 ч 0 мин", exact: true })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  expect(screen.getByRole("cell", { name: "1 ч 0 мин", exact: true })).toBeVisible();
   expect(screen.queryByText(/Не установлен/)).not.toBeInTheDocument();
   expect(screen.queryByText(/^Доступные даты:/)).not.toBeInTheDocument();
   expect(screen.queryByText(/^Доступный период расчёта:/)).not.toBeInTheDocument();

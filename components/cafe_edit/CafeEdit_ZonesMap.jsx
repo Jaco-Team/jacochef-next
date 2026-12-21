@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import Script from "next/script";
+import { YANDEX_MAPS_SCRIPT_URL } from "@/src/helpers/utils/yandexMaps";
 
 const fillPrimaryActive = "#00FF00";
 const fillPrimaryInactive = "#AAAAAA";
@@ -136,7 +137,7 @@ const CafeEdit_ZonesMap = ({ zones, otherZones, clickCallback, readonly = false 
   };
 
   useEffect(() => {
-    if (!window["ymaps"]) {
+    if (!YANDEX_MAPS_SCRIPT_URL || !window["ymaps"]) {
       return;
     }
 
@@ -162,10 +163,12 @@ const CafeEdit_ZonesMap = ({ zones, otherZones, clickCallback, readonly = false 
     updateZones();
   }, [zones, otherZones]);
 
+  if (!YANDEX_MAPS_SCRIPT_URL) return "Яндекс Карты не настроены";
+
   return (
     <>
       <Script
-        src="https://api-maps.yandex.ru/2.1/?apikey=665f5b53-8905-4934-9502-4a6a7b06a900&lang=ru_RU"
+        src={YANDEX_MAPS_SCRIPT_URL}
         strategy="afterInteractive"
         onReady={() => setIsMapsScriptReady(true)}
       />
