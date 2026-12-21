@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import { Box, Stack, Typography } from "@mui/material";
 import { uiColors } from "@/design-system/shared/ui";
 import { staffScheduleModalTypography } from "./staffScheduleModalTypography";
-import { formatPayoutHistoryChange, formatPayoutHistoryDate } from "../staffSchedulePayoutHistory.mjs";
+import {
+  formatPayoutHistoryChange,
+  formatPayoutHistoryDate,
+  formatPayoutPaymentDate,
+} from "../staffSchedulePayoutHistory.mjs";
 
 const IDLE = { status: "idle", rows: [], error: "" };
 
@@ -35,7 +39,13 @@ export function usePayoutHistory({ enabled, request, load, reloadKey }) {
   return history;
 }
 
-export default function StaffSchedulePayoutHistoryList({ state, title, emptyText, showType = false }) {
+export default function StaffSchedulePayoutHistoryList({
+  state,
+  title,
+  emptyText,
+  showType = false,
+  formatChange = formatPayoutHistoryChange,
+}) {
   if (state.status === "idle") {
     return null;
   }
@@ -59,37 +69,82 @@ export default function StaffSchedulePayoutHistoryList({ state, title, emptyText
           component="ul"
           sx={{ m: 0, p: 0, listStyle: "none", maxHeight: 220, overflowY: "auto" }}
         >
-          {state.rows.map((row, index) => (
-            <Box
-              component="li"
-              key={`${row.date_update}-${row.type}-${index}`}
-              sx={{
-                display: "grid",
-                gridTemplateColumns: "88px minmax(0, 1fr) auto",
-                alignItems: "center",
-                columnGap: 1.5,
-                py: 0.75,
-                borderTop: index ? "1px solid #F0F0F0" : "none",
-                color: "#111827",
-              }}
-            >
-              <Typography sx={{ fontSize: 13, color: "#6B7280" }}>{formatPayoutHistoryDate(row.date_update)}</Typography>
-              <Box sx={{ minWidth: 0 }}>
-                {showType ? (
-                  <Typography sx={{ fontSize: 13, fontWeight: 600, color: "inherit" }}>{row.type_label}</Typography>
-                ) : null}
-                <Typography
-                  noWrap
-                  sx={{ fontSize: showType ? 12 : 13, color: "#6B7280" }}
+          {state.rows.map((row, index) => {
+            const paymentDateLabel = row?.payment_date
+              ? formatPayoutPaymentDate(row.payment_date)
+              : "";
+            const commentText = String(row?.comment ?? "").trim();
+            const hasDetails = Boolean(paymentDateLabel || commentText);
+
+            return (
+              <Box
+                component="li"
+                key={row.id ?? `${row.date_update}-${row.type ?? row.scope ?? "row"}-${index}`}
+                sx={{
+                  py: 0.75,
+                  borderTop: index ? "1px solid #F0F0F0" : "none",
+                  color: "#111827",
+                }}
+              >
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: "88px minmax(0, 1fr) auto",
+                    alignItems: "center",
+                    columnGap: 1.5,
+                  }}
                 >
-                  {row.user_name || "—"}
-                </Typography>
+                  <Typography sx={{ fontSize: 13, color: "#6B7280" }}>
+                    {formatPayoutHistoryDate(row.date_update)}
+                  </Typography>
+                  <Box sx={{ minWidth: 0 }}>
+                    {showType && row.type_label ? (
+                      <Typography sx={{ fontSize: 13, fontWeight: 600, color: "inherit" }}>
+                        {row.type_label}
+                      </Typography>
+                    ) : null}
+                    <Typography
+                      noWrap
+                      sx={{ fontSize: showType && row.type_label ? 12 : 13, color: "#6B7280" }}
+                    >
+                      {row.user_name || "—"}
+                    </Typography>
+                  </Box>
+                  <Typography
+                    sx={{ fontSize: 13, fontWeight: 600, color: "inherit", whiteSpace: "nowrap" }}
+                  >
+                    {formatChange(row)}
+                  </Typography>
+                </Box>
+
+                {hasDetails ? (
+                  <Stack
+                    spacing={0.25}
+                    sx={{ mt: 0.35, pl: { xs: 0, sm: "100px" } }}
+                  >
+                    {paymentDateLabel ? (
+                      <Typography sx={{ fontSize: 12, lineHeight: 1.35, color: "#6B7280" }}>
+                        Дата выплаты: {paymentDateLabel}
+                      </Typography>
+                    ) : null}
+                    {commentText ? (
+                      <Typography
+                        sx={{
+                          fontSize: 12,
+                          lineHeight: 1.35,
+                          color: "#4B5563",
+                          whiteSpace: "normal",
+                          wordBreak: "break-word",
+                        }}
+                      >
+                        Комментарий: {commentText}
+                      </Typography>
+                    ) : null}
+                  </Stack>
+                ) : null}
               </Box>
-              <Typography sx={{ fontSize: 13, fontWeight: 600, color: "inherit", whiteSpace: "nowrap" }}>
-                {formatPayoutHistoryChange(row)}
-              </Typography>
-            </Box>
-          ))}
+            );
+          })}
         </Box>
       ) : (
         <Typography sx={staffScheduleModalTypography.helperText}>{emptyText}</Typography>

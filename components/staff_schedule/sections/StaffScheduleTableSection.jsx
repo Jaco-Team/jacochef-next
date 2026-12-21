@@ -7,6 +7,7 @@ import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SwapHorizRoundedIcon from "@mui/icons-material/SwapHorizRounded";
 import {
   Box,
+  ButtonBase,
   IconButton,
   Stack,
   Table,
@@ -27,9 +28,12 @@ import {
   JacoSurface,
   JacoTextInput,
   uiColors,
+  uiControl,
   uiRadii,
+  uiStateColors,
   uiTableColors,
 } from "@/design-system/shared/ui";
+import StaffScheduleEditRulesModal from "../modals/StaffScheduleEditRulesModal";
 import StaffScheduleColorLegendModal from "./StaffScheduleColorLegendModal";
 import {
   ACTION_COLUMN_WIDTH,
@@ -1013,6 +1017,7 @@ export default function StaffScheduleTableSection({
   isGraphLoading = false,
 }) {
   const [isColorLegendOpen, setIsColorLegendOpen] = useState(false);
+  const [isEditRulesOpen, setIsEditRulesOpen] = useState(false);
   const [employeeSearch, setEmployeeSearch] = useState("");
   const [focusedRowKey, setFocusedRowKey] = useState(null);
   const [blurFinancials, setBlurFinancials] = useState(false);
@@ -1411,7 +1416,10 @@ export default function StaffScheduleTableSection({
           <Stack
             direction={{ xs: "column", md: "row" }}
             spacing={1}
+            useFlexGap
             sx={{
+              flexWrap: { md: "wrap" },
+              justifyContent: { md: "flex-end" },
               alignItems: { xs: "stretch", md: "center" },
               width: { xs: "100%", md: "auto" },
             }}
@@ -1468,6 +1476,41 @@ export default function StaffScheduleTableSection({
                   </JacoIconButton>
                 }
               />
+            </Box>
+
+            <Box sx={{ minWidth: toolbarControlMinWidth }}>
+              <ButtonBase
+                onClick={() => setIsEditRulesOpen(true)}
+                aria-label="Сроки редактирования"
+                sx={{
+                  boxSizing: "border-box",
+                  width: "100%",
+                  minHeight: uiControl.height,
+                  borderRadius: uiRadii.md,
+                  border: `1px solid ${uiColors.border}`,
+                  backgroundColor: uiColors.surface,
+                  px: 2,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 1.5,
+                  textAlign: "left",
+                  transition: "background-color 0.15s ease",
+                  "&:hover": { backgroundColor: uiStateColors.hover },
+                  "&.Mui-focusVisible": {
+                    outline: `2px solid ${uiColors.primary}`,
+                    outlineOffset: 1,
+                  },
+                }}
+              >
+                <Typography
+                  component="span"
+                  sx={{ fontSize: 14, lineHeight: 1.25, fontWeight: 500, color: "#666666" }}
+                >
+                  Сроки редактирования
+                </Typography>
+                <HelpOutlineRoundedIcon sx={{ fontSize: 18, color: "#666666", flexShrink: 0 }} />
+              </ButtonBase>
             </Box>
 
             <Box sx={{ minWidth: toolbarControlMinWidth }}>
@@ -1794,6 +1837,10 @@ export default function StaffScheduleTableSection({
         <StaffScheduleColorLegendModal
           open={isColorLegendOpen}
           onClose={() => setIsColorLegendOpen(false)}
+        />
+        <StaffScheduleEditRulesModal
+          open={isEditRulesOpen}
+          onClose={() => setIsEditRulesOpen(false)}
         />
       </JacoSurface>
     </Stack>

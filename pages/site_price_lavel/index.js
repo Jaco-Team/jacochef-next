@@ -72,6 +72,64 @@ function a11yProps(index) {
   };
 }
 
+// ---------- Модальное окно ошибок ----------
+class SitePriceLevel_Modal_Errors extends React.Component {
+  render() {
+    const { onClose, open, fullScreen, errors = [] } = this.props;
+
+    return (
+      <Dialog
+        open={open}
+        onClose={(event, reason) => {
+          if (reason === "backdropClick" || reason === "escapeKeyDown") return;
+        }}
+        disableEscapeKeyDown={true}
+        fullScreen={fullScreen}
+        fullWidth={true}
+        maxWidth="sm"
+      >
+        <DialogTitle className="button">
+          Ошибка
+          <IconButton
+            onClick={onClose}
+            style={{ cursor: "pointer" }}
+          >
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent
+          style={{ paddingBottom: 16, paddingTop: 10 }}
+          sx={{ maxHeight: "60vh", overflowY: "auto" }}
+        >
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+            {errors.map((err, idx) => (
+              <Typography
+                key={idx}
+                variant="body2"
+                component="div"
+              >
+                {err?.cell ? (
+                  <>
+                    <Box
+                      component="span"
+                      sx={{ fontWeight: "bold" }}
+                    >
+                      {err.cell}
+                    </Box>
+                    {`: ${err.message ?? ""}`}
+                  </>
+                ) : (
+                  err?.message || String(err)
+                )}
+              </Typography>
+            ))}
+          </Box>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+}
+
 // ---------- Модальное окно Скачать/Загрузить файл XLS ----------
 class SitePriceLevel_Modal_XLS extends React.Component {
   render() {
@@ -374,7 +432,9 @@ class StatSale_Tab_Dynamic extends React.Component {
         cats: res.cats,
       });
     } else {
-      this.props.openAlert(false, res.text);
+      if (!(Array.isArray(res?.errors) && res.errors.length > 0)) {
+        this.props.openAlert(false, res.text);
+      }
 
       this.setState({
         columns: [],
@@ -756,7 +816,9 @@ class SitePriceLevel_Tab_Level extends React.Component {
     const res = await this.props.getData("save_new", data);
 
     if (!res.st) {
-      this.props.openAlert(res.st, res.text);
+      if (!(Array.isArray(res?.errors) && res.errors.length > 0)) {
+        this.props.openAlert(res.st, res.text);
+      }
     } else {
       const link = document.createElement("a");
       link.href = `/site_price_lavel/${res?.level_id}`;
@@ -811,7 +873,9 @@ class SitePriceLevel_Tab_Level extends React.Component {
     let formData = new FormData();
 
     //const urlApi_dev = 'http://127.0.0.1:8000/api/site_price_lavel/import_file_xls';
-    const urlApi_dev = (process.env.NEXT_PUBLIC_API_URL || "https://apichef2.jacochef.ru/api").replace(/\/+$/, "") + "/site_price_lavel/import_file_xls";
+    const urlApi_dev =
+      (process.env.NEXT_PUBLIC_API_URL || "https://apichef2.jacochef.ru/api").replace(/\/+$/, "") +
+      "/site_price_lavel/import_file_xls";
 
     formData.append("file", file);
     formData.append("method", "import_file_xls");
@@ -823,18 +887,27 @@ class SitePriceLevel_Tab_Level extends React.Component {
         headers: getAuthHeaders({ "Content-Type": "multipart/form-data" }),
       });
 
-      const res = response.data.data;
+      const res = response.data?.data ?? response.data;
 
-      this.props.openAlert(res.st, res.text);
+      if (Array.isArray(res?.errors) && res.errors.length > 0) {
+        this.props.openErrorModal(res.errors);
+      } else {
+        this.props.openAlert(res?.st, res?.text);
+      }
 
-      if (res.st) {
+      if (res?.st) {
         setTimeout(() => {
           this.props.update();
         }, 100);
       }
     } catch (error) {
       // console.error('Ошибка загрузки файла', error);
-      this.props.openAlert(false, "Ошибка загрузки файла");
+      const errData = error?.response?.data?.data ?? error?.response?.data;
+      if (Array.isArray(errData?.errors) && errData.errors.length > 0) {
+        this.props.openErrorModal(errData.errors);
+      } else {
+        this.props.openAlert(false, "Ошибка загрузки файла");
+      }
     } finally {
       this.setState({
         is_load: false,
@@ -852,7 +925,9 @@ class SitePriceLevel_Tab_Level extends React.Component {
 
     const res = await this.props.getData("delete_level", data);
 
-    this.props.openAlert(res.st, res.text);
+    if (!(Array.isArray(res?.errors) && res.errors.length > 0)) {
+      this.props.openAlert(res.st, res.text);
+    }
 
     if (res.st) {
       this.setState({
@@ -1103,6 +1178,9 @@ class SitePriceLevel_ extends React.Component {
       err_status: true,
       err_text: "",
 
+      errorModalOpen: false,
+      errorModalItems: [],
+
       cities: [],
       fullScreen: false,
 
@@ -1127,6 +1205,9 @@ class SitePriceLevel_ extends React.Component {
         if (method === "export_file_xls" || method === "export_file_xls_dynamic") {
           return result;
         } else {
+          if (Array.isArray(result.data?.errors) && result.data.errors.length > 0) {
+            this.openErrorModal(result.data.errors);
+          }
           return result.data;
         }
       })
@@ -1191,12 +1272,28 @@ class SitePriceLevel_ extends React.Component {
     });
   };
 
+  openErrorModal = (errors) => {
+    this.setState({
+      errorModalOpen: true,
+      errorModalItems: Array.isArray(errors) ? errors : [errors],
+    });
+  };
+
+  closeErrorModal = () => {
+    this.setState({
+      errorModalOpen: false,
+      errorModalItems: [],
+    });
+  };
+
   render() {
     const {
       is_load,
       openAlert,
       err_status,
       err_text,
+      errorModalOpen,
+      errorModalItems,
       module_name,
       activeTab,
       fullScreen,
@@ -1220,6 +1317,12 @@ class SitePriceLevel_ extends React.Component {
           onClose={() => this.setState({ openAlert: false })}
           status={err_status}
           text={err_text}
+        />
+        <SitePriceLevel_Modal_Errors
+          open={errorModalOpen}
+          onClose={this.closeErrorModal}
+          errors={errorModalItems}
+          fullScreen={fullScreen}
         />
         <Grid
           container
@@ -1265,6 +1368,7 @@ class SitePriceLevel_ extends React.Component {
               fullScreen={fullScreen}
               cities={cities}
               openAlert={this.openAlert}
+              openErrorModal={this.openErrorModal}
               getData={this.getData}
               levels={levels}
               acces={acces}

@@ -61,6 +61,7 @@ export default function useStaffScheduleApi() {
       saveUserGiveCartPrice: (payload) => request("save_user_give_cart_price", payload),
       saveUserWithheld: (payload) => request("save_user_withheld", payload),
       getPayoutHistory: (payload) => request("get_payout_history", payload),
+      getDopBonusHistory: (payload) => request("get_dop_bonus_history", payload),
       saveDirBonus: (payload) => request("save_dirBonus", payload),
       getMyErrOrder: (payload) => request("get_my_err_order", payload),
       getMyErrCam: (payload) => request("get_my_err_cam", payload),

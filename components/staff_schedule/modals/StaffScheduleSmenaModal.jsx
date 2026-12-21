@@ -89,7 +89,7 @@ export default function StaffScheduleSmenaModal({ modal, onClose, onSave, onRequ
         </Typography>
       ),
       confirmLabel: "Да, закрыть",
-      confirmTone: "danger",
+      confirmTone: "success",
       cancelTone: "danger",
     });
 

@@ -139,6 +139,11 @@ export default function StaffSchedulePage() {
         finance={page.monthFinance}
         onEditFinance={page.handleEditMonthFinance}
         loadPayoutHistory={page.loadPayoutHistory}
+        onEmployeeChanged={page.handleEmployeeManagementChanged}
+        summaryAction={page.summaryActionModal}
+        onCloseSummaryAction={page.handleCloseSummaryAction}
+        onSaveSummaryAction={page.handleSaveSummaryAction}
+        loadDopBonusHistory={page.loadDopBonusHistory}
       />
       <StaffScheduleSmenaModal
         modal={page.smenaModal}
@@ -146,11 +151,17 @@ export default function StaffSchedulePage() {
         onSave={page.handleSaveSmenaModal}
         onRequestDelete={page.handleRequestDeleteSmena}
       />
+      {/* При открытой карточке сотрудника правка сумм показывается внутри вкладки «Расчёт». */}
       <StaffScheduleSummaryActionDialog
-        modal={page.summaryActionModal}
+        modal={
+          page.monthModal.open
+            ? { ...page.summaryActionModal, open: false }
+            : page.summaryActionModal
+        }
         onClose={page.handleCloseSummaryAction}
         onSave={page.handleSaveSummaryAction}
         loadPayoutHistory={page.loadPayoutHistory}
+        loadDopBonusHistory={page.loadDopBonusHistory}
       />
       <StaffScheduleErrorAppealDialog
         modal={page.errorAppealModal}

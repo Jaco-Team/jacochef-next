@@ -1,15 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dayjs from "dayjs";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
-import { alpha, Box, ButtonBase, Grid, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
+import {
+  alpha,
+  Box,
+  ButtonBase,
+  Grid,
+  Stack,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
 import {
   JacoAlert,
   JacoButton,
   JacoMonthGridCalendar,
+  JacoSegmentedTabs,
   JacoTimePicker,
   useJacoConfirm,
 } from "@/design-system/shared/ui";
@@ -32,6 +42,8 @@ import {
   MONTH_TYPE_PRESETS,
 } from "../staffScheduleModalViewModel";
 import StaffScheduleResponsiveModal from "./StaffScheduleResponsiveModal";
+import StaffScheduleEmployeePanel, { useEmployeeManagementAccess } from "./StaffScheduleEmployeePanel";
+import StaffScheduleSummaryActionDialog from "./StaffScheduleSummaryActionDialog";
 import StaffSchedulePayoutHistoryList, { usePayoutHistory } from "./StaffSchedulePayoutHistoryList";
 import { staffScheduleModalTypography } from "./staffScheduleModalTypography";
 
@@ -60,10 +72,10 @@ function buildOverviewCards(summary = {}) {
     { key: "pay", label: "К ВЫПЛАТЕ", value: formatCurrency(summary.toPay) },
     { key: "bonus", label: "БОНУСЫ", value: formatCurrency(summary.bonuses) },
     { key: "total", label: "ВСЕГО", value: formatCurrency(summary.total) },
-    { key: "givenCash", label: "ВЫДАНО", value: formatCurrency(summary.givenCash) },
-    { key: "transferred", label: "ПЕРЕЧИСЛЕНО", value: formatCurrency(summary.transferred) },
+    { key: "givenCash", label: "ВЫДАНО В КАССЕ", value: formatCurrency(summary.givenCash) },
+    { key: "transferred", label: "ВЫДАНО НА КАРТУ", value: formatCurrency(summary.transferred) },
     { key: "opening", label: "ОСТАТОК НА НАЧАЛО", value: formatCurrency(summary.openingBalance) },
-    { key: "difference", label: "РАЗНИЦА", value: formatCurrency(summary.difference) },
+    { key: "difference", label: "ОСТАТОК НА КОНЕЦ", value: formatCurrency(summary.difference) },
   ];
 }
 
@@ -169,7 +181,10 @@ function FinanceRow({ item, onEdit, isLast }) {
   };
   const content = (
     <>
-      <Typography component="span" sx={{ display: "block", m: 0, fontSize: 14, lineHeight: 1.3, color: "#374151" }}>
+      <Typography
+        component="span"
+        sx={{ display: "block", m: 0, fontSize: 14, lineHeight: 1.3, color: "#374151" }}
+      >
         {item.label}
       </Typography>
       <Typography
@@ -188,8 +203,16 @@ function FinanceRow({ item, onEdit, isLast }) {
       >
         {item.value}
       </Typography>
-      <Box component="span" sx={{ display: "flex", justifyContent: "center" }}>
-        {canEdit ? <EditOutlinedIcon aria-hidden="true" sx={{ fontSize: 16, color: "#6B7280" }} /> : null}
+      <Box
+        component="span"
+        sx={{ display: "flex", justifyContent: "center" }}
+      >
+        {canEdit ? (
+          <EditOutlinedIcon
+            aria-hidden="true"
+            sx={{ fontSize: 16, color: "#6B7280" }}
+          />
+        ) : null}
       </Box>
     </>
   );
@@ -223,7 +246,9 @@ function FinanceSection({ finance, onEdit, loadPayoutHistory }) {
 
   return (
     <Stack spacing={1.5}>
-      <Typography sx={{ fontSize: 18, fontWeight: 700, color: "#A6A6A6", textTransform: "uppercase" }}>
+      <Typography
+        sx={{ fontSize: 18, fontWeight: 700, color: "#A6A6A6", textTransform: "uppercase" }}
+      >
         Расчёт{finance.periodLabel ? ` · ${finance.periodLabel}` : ""}
       </Typography>
       <Box
@@ -281,7 +306,33 @@ function FinanceSection({ finance, onEdit, loadPayoutHistory }) {
 }
 
 function hasMonthDraftChanges(left, right) {
-  return JSON.stringify(left) !== JSON.stringify(right);
+  const normalize = (value) => ({
+    ...value,
+    dates: [...(value?.dates || [])].sort((a, b) => a.date.localeCompare(b.date)),
+  });
+  return JSON.stringify(normalize(left)) !== JSON.stringify(normalize(right));
+}
+
+function mergeMonthDraftItems(previous = [], local = [], incoming = [], key) {
+  const previousByKey = new Map(previous.map((item) => [item[key], item]));
+  const localByKey = new Map(local.map((item) => [item[key], item]));
+  const incomingByKey = new Map(incoming.map((item) => [item[key], item]));
+  return [...new Set([...incomingByKey.keys(), ...localByKey.keys()])].flatMap((id) => {
+    const changed = JSON.stringify(localByKey.get(id)) !== JSON.stringify(previousByKey.get(id));
+    const item = changed ? localByKey.get(id) : incomingByKey.get(id);
+    return item ? [item] : [];
+  });
+}
+
+function mergeMonthDraft(previous, local, incoming) {
+  const next = { ...incoming };
+  for (const key of ["selectedType", "newApp", "mentorId"]) {
+    if (JSON.stringify(local[key]) !== JSON.stringify(previous[key])) next[key] = local[key];
+  }
+  next.dates = mergeMonthDraftItems(previous.dates, local.dates, incoming.dates, "date").sort(
+    (a, b) => a.date.localeCompare(b.date),
+  );
+  return next;
 }
 
 const CALENDAR_WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
@@ -342,13 +393,25 @@ function MonthOverviewCalendar({ days }) {
               borderRadius: "8px",
               border: "1px solid",
               borderColor: hasHours ? "transparent" : "#ECECEC",
-              backgroundColor: hasHours ? item.backgroundColor || "#E5E7EB" : item.isWeekend ? "#FFF8EB" : "#FFFFFF",
+              backgroundColor: hasHours
+                ? item.backgroundColor || "#E5E7EB"
+                : item.isWeekend
+                  ? "#FFF8EB"
+                  : "#FFFFFF",
               color: hasHours ? item.textColor || "#111827" : "#9CA3AF",
             }}
           >
             <Typography
               component="span"
-              sx={{ position: "absolute", top: 3, left: 6, fontSize: 11, lineHeight: 1, color: "inherit", opacity: 0.75 }}
+              sx={{
+                position: "absolute",
+                top: 3,
+                left: 6,
+                fontSize: 11,
+                lineHeight: 1,
+                color: "inherit",
+                opacity: 0.75,
+              }}
             >
               {item.dayNumber}
             </Typography>
@@ -422,7 +485,12 @@ function HourSlotCard({ slot, selected, onClick, onRemove = null }) {
         </Typography>
         <CheckRoundedIcon
           aria-hidden="true"
-          sx={{ fontSize: 18, color: "#111827", flexShrink: 0, visibility: selected ? "visible" : "hidden" }}
+          sx={{
+            fontSize: 18,
+            color: "#111827",
+            flexShrink: 0,
+            visibility: selected ? "visible" : "hidden",
+          }}
         />
       </ButtonBase>
       {onRemove ? (
@@ -465,46 +533,22 @@ function TimePickerField({ label, value, onChange }) {
   );
 }
 
-function CustomTimeDialog({ open, value, onChange, onClose, onSubmit }) {
+function CustomTimePanel({ value, onChange, onCancel, onSubmit }) {
   const canSubmit = Boolean(value.time_start && value.time_end);
 
   return (
-    <StaffScheduleResponsiveModal
-      open={open}
-      onClose={onClose}
-      title="Добавление нового временного промежутка"
-      maxWidth="sm"
-      paperSx={{ maxWidth: 620 }}
-      contentSx={{ px: 2.5, pt: 2.5, pb: 2.5 }}
-      actionsSx={{ px: 2.5, pt: 0, pb: 2.5, borderTop: "none" }}
-      actions={
-        <Stack
-          direction="row"
-          spacing={1.25}
-          sx={{ width: "100%", justifyContent: "flex-end" }}
-        >
-          <JacoButton
-            compact
-            tone="danger"
-            onClick={onClose}
-            sx={{ minHeight: 44, minWidth: 96 }}
-          >
-            Отмена
-          </JacoButton>
-          <JacoButton
-            compact
-            tone="success"
-            onClick={onSubmit}
-            disabled={!canSubmit}
-            startIcon={<AddRoundedIcon sx={{ fontSize: 18 }} />}
-            sx={{ minHeight: 44, minWidth: 132 }}
-          >
-            Добавить
-          </JacoButton>
-        </Stack>
-      }
+    <Box
+      sx={{
+        p: 1.5,
+        borderRadius: "12px",
+        border: "1px solid #ECECEC",
+        backgroundColor: "#FAFAFA",
+      }}
     >
-      <Stack spacing={2}>
+      <Stack spacing={1.5}>
+        <Typography sx={{ fontSize: 16, fontWeight: 700, color: "#111827" }}>
+          Добавление нового временного промежутка
+        </Typography>
         <Box
           sx={{
             p: 1.5,
@@ -602,19 +646,40 @@ function CustomTimeDialog({ open, value, onChange, onClose, onSubmit }) {
             onClick={() => {}}
           />
         </Box>
+        <Stack
+          direction="row"
+          spacing={1.25}
+          sx={{ justifyContent: "flex-end" }}
+        >
+          <JacoButton
+            compact
+            tone="danger"
+            onClick={onCancel}
+            sx={{ minHeight: 44, minWidth: 96 }}
+          >
+            Отмена
+          </JacoButton>
+          <JacoButton
+            compact
+            tone="success"
+            onClick={onSubmit}
+            disabled={!canSubmit}
+            startIcon={<AddRoundedIcon sx={{ fontSize: 18 }} />}
+            sx={{ minHeight: 44, minWidth: 132 }}
+          >
+            Добавить
+          </JacoButton>
+        </Stack>
       </Stack>
-    </StaffScheduleResponsiveModal>
+    </Box>
   );
 }
 
-function AssignmentDialog({
-  open,
+function AssignmentPanel({
   monthValue,
   draft,
   customSlots,
   activeSlotId,
-  personName,
-  positionName,
   onSelectSlot,
   onDayClick,
   onOpenCustomTime,
@@ -623,9 +688,7 @@ function AssignmentDialog({
   canEditMonth,
   loading,
   error,
-  onClose,
-  onSave,
-  onShowOverview = null,
+  customTimeEditor = null,
 }) {
   const theme = useTheme();
   const isXs = useMediaQuery(theme.breakpoints.down("sm"));
@@ -640,268 +703,208 @@ function AssignmentDialog({
   const hasPastDays = Boolean(monthValue && dayjs(`${monthValue}-01`).isBefore(dayjs(), "day"));
 
   return (
-    <StaffScheduleResponsiveModal
-      open={open}
-      onClose={onClose}
-      title={
-        <Box
-          component="span"
-          sx={{ display: "inline-flex", flexDirection: "column", minWidth: 0, maxWidth: "100%" }}
-        >
-          <Box component="span">Заполнение часов</Box>
-          <Box
-            component="span"
-            sx={{ fontSize: 14, lineHeight: 1.3, color: "#666666" }}
-          >
-            {[personName, positionName].filter(Boolean).join(" · ") || "—"}
-          </Box>
-        </Box>
-      }
-      titleContainerSx={{ height: "auto", minHeight: 64, py: 1 }}
-      mobileTitleContainerSx={{ minHeight: 72 }}
-      maxWidth="lg"
-      paperSx={{ width: "100%", maxWidth: 900 }}
-      contentSx={{ px: { xs: 1.5, sm: 2.5 }, pt: 2.5, pb: 2.5 }}
-      actionsSx={{ px: 2.5, pt: 0, pb: 2.5, borderTop: "none" }}
-      actions={
-        <Stack
-          direction="row"
-          spacing={1.25}
-          sx={{ width: "100%", justifyContent: "flex-end", alignItems: "center" }}
-        >
-          {onShowOverview ? (
-            <JacoButton
-              compact
-              tone="secondary"
-              onClick={onShowOverview}
-              disabled={loading}
-              sx={{ minHeight: 44, mr: "auto !important" }}
+    <Stack spacing={2.5}>
+      {error ? <JacoAlert severity="error">{error}</JacoAlert> : null}
+      {loading ? <JacoAlert severity="info">Загружаем месяц…</JacoAlert> : null}
+      {customTimeEditor}
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", md: "200px minmax(0, 1fr)" },
+          gap: 2,
+          alignItems: "start",
+        }}
+      >
+        <Box sx={{ minWidth: 0 }}>
+          <Stack spacing={1.5}>
+            <Typography
+              sx={{ fontSize: 16, fontWeight: 700, color: "#B1B1B1", textTransform: "uppercase" }}
             >
-              Обзор и расчёт
-            </JacoButton>
-          ) : null}
-          <JacoButton
-            compact
-            tone="danger"
-            onClick={onClose}
-            sx={{ minHeight: 44, minWidth: 106 }}
-          >
-            Отменить
-          </JacoButton>
-          <JacoButton
-            compact
-            tone="success"
-            onClick={onSave}
-            disabled={!canEditMonth || loading}
-            sx={{ minHeight: 44, minWidth: 114 }}
-          >
-            Сохранить
-          </JacoButton>
-        </Stack>
-      }
-    >
-      <Stack spacing={2.5}>
-        {error ? <JacoAlert severity="error">{error}</JacoAlert> : null}
-        {loading ? <JacoAlert severity="info">Загружаем месяц…</JacoAlert> : null}
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: { xs: "1fr", md: "200px minmax(0, 1fr)" },
-            gap: 2,
-            alignItems: "start",
-          }}
-        >
-          <Box sx={{ minWidth: 0 }}>
-            <Stack spacing={1.5}>
-              <Typography
-                sx={{ fontSize: 16, fontWeight: 700, color: "#B1B1B1", textTransform: "uppercase" }}
-              >
-                Часовой промежуток
-              </Typography>
-              <Box
-                role="radiogroup"
-                aria-label="Часовой промежуток"
-                sx={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 1,
-                  width: "100%",
-                  maxWidth: { xs: 320, md: "none" },
-                }}
-              >
-                {allSlots.map((slot) => (
-                  <HourSlotCard
-                    key={slot.id}
-                    slot={slot}
-                    selected={slot.id === activeSlotId}
-                    onClick={() => onSelectSlot(slot.id)}
-                    onRemove={
-                      !loading && slot.isCustom && (slot.isRecentOnly || canEditMonth)
-                        ? () => onDeleteCustomSlot?.(slot.id)
-                        : null
-                    }
-                  />
-                ))}
-              </Box>
-              <JacoButton
-                tone="secondary"
-                onClick={onOpenCustomTime}
-                disabled={!canEditMonth || loading}
-                startIcon={<AddRoundedIcon sx={{ fontSize: 20 }} />}
-                sx={{
-                  width: "100%",
-                  maxWidth: { xs: 320, md: "none" },
-                  minHeight: 40,
-                  justifyContent: "flex-start",
-                  px: 1.25,
-                  borderRadius: "10px",
-                  border: "1px dashed #C8C8C8",
-                  backgroundColor: "transparent",
-                  color: "#666666",
-                  fontSize: 14,
-                  fontWeight: 500,
-                  "&:hover": { backgroundColor: "#F5F5F5", border: "1px dashed #A6A6A6" },
-                }}
-              >
-                Свой промежуток
-              </JacoButton>
-              {activeSlot && canEditMonth ? (
-                <Typography sx={{ fontSize: 13, lineHeight: 1.4, color: "#666666" }}>
-                  Выбрано:{" "}
-                  <Box
-                    component="span"
-                    sx={{ fontWeight: 700, color: "#111827", whiteSpace: "nowrap" }}
-                  >
-                    {formatHourRangeLabel(activeSlot.time_start, activeSlot.time_end)}
-                  </Box>
-                  . Нажмите на день в календаре, чтобы поставить эти часы.
-                </Typography>
-              ) : null}
-            </Stack>
-          </Box>
-
-          <Box sx={{ minWidth: 0, display: "flex", justifyContent: "center" }}>
-            <Stack
-              spacing={0}
-              sx={{ minWidth: 0, alignItems: "center" }}
+              Часовой промежуток
+            </Typography>
+            <Box
+              role="radiogroup"
+              aria-label="Часовой промежуток"
+              sx={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 1,
+                width: "100%",
+                maxWidth: { xs: 320, md: "none" },
+              }}
             >
-              <JacoMonthGridCalendar
-                monthId={monthValue}
-                title="Часы в календаре"
-                onPreviousMonth={onNavigateMonth ? () => onNavigateMonth(-1) : undefined}
-                onNextMonth={onNavigateMonth ? () => onNavigateMonth(1) : undefined}
-                previousDisabled={loading}
-                nextDisabled={loading}
-                showMonthChevron={false}
-                weekdayLabels={CALENDAR_WEEKDAY_LABELS}
-                highlightWeekendHeaders
-                size={calendarSize}
-                dayHeight={calendarDayHeight}
-                gap={calendarGap}
-                padding={isXs ? 8 : 20}
-                controlsGap={isXs ? 6 : 12}
-                monthButtonMinWidth={isNarrowPhone ? 88 : isXs ? 96 : 118}
-                navButtonSize={isNarrowPhone ? 32 : isXs ? 36 : 44}
-                containerSx={{
-                  width: "fit-content",
-                  maxWidth: "100%",
-                  mx: "auto",
-                }}
-                getDayMeta={(date) => {
-                  const item = daysMap.get(date);
-                  const isPastDay = !isEditableMonthDay(date);
-
-                  if (!item) {
-                    return {
-                      disabled: isPastDay,
-                      title: isPastDay ? "Прошедший день — только просмотр" : undefined,
-                      ariaLabel: isPastDay ? `${date}: прошедший день, только просмотр` : date,
-                    };
+              {allSlots.map((slot) => (
+                <HourSlotCard
+                  key={slot.id}
+                  slot={slot}
+                  selected={slot.id === activeSlotId}
+                  onClick={() => onSelectSlot(slot.id)}
+                  onRemove={
+                    !loading && slot.isCustom && (slot.isRecentOnly || canEditMonth)
+                      ? () => onDeleteCustomSlot?.(slot.id)
+                      : null
                   }
+                />
+              ))}
+            </Box>
+            <JacoButton
+              tone="secondary"
+              onClick={onOpenCustomTime}
+              disabled={!canEditMonth || loading}
+              startIcon={<AddRoundedIcon sx={{ fontSize: 20 }} />}
+              sx={{
+                width: "100%",
+                maxWidth: { xs: 320, md: "none" },
+                minHeight: 40,
+                justifyContent: "flex-start",
+                px: 1.25,
+                borderRadius: "10px",
+                border: "1px dashed #C8C8C8",
+                backgroundColor: "transparent",
+                color: "#666666",
+                fontSize: 14,
+                fontWeight: 500,
+                "&:hover": { backgroundColor: "#F5F5F5", border: "1px dashed #A6A6A6" },
+              }}
+            >
+              Свой промежуток
+            </JacoButton>
+            {activeSlot && canEditMonth ? (
+              <Typography sx={{ fontSize: 13, lineHeight: 1.4, color: "#666666" }}>
+                Выбрано:{" "}
+                <Box
+                  component="span"
+                  sx={{ fontWeight: 700, color: "#111827", whiteSpace: "nowrap" }}
+                >
+                  {formatHourRangeLabel(activeSlot.time_start, activeSlot.time_end)}
+                </Box>
+                . Нажмите на день в календаре, чтобы поставить эти часы.
+              </Typography>
+            ) : null}
+          </Stack>
+        </Box>
 
-                  const customSlot =
-                    Number(item.type) === 3
-                      ? customSlots.find(
-                          (slot) =>
-                            String(slot.time_start ?? "") === String(item.time_start ?? "") &&
-                            String(slot.time_end ?? "") === String(item.time_end ?? ""),
-                        )
-                      : null;
-                  const preset = customSlot || getHourPresetByType(item.type);
+        <Box sx={{ minWidth: 0, display: "flex", justifyContent: "center" }}>
+          <Stack
+            spacing={0}
+            sx={{ minWidth: 0, alignItems: "center" }}
+          >
+            <JacoMonthGridCalendar
+              monthId={monthValue}
+              title="Часы в календаре"
+              onPreviousMonth={onNavigateMonth ? () => onNavigateMonth(-1) : undefined}
+              onNextMonth={onNavigateMonth ? () => onNavigateMonth(1) : undefined}
+              previousDisabled={loading}
+              nextDisabled={loading}
+              showMonthChevron={false}
+              weekdayLabels={CALENDAR_WEEKDAY_LABELS}
+              highlightWeekendHeaders
+              size={calendarSize}
+              dayHeight={calendarDayHeight}
+              gap={calendarGap}
+              padding={isXs ? 8 : 20}
+              controlsGap={isXs ? 6 : 12}
+              monthButtonMinWidth={isNarrowPhone ? 88 : isXs ? 96 : 118}
+              navButtonSize={isNarrowPhone ? 32 : isXs ? 36 : 44}
+              containerSx={{
+                width: "fit-content",
+                maxWidth: "100%",
+                mx: "auto",
+              }}
+              getDayMeta={(date) => {
+                const item = daysMap.get(date);
+                const isPastDay = !isEditableMonthDay(date);
 
+                if (!item) {
                   return {
-                    selected: true,
                     disabled: isPastDay,
                     title: isPastDay ? "Прошедший день — только просмотр" : undefined,
-                    backgroundColor: preset.color,
-                    color: preset.textColor,
-                    border: "none",
-                    timeStart: normalizeTimeLabel(item.time_start),
-                    timeEnd: normalizeTimeLabel(item.time_end),
-                    ariaLabel: `${date}: с ${normalizeTimeLabel(item.time_start)} до ${normalizeTimeLabel(item.time_end)}${isPastDay ? ", только просмотр" : ""}`,
+                    ariaLabel: isPastDay ? `${date}: прошедший день, только просмотр` : date,
                   };
-                }}
-                renderDayContent={(day, meta) => (
-                  <Stack
-                    spacing={0}
+                }
+
+                const customSlot =
+                  Number(item.type) === 3
+                    ? customSlots.find(
+                        (slot) =>
+                          String(slot.time_start ?? "") === String(item.time_start ?? "") &&
+                          String(slot.time_end ?? "") === String(item.time_end ?? ""),
+                      )
+                    : null;
+                const preset = customSlot || getHourPresetByType(item.type);
+
+                return {
+                  selected: true,
+                  disabled: isPastDay,
+                  title: isPastDay ? "Прошедший день — только просмотр" : undefined,
+                  backgroundColor: preset.color,
+                  color: preset.textColor,
+                  border: "none",
+                  timeStart: normalizeTimeLabel(item.time_start),
+                  timeEnd: normalizeTimeLabel(item.time_end),
+                  ariaLabel: `${date}: с ${normalizeTimeLabel(item.time_start)} до ${normalizeTimeLabel(item.time_end)}${isPastDay ? ", только просмотр" : ""}`,
+                };
+              }}
+              renderDayContent={(day, meta) => (
+                <Stack
+                  spacing={0}
+                  sx={{
+                    width: "100%",
+                    minWidth: 0,
+                    overflow: "hidden",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Typography
+                    component="span"
                     sx={{
-                      width: "100%",
-                      minWidth: 0,
-                      overflow: "hidden",
-                      alignItems: "center",
-                      justifyContent: "center",
+                      fontSize: isXs ? 14 : 16,
+                      fontWeight: meta.selected ? 700 : 500,
+                      lineHeight: 1.1,
                     }}
                   >
-                    <Typography
-                      component="span"
-                      sx={{
-                        fontSize: isXs ? 14 : 16,
-                        fontWeight: meta.selected ? 700 : 500,
-                        lineHeight: 1.1,
-                      }}
-                    >
-                      {day.date()}
-                    </Typography>
-                    {meta.timeStart && meta.timeEnd ? (
-                      <Stack
-                        spacing={0}
-                        sx={{ alignItems: "center", mt: 0.25, maxWidth: "100%" }}
-                      >
-                        <Typography
-                          component="span"
-                          sx={{ fontSize: isXs ? 9.5 : 11, lineHeight: 1.1, whiteSpace: "nowrap" }}
-                        >
-                          {meta.timeStart}
-                        </Typography>
-                        <Typography
-                          component="span"
-                          sx={{ fontSize: isXs ? 9.5 : 11, lineHeight: 1.1, whiteSpace: "nowrap" }}
-                        >
-                          {meta.timeEnd}
-                        </Typography>
-                      </Stack>
-                    ) : null}
-                  </Stack>
-                )}
-                onDayClick={canEditMonth && !loading ? onDayClick : undefined}
-              />
-              {hasPastDays ? (
-                <Stack
-                  direction="row"
-                  spacing={0.5}
-                  sx={{ mt: 1, alignItems: "center", alignSelf: "flex-start", color: "#777777" }}
-                >
-                  <LockOutlinedIcon sx={{ fontSize: 15 }} />
-                  <Typography sx={{ fontSize: 12, lineHeight: 1.3 }}>
-                    Прошедшие дни — только просмотр
+                    {day.date()}
                   </Typography>
+                  {meta.timeStart && meta.timeEnd ? (
+                    <Stack
+                      spacing={0}
+                      sx={{ alignItems: "center", mt: 0.25, maxWidth: "100%" }}
+                    >
+                      <Typography
+                        component="span"
+                        sx={{ fontSize: isXs ? 9.5 : 11, lineHeight: 1.1, whiteSpace: "nowrap" }}
+                      >
+                        {meta.timeStart}
+                      </Typography>
+                      <Typography
+                        component="span"
+                        sx={{ fontSize: isXs ? 9.5 : 11, lineHeight: 1.1, whiteSpace: "nowrap" }}
+                      >
+                        {meta.timeEnd}
+                      </Typography>
+                    </Stack>
+                  ) : null}
                 </Stack>
-              ) : null}
-            </Stack>
-          </Box>
+              )}
+              onDayClick={canEditMonth && !loading ? onDayClick : undefined}
+            />
+            {hasPastDays ? (
+              <Stack
+                direction="row"
+                spacing={0.5}
+                sx={{ mt: 1, alignItems: "center", alignSelf: "flex-start", color: "#777777" }}
+              >
+                <LockOutlinedIcon sx={{ fontSize: 15 }} />
+                <Typography sx={{ fontSize: 12, lineHeight: 1.3 }}>
+                  Прошедшие дни — только просмотр
+                </Typography>
+              </Stack>
+            ) : null}
+          </Stack>
         </Box>
-      </Stack>
-    </StaffScheduleResponsiveModal>
+      </Box>
+    </Stack>
   );
 }
 
@@ -913,20 +916,28 @@ export default function StaffScheduleMonthModal({
   finance = null,
   onEditFinance,
   loadPayoutHistory,
+  onEmployeeChanged,
+  summaryAction = null,
+  onCloseSummaryAction,
+  onSaveSummaryAction,
+  loadDopBonusHistory,
 }) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const { withConfirm, ConfirmDialog } = useJacoConfirm();
   const [draft, setDraft] = useState(() => buildMonthModalDraft(modal.data));
   const [saveError, setSaveError] = useState("");
-  const [isAssignmentOpen, setIsAssignmentOpen] = useState(false);
-  // Клик по сотруднику сразу открывает заполнение часов; обзор месяца — по кнопке внутри.
-  const [isOverviewMode, setIsOverviewMode] = useState(false);
+  // Одно окно с вкладками: клик по сотруднику открывает «Часы».
+  const [activeTab, setActiveTab] = useState("hours");
+  const [hasVisitedPersonnel, setHasVisitedPersonnel] = useState(false);
+  const employeeAccess = useEmployeeManagementAccess(modal.open);
+  const canManageEmployee = employeeAccess.allowed;
   const [editorDraft, setEditorDraft] = useState(() => buildMonthModalDraft(modal.data));
   const [editorCustomSlots, setEditorCustomSlots] = useState([]);
   const [hiddenRecentSlotIds, setHiddenRecentSlotIds] = useState([]);
   const [activeSlotId, setActiveSlotId] = useState("preset-0");
   const [isCustomTimeOpen, setIsCustomTimeOpen] = useState(false);
+  const serverBaselineRef = useRef(null);
   const [customTimeDraft, setCustomTimeDraft] = useState({
     type: 3,
     color: CUSTOM_HOUR_COLORS[0],
@@ -935,6 +946,12 @@ export default function StaffScheduleMonthModal({
   });
 
   const monthValue = modal.request?.date || "";
+  const draftIdentity = JSON.stringify([
+    modal.request?.user_id,
+    modal.request?.app_id,
+    modal.request?.smena_id,
+    monthValue,
+  ]);
   const hiddenRecentSlotsKey = getHiddenRecentHourSlotsKey(
     modal.request?.user_id,
     modal.request?.app_id,
@@ -951,9 +968,10 @@ export default function StaffScheduleMonthModal({
 
   useEffect(() => {
     if (!modal.open) {
-      setIsAssignmentOpen(false);
+      serverBaselineRef.current = null;
       setIsCustomTimeOpen(false);
-      setIsOverviewMode(false);
+      setActiveTab("hours");
+      setHasVisitedPersonnel(false);
       return;
     }
 
@@ -962,13 +980,24 @@ export default function StaffScheduleMonthModal({
     }
 
     const nextDraft = buildMonthModalDraft(modal.data);
-    setDraft(nextDraft);
-    setEditorDraft(nextDraft);
-    setEditorCustomSlots(buildCustomHourSlots(nextDraft.dates, modal.data?.recentCustomHours));
-    setActiveSlotId("preset-0");
-    setSaveError("");
-    setIsCustomTimeOpen(false);
-  }, [modal.open, modal.loading, modal.data]);
+    const nextSlots = buildCustomHourSlots(nextDraft.dates, modal.data?.recentCustomHours);
+    const previous = serverBaselineRef.current;
+    if (previous?.identity === draftIdentity) {
+      setDraft((current) => mergeMonthDraft(previous.draft, current, nextDraft));
+      setEditorDraft((current) => mergeMonthDraft(previous.draft, current, nextDraft));
+      setEditorCustomSlots((current) =>
+        mergeMonthDraftItems(previous.slots, current, nextSlots, "id"),
+      );
+    } else {
+      setDraft(nextDraft);
+      setEditorDraft(nextDraft);
+      setEditorCustomSlots(nextSlots);
+      setActiveSlotId("preset-0");
+      setSaveError("");
+      setIsCustomTimeOpen(false);
+    }
+    serverBaselineRef.current = { identity: draftIdentity, draft: nextDraft, slots: nextSlots };
+  }, [modal.open, modal.loading, modal.data, draftIdentity]);
 
   const canEditMonth =
     Boolean(modal.data?.canEditMonth) && canEditMonthByRole({ monthId: monthValue });
@@ -1016,13 +1045,20 @@ export default function StaffScheduleMonthModal({
     }
   };
 
-  const handleRequestClose = async () => {
-    if (!hasMonthChanges) {
-      onClose?.();
+  const closeCard = () => {
+    setIsCustomTimeOpen(false);
+    if (summaryAction?.open) onCloseSummaryAction?.();
+    onClose?.();
+  };
+
+  // Несохранённые часы сохраняются при переключении вкладок; подтверждение — только при закрытии окна.
+  const handleRequestClose = () => {
+    if (!hasMonthChanges && !hasAssignmentChanges) {
+      closeCard();
       return;
     }
 
-    withConfirm(() => onClose?.(), {
+    withConfirm(closeCard, {
       message: (
         <Typography sx={{ ...staffScheduleModalTypography.title, textAlign: "center" }}>
           Данные были изменены.
@@ -1031,62 +1067,16 @@ export default function StaffScheduleMonthModal({
         </Typography>
       ),
       confirmLabel: "Да, закрыть",
-      confirmTone: "danger",
+      confirmTone: "success",
       cancelTone: "danger",
     })();
   };
 
-  const openAssignmentDialog = () => {
-    setEditorDraft(draft);
-    setEditorCustomSlots(buildCustomHourSlots(draft.dates, modal.data?.recentCustomHours));
-    setActiveSlotId("preset-0");
-    setCustomTimeDraft({
-      type: 3,
-      color: CUSTOM_HOUR_COLORS[0],
-      time_start: "11:00",
-      time_end: "17:00",
-    });
-    setIsAssignmentOpen(true);
+  const handleTabChange = (nextTab) => {
+    if (summaryAction?.open) onCloseSummaryAction?.();
+    if (nextTab === "personnel") setHasVisitedPersonnel(true);
+    setActiveTab(nextTab);
   };
-
-  const isFillMode = modal.open && !isOverviewMode;
-
-  const confirmDiscardAssignment = (action) => {
-    if (!hasAssignmentChanges) {
-      action();
-      return;
-    }
-
-    withConfirm(action, {
-      message: (
-        <Typography sx={{ ...staffScheduleModalTypography.title, textAlign: "center" }}>
-          Данные были изменены.
-          <br />
-          Закрыть без сохранения?
-        </Typography>
-      ),
-      confirmLabel: "Да, закрыть",
-      confirmTone: "danger",
-      cancelTone: "danger",
-    })();
-  };
-
-  const showOverview = () =>
-    confirmDiscardAssignment(() => {
-      setIsCustomTimeOpen(false);
-      setIsOverviewMode(true);
-    });
-
-  const closeAssignmentDialog = () =>
-    confirmDiscardAssignment(() => {
-      setIsCustomTimeOpen(false);
-      if (isFillMode) {
-        onClose?.();
-      } else {
-        setIsAssignmentOpen(false);
-      }
-    });
-
 
   const handleEditorDayClick = (date) => {
     if (!canEditMonth || modal.loading || !activeSlot || !isEditableMonthDay(date)) {
@@ -1232,7 +1222,7 @@ export default function StaffScheduleMonthModal({
         title: "Несохранённые изменения",
         message: "Изменения текущего месяца не сохранены. Перейти в другой месяц?",
         confirmLabel: "Да, перейти",
-        confirmTone: "danger",
+        confirmTone: "success",
         cancelTone: "danger",
       })();
       return;
@@ -1241,143 +1231,224 @@ export default function StaffScheduleMonthModal({
     navigate();
   };
 
+  const tabs = [
+    { id: "hours", label: "Часы" },
+    { id: "finance", label: "Расчёт" },
+    ...(canManageEmployee ? [{ id: "personnel", label: "Персонал" }] : []),
+  ];
+  const resolvedTab = tabs.some((tab) => tab.id === activeTab) ? activeTab : "hours";
+  const isInlineSummaryOpen = resolvedTab === "finance" && Boolean(summaryAction?.open);
+
+  const header = (
+    <Box
+      component="span"
+      sx={{ display: "inline-flex", flexDirection: "column", minWidth: 0, maxWidth: "100%" }}
+    >
+      <Box component="span">{modal.data?.personName || "—"}</Box>
+      <Box
+        component="span"
+        sx={{ fontSize: 14, lineHeight: 1.3, color: "#666666" }}
+      >
+        {modal.data?.positionName || "—"}
+      </Box>
+    </Box>
+  );
+
+  const hoursActions = (
+    <Stack
+      direction="row"
+      spacing={1.25}
+      sx={{ width: "100%", justifyContent: "flex-end", alignItems: "center" }}
+    >
+      <JacoButton
+        compact
+        tone="danger"
+        onClick={handleRequestClose}
+        sx={{ minHeight: 44, minWidth: 106 }}
+      >
+        Отменить
+      </JacoButton>
+      <JacoButton
+        compact
+        tone="success"
+        onClick={handleSaveAssignment}
+        disabled={!canEditMonth || modal.loading}
+        sx={{ minHeight: 44, minWidth: 114 }}
+      >
+        Сохранить
+      </JacoButton>
+    </Stack>
+  );
+
+  const overview =
+    !modal.loading && modal.data ? (
+      <Stack spacing={2.25}>
+        <Stack spacing={1}>
+          <Stack
+            direction={isMobile ? "column" : "row"}
+            spacing={1}
+            sx={{
+              alignItems: isMobile ? "stretch" : "center",
+              justifyContent: "space-between",
+            }}
+          >
+            {modal.data.hasPeriodSummary ? (
+              <Typography
+                sx={{
+                  fontSize: 18,
+                  fontWeight: 700,
+                  color: "#A6A6A6",
+                  textTransform: "uppercase",
+                }}
+              >
+                График{finance?.periodLabel ? ` · ${finance.periodLabel}` : ""}
+              </Typography>
+            ) : (
+              <Box />
+            )}
+            <JacoButton
+              tone="secondary"
+              onClick={() => handleTabChange("hours")}
+              sx={{
+                minHeight: 38,
+                px: 2.5,
+                borderRadius: "14px",
+                fontSize: 16,
+                width: isMobile ? "100%" : "auto",
+              }}
+            >
+              Заполнить часы
+            </JacoButton>
+          </Stack>
+          {modal.data.hasPeriodSummary && monthDays.length ? (
+            <MonthOverviewCalendar days={monthDays} />
+          ) : null}
+        </Stack>
+
+        {modal.data.hasPeriodSummary && finance?.items?.length ? (
+          <FinanceSection
+            finance={finance}
+            onEdit={onEditFinance}
+            loadPayoutHistory={loadPayoutHistory}
+          />
+        ) : modal.data.hasPeriodSummary && !modal.data.financeHidden ? (
+          <Stack spacing={1}>
+            <Typography
+              sx={{
+                fontSize: 18,
+                fontWeight: 700,
+                color: "#A6A6A6",
+                textTransform: "uppercase",
+              }}
+            >
+              Расчёт
+            </Typography>
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: {
+                  xs: "repeat(2, minmax(0, 1fr))",
+                  sm: "repeat(4, minmax(0, 1fr))",
+                },
+                gap: 0.5,
+              }}
+            >
+              {overviewCards.map((card) => (
+                <Box key={card.key}>
+                  <SummaryCard
+                    label={card.label}
+                    value={card.value}
+                  />
+                </Box>
+              ))}
+            </Box>
+          </Stack>
+        ) : null}
+      </Stack>
+    ) : null;
+
   return (
     <>
       <StaffScheduleResponsiveModal
-        open={modal.open && isOverviewMode}
+        open={modal.open}
         onClose={handleRequestClose}
-        title="Данные сотрудника"
-        maxWidth="md"
-        paperSx={{ maxWidth: 840 }}
-        contentSx={{ px: 2.5, pt: 3, pb: 2 }}
+        title={header}
+        titleContainerSx={{ height: "auto", minHeight: 64, py: 1 }}
+        mobileTitleContainerSx={{ minHeight: 72 }}
+        maxWidth="lg"
+        paperSx={{ width: "100%", maxWidth: 900, minHeight: "min(860px, 90vh)" }}
+        mobilePaperSx={{ height: "92vh" }}
+        contentSx={{ px: { xs: 1.5, sm: 2.5 }, pt: 2, pb: 2.5 }}
+        actionsSx={{ px: 2.5, pt: 0, pb: 2.5, borderTop: "none" }}
+        actions={resolvedTab === "hours" ? hoursActions : null}
       >
-        <Stack spacing={2.25}>
-          {modal.error ? <JacoAlert severity="error">{modal.error}</JacoAlert> : null}
+        <Stack spacing={2}>
+          <JacoSegmentedTabs
+            size="compact"
+            items={tabs}
+            value={resolvedTab}
+            onChange={(_, nextTab) => handleTabChange(nextTab)}
+          />
           {saveError ? <JacoAlert severity="error">{saveError}</JacoAlert> : null}
 
-          {!modal.loading && modal.data ? (
-            <>
-              <Stack spacing={1.25}>
-                <Typography sx={staffScheduleModalTypography.personName}>
-                  {modal.data.personName || "—"}
-                </Typography>
-                <Typography sx={staffScheduleModalTypography.personMeta}>
-                  {modal.data.positionName || "—"}
-                </Typography>
-              </Stack>
+          <Box hidden={resolvedTab !== "hours"}>
+            <AssignmentPanel
+              monthValue={monthValue}
+              draft={editorDraft}
+              customSlots={editorCustomSlots.filter(
+                (slot) => !slot.isRecentOnly || !hiddenRecentSlotIds.includes(slot.id),
+              )}
+              activeSlotId={activeSlotId}
+              onSelectSlot={setActiveSlotId}
+              onDayClick={handleEditorDayClick}
+              onOpenCustomTime={() => setIsCustomTimeOpen(true)}
+              onDeleteCustomSlot={handleDeleteCustomSlot}
+              onNavigateMonth={handleNavigateAssignmentMonth}
+              canEditMonth={canEditMonth}
+              loading={modal.loading}
+              error={modal.error}
+              customTimeEditor={
+                isCustomTimeOpen ? (
+                  <CustomTimePanel
+                    value={customTimeDraft}
+                    onChange={setCustomTimeDraft}
+                    onCancel={() => setIsCustomTimeOpen(false)}
+                    onSubmit={handleSubmitCustomTime}
+                  />
+                ) : null
+              }
+            />
+          </Box>
 
-              <Stack spacing={1}>
-                <Stack
-                  direction={isMobile ? "column" : "row"}
-                  spacing={1}
-                  sx={{ alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between" }}
-                >
-                  {modal.data.hasPeriodSummary ? (
-                    <Typography
-                      sx={{
-                        fontSize: 18,
-                        fontWeight: 700,
-                        color: "#A6A6A6",
-                        textTransform: "uppercase",
-                      }}
-                    >
-                      График{finance?.periodLabel ? ` · ${finance.periodLabel}` : ""}
-                    </Typography>
-                  ) : (
-                    <Box />
-                  )}
-                  <JacoButton
-                    tone="secondary"
-                    onClick={openAssignmentDialog}
-                    disabled={!canEditMonth}
-                    sx={{
-                      minHeight: 38,
-                      px: 2.5,
-                      borderRadius: "14px",
-                      fontSize: 16,
-                      width: isMobile ? "100%" : "auto",
-                    }}
-                  >
-                    Заполнить часы
-                  </JacoButton>
-                </Stack>
-                {modal.data.hasPeriodSummary && monthDays.length ? <MonthOverviewCalendar days={monthDays} /> : null}
-              </Stack>
+          {resolvedTab === "finance" ? (
+            isInlineSummaryOpen ? (
+              <StaffScheduleSummaryActionDialog
+                inline
+                modal={summaryAction}
+                onClose={onCloseSummaryAction}
+                onSave={onSaveSummaryAction}
+                loadPayoutHistory={loadPayoutHistory}
+                loadDopBonusHistory={loadDopBonusHistory}
+              />
+            ) : (
+              <>
+                {modal.error ? <JacoAlert severity="error">{modal.error}</JacoAlert> : null}
+                {overview}
+              </>
+            )
+          ) : null}
 
-              {modal.data.hasPeriodSummary && finance?.items?.length ? (
-                <FinanceSection
-                  finance={finance}
-                  onEdit={onEditFinance}
-                  loadPayoutHistory={loadPayoutHistory}
-                />
-              ) : modal.data.hasPeriodSummary && !modal.data.financeHidden ? (
-                <Stack spacing={1}>
-                  <Typography
-                    sx={{
-                      fontSize: 18,
-                      fontWeight: 700,
-                      color: "#A6A6A6",
-                      textTransform: "uppercase",
-                    }}
-                  >
-                    Расчёт
-                  </Typography>
-                  <Box
-                    sx={{
-                      display: "grid",
-                      gridTemplateColumns: {
-                        xs: "repeat(2, minmax(0, 1fr))",
-                        sm: "repeat(4, minmax(0, 1fr))",
-                      },
-                      gap: 0.5,
-                    }}
-                  >
-                    {overviewCards.map((card) => (
-                      <Box key={card.key}>
-                        <SummaryCard
-                          label={card.label}
-                          value={card.value}
-                        />
-                      </Box>
-                    ))}
-                  </Box>
-                </Stack>
-              ) : null}
-            </>
+          {canManageEmployee && hasVisitedPersonnel && modal.request?.user_id ? (
+            <Box hidden={resolvedTab !== "personnel"}>
+              <StaffScheduleEmployeePanel
+                userId={modal.request.user_id}
+                canDismiss={employeeAccess.canDismiss}
+                onChanged={onEmployeeChanged}
+              />
+            </Box>
           ) : null}
         </Stack>
       </StaffScheduleResponsiveModal>
-
-      <AssignmentDialog
-        open={isAssignmentOpen || isFillMode}
-        monthValue={monthValue}
-        draft={editorDraft}
-        customSlots={editorCustomSlots.filter(
-          (slot) => !slot.isRecentOnly || !hiddenRecentSlotIds.includes(slot.id),
-        )}
-        activeSlotId={activeSlotId}
-        personName={modal.data?.personName}
-        positionName={modal.data?.positionName}
-        onSelectSlot={setActiveSlotId}
-        onDayClick={handleEditorDayClick}
-        onOpenCustomTime={() => setIsCustomTimeOpen(true)}
-        onDeleteCustomSlot={handleDeleteCustomSlot}
-        onNavigateMonth={handleNavigateAssignmentMonth}
-        canEditMonth={canEditMonth}
-        loading={modal.loading}
-        error={modal.error}
-        onClose={closeAssignmentDialog}
-        onSave={handleSaveAssignment}
-        onShowOverview={isFillMode ? showOverview : null}
-      />
-
-      <CustomTimeDialog
-        open={isCustomTimeOpen}
-        value={customTimeDraft}
-        onChange={setCustomTimeDraft}
-        onClose={() => setIsCustomTimeOpen(false)}
-        onSubmit={handleSubmitCustomTime}
-      />
       <ConfirmDialog />
     </>
   );

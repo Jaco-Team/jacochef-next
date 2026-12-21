@@ -6,6 +6,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import StaffScheduleExportDialog from "@/components/staff_schedule/modals/StaffScheduleExportDialog";
 import StaffScheduleFastActionsDialog from "@/components/staff_schedule/modals/StaffScheduleFastActionsDialog";
 import StaffScheduleDayModal from "@/components/staff_schedule/modals/StaffScheduleDayModal";
+import StaffScheduleEditRulesModal from "@/components/staff_schedule/modals/StaffScheduleEditRulesModal";
 import StaffScheduleMonthModal from "@/components/staff_schedule/modals/StaffScheduleMonthModal";
 import StaffScheduleSummaryActionDialog from "@/components/staff_schedule/modals/StaffScheduleSummaryActionDialog";
 import StaffScheduleColorLegendModal from "@/components/staff_schedule/sections/StaffScheduleColorLegendModal";
@@ -53,6 +54,25 @@ export function ColorLegendDialog() {
     />
   );
 }
+
+export function EditRulesDialog() {
+  return (
+    <StaffScheduleEditRulesModal
+      open
+      onClose={() => {}}
+    />
+  );
+}
+
+export function EditRulesDialogMobile() {
+  return (
+    <StaffScheduleEditRulesModal
+      open
+      onClose={() => {}}
+    />
+  );
+}
+EditRulesDialogMobile.parameters = { viewport: { defaultViewport: "mobile1" } };
 
 export function FastActionScheduleDialog() {
   return (
@@ -407,14 +427,23 @@ BonusSaveEnabled.play = async () => {
 
 function PersonalFinanceHeaderExample({ mode = "given", longName = false }) {
   const fields = {
-    given: { columnLabel: "Выдано", label: "Выданная сумма", value: "0.00", fullAmount: "34542" },
-    given_cart: {
-      columnLabel: "На карты",
+    given: {
+      columnLabel: "Выдано в кассе",
       label: "Выданная сумма",
       value: "0.00",
       fullAmount: "34542",
     },
-    withheld: { columnLabel: "Удержано", label: "Удержанная сумма", value: "600" },
+    given_cart: {
+      columnLabel: "Выдано на карту",
+      label: "Выданная сумма",
+      value: "0.00",
+      fullAmount: "34542",
+    },
+    withheld: {
+      columnLabel: "Удержано по исп. листу",
+      label: "Удержанная сумма",
+      value: "600",
+    },
     price_p_h: {
       columnLabel: "За 1ч",
       value: "300",
@@ -488,10 +517,17 @@ export function MonthAssignmentActions() {
   );
 }
 MonthAssignmentActions.play = async () => {
+  const tab = (label) =>
+    Array.from(document.querySelectorAll('[role="tab"]')).find((item) => item.textContent === label);
+  if (tab("Часы")?.getAttribute("aria-selected") !== "true") {
+    throw new Error("Карточка сотрудника должна открываться на вкладке «Часы»");
+  }
+  tab("Расчёт")?.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const button = Array.from(document.querySelectorAll("button")).find(
     (item) => item.textContent === "Заполнить часы",
   );
-  if (!button) throw new Error("Редактор месяца должен быть доступен");
+  if (!button) throw new Error("Из расчёта должен быть переход к заполнению часов");
   button.click();
 };
 
@@ -885,10 +921,12 @@ function SalaryHeaderTypographyExample({ isMobile = false }) {
           { key: "err_price", label: "Ошибки", accessKey: "errors" },
           { key: "my_bonus", label: "Бонус", accessKey: "bonus" },
           { key: "total_sum", label: "Всего", accessKey: "all_price" },
-          { key: "withheld", label: "Удержано", accessKey: "withheld" },
+          { key: "withheld", label: "Удержано по исп. листу", accessKey: "withheld" },
+          { key: "opening_balance", label: "Остаток на начало", accessKey: "test_all_price" },
           { key: "to_pay_sum", label: "К выплате", accessKey: "test_all_price" },
-          { key: "given", label: "Выдано", accessKey: "given" },
-          { key: "given_cart", label: "На карты", accessKey: "given_cart" },
+          { key: "given", label: "Выдано в кассе", accessKey: "given" },
+          { key: "given_cart", label: "Выдано на карту", accessKey: "given_cart" },
+          { key: "salary_difference", label: "Остаток на конец", accessKey: "test_all_price" },
           { key: "test_all_price", label: "Премия по ведомости", accessKey: "premia" },
         ]}
       />
@@ -1000,7 +1038,7 @@ export const RemovedGroupsIgnoredOnMobile = () => (
 );
 
 const payoutColumns = ["price_p_h", "given", "given_cart", "withheld"];
-const payoutLabels = ["За 1ч", "Выдано", "На карты", "Удержано"];
+const payoutLabels = ["За 1ч", "Выдано в кассе", "Выдано на карту", "Удержано по исп. листу"];
 function FinancialCellActionsExample({ isMobile = false, permission = "edit" }) {
   const [dialog, setDialog] = useState({ open: false });
   const access =
@@ -1280,5 +1318,276 @@ export function HolidayStripeContinuity() {
         ))}
       </Box>
     </Stack>
+  );
+}
+
+const sampleCardPayoutHistory = () =>
+  Promise.resolve({
+    st: true,
+    history: [
+      {
+        type: 2,
+        type_label: "Выдано на карту",
+        price: 15000,
+        old_price: 10000,
+        user_name: "Бухгалтер Петрова И. С.",
+        date_update: "2026-09-25 14:20:00",
+        payment_date: "2026-09-25",
+        comment: "Заработная плата",
+      },
+      {
+        type: 2,
+        type_label: "Выдано на карту",
+        price: 10000,
+        old_price: null,
+        user_name: "Бухгалтер Петрова И. С.",
+        date_update: "2026-09-18 11:05:00",
+        payment_date: "2026-09-18",
+        comment: "Аванс",
+      },
+    ],
+  });
+
+export function CardPayoutWithMetadataAndHistory() {
+  return (
+    <StaffScheduleSummaryActionDialog
+      modal={{
+        open: true,
+        mode: "given_cart",
+        request: { date: "2026-09-16", user_id: 7, app_id: 1, smena_id: 1 },
+        data: {
+          columnLabel: "Выдано на карту",
+          periodLabel: "2026-09-16",
+          personName: "Беседин А. А.",
+          positionName: "Менеджер",
+          label: "Выданная сумма",
+          value: "15000",
+          fullAmount: "34542",
+          paymentDate: "2026-09-25",
+          commentPreset: "Заработная плата",
+        },
+      }}
+      loadPayoutHistory={sampleCardPayoutHistory}
+      onClose={() => {}}
+      onSave={() => {}}
+    />
+  );
+}
+
+export function CardPayoutOtherCustomComment() {
+  return (
+    <StaffScheduleSummaryActionDialog
+      modal={{
+        open: true,
+        mode: "given_cart",
+        request: { date: "2026-09-16", user_id: 7, app_id: 1, smena_id: 1 },
+        data: {
+          columnLabel: "Выдано на карту",
+          periodLabel: "2026-09-16",
+          personName: "Беседин А. А.",
+          positionName: "Менеджер",
+          label: "Выданная сумма",
+          value: "5000",
+          fullAmount: "34542",
+          paymentDate: "2026-09-26",
+          commentPreset: "Другое",
+          customComment: "Доплата за выездную смену",
+        },
+      }}
+      loadPayoutHistory={sampleCardPayoutHistory}
+      onClose={() => {}}
+      onSave={() => {}}
+    />
+  );
+}
+
+export function WithheldWithMetadataAndHistory() {
+  return (
+    <StaffScheduleSummaryActionDialog
+      modal={{
+        open: true,
+        mode: "withheld",
+        request: { date: "2026-09-16", user_id: 7, app_id: 1, smena_id: 1 },
+        data: {
+          columnLabel: "Удержано по исп. листу",
+          periodLabel: "2026-09-16",
+          personName: "Беседин А. А.",
+          positionName: "Менеджер",
+          label: "Удержанная сумма",
+          value: "3200",
+          paymentDate: "2026-09-25",
+          comment: "Исполнительный лист № 44-128/2026",
+        },
+      }}
+      loadPayoutHistory={() =>
+        Promise.resolve({
+          st: true,
+          history: [
+            {
+              type: 3,
+              type_label: "Удержано по исп. листу",
+              price: 3200,
+              old_price: null,
+              user_name: "Бухгалтер Петрова И. С.",
+              date_update: "2026-09-25 15:10:00",
+              payment_date: "2026-09-25",
+              comment: "Исполнительный лист № 44-128/2026",
+            },
+          ],
+        })
+      }
+      onClose={() => {}}
+      onSave={() => {}}
+    />
+  );
+}
+
+export function ManualBonusWithHistory() {
+  return (
+    <StaffScheduleSummaryActionDialog
+      modal={{
+        open: true,
+        mode: "my_bonus",
+        request: { date: "2026-09", user_id: 7, app_id: 1, smena_id: 1 },
+        data: {
+          columnLabel: "Бонус",
+          periodLabel: "2026-09",
+          personName: "Беседин А. А.",
+          positionName: "Менеджер",
+          label: "Сумма",
+          value: "1500",
+        },
+      }}
+      loadPayoutHistory={() =>
+        Promise.resolve({
+          st: true,
+          history: [
+            {
+              type: 4,
+              type_label: "Бонус",
+              price: 1500,
+              old_price: 1000,
+              user_name: "Носов А. В.",
+              date_update: "2026-09-28 18:45:00",
+              payment_date: null,
+              comment: null,
+            },
+            {
+              type: 4,
+              type_label: "Бонус",
+              price: 1000,
+              old_price: null,
+              user_name: "Носов А. В.",
+              date_update: "2026-09-20 12:15:00",
+              payment_date: null,
+              comment: null,
+            },
+          ],
+        })
+      }
+      onClose={() => {}}
+      onSave={() => {}}
+    />
+  );
+}
+
+export function TeamBonusPointWithHistory() {
+  return (
+    <StaffScheduleSummaryActionDialog
+      modal={teamBonusDecisionModals[1]}
+      loadDopBonusHistory={() =>
+        Promise.resolve({
+          st: true,
+          history: [
+            {
+              id: 2,
+              scope: "point",
+              status: 1,
+              old_status: 2,
+              status_label: "Выдано",
+              price: null,
+              old_price: null,
+              user_name: "Носов А. В.",
+              date_update: "2026-09-15 21:10:00",
+            },
+            {
+              id: 1,
+              scope: "point",
+              status: 2,
+              old_status: null,
+              status_label: "Отказано",
+              price: null,
+              old_price: null,
+              user_name: "Носов А. В.",
+              date_update: "2026-09-15 19:00:00",
+            },
+          ],
+        })
+      }
+      onClose={() => {}}
+      onSave={() => {}}
+    />
+  );
+}
+
+export function TeamBonusEmployeeWithHistory() {
+  return (
+    <StaffScheduleSummaryActionDialog
+      modal={{
+        open: true,
+        mode: "dop_bonus_user",
+        request: {
+          point_id: 1,
+          user_id: 8,
+          app_id: 3,
+          smena_id: 1,
+          part: 0,
+          data: "2026-09",
+          date: "2026-09-01",
+        },
+        data: {
+          columnLabel: "Командный бонус",
+          periodLabel: "2026-09-01",
+          personName: "Орифов Д. О.",
+          positionName: "Повар",
+          value: 2,
+          options: [
+            { id: 1, name: "Выдать командный бонус" },
+            { id: 2, name: "Лишить командного бонуса" },
+          ],
+        },
+      }}
+      loadDopBonusHistory={() =>
+        Promise.resolve({
+          st: true,
+          history: [
+            {
+              id: 11,
+              scope: "user",
+              status: 2,
+              old_status: 1,
+              status_label: "Лишён",
+              price: 0,
+              old_price: 1200,
+              user_name: "Беседина Г. М.",
+              date_update: "2026-09-15 22:05:00",
+            },
+            {
+              id: 10,
+              scope: "point",
+              status: 1,
+              old_status: null,
+              status_label: "Выдано",
+              price: null,
+              old_price: null,
+              user_name: "Носов А. В.",
+              date_update: "2026-09-15 21:10:00",
+            },
+          ],
+        })
+      }
+      onClose={() => {}}
+      onSave={() => {}}
+    />
   );
 }

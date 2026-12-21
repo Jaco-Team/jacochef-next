@@ -62,7 +62,7 @@ test("staff schedule modal saves and cancellations use shared semantic tones wit
       );
     }
   }
-  assert.equal(count, 15);
+  assert.equal(count, 17);
   assert.match(
     source("modals/StaffScheduleDayModal.jsx"),
     /tone=\{canSave \? "danger" : "secondary"\}/,
@@ -86,7 +86,7 @@ test("staff schedule modal saves and cancellations use shared semantic tones wit
   );
   assert.match(
     source("modals/StaffScheduleSummaryActionDialog.jsx"),
-    /disabled=\{value === "" \|\| !hasChanges\}/,
+    /disabled=\{!canSave\}/,
   );
 });
 
@@ -114,7 +114,7 @@ test("every staff schedule confirmation sets cancellation and constructive/destr
       if (label?.type === "StringLiteral") {
         assert.equal(
           tone?.value,
-          /сохранить|Обжаловать|Сменить/i.test(label.value) ? "success" : "danger",
+          /сохранить|Обжаловать|Сменить|закрыть|перейти|вернуться/i.test(label.value) ? "success" : "danger",
           `${file}: ${label.value}`,
         );
       } else {
@@ -127,7 +127,7 @@ test("every staff schedule confirmation sets cancellation and constructive/destr
       count++;
     }
   }
-  assert.equal(count, 16);
+  assert.equal(count, 15);
 });
 
 test("JacoConfirm cancellation is opt-in and global defaults remain secondary", () => {

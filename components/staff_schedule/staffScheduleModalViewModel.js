@@ -24,10 +24,12 @@ export const STAFF_SCHEDULE_HEALTH_OPTIONS = [
 
 const PERSONAL_FINANCE_COLUMN_LABELS = {
   price_p_h: "За 1ч",
-  given: "Выдано",
-  given_cart: "На карты",
+  given: "Выдано в кассе",
+  given_cart: "Выдано на карту",
   withheld: "Удержано по исп. листу",
   my_bonus: "Бонус",
+  dop_bonus: "Командный бонус",
+  dop_bonus_user: "Командный бонус",
 };
 
 export function buildSummaryActionHeaderData(row, mode, periodLabel) {

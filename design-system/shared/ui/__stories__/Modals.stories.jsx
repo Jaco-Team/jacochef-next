@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { Box, Stack, Typography } from "@mui/material";
 
-import { JacoButton, JacoResponsiveModalShell, useJacoConfirm } from "@/design-system/shared/ui";
+import {
+  JacoButton,
+  JacoModal,
+  JacoResponsiveModalShell,
+  useJacoConfirm,
+} from "@/design-system/shared/ui";
 
 const meta = {
   title: "Chef Design System/Shared UI/Modals",
@@ -40,6 +45,30 @@ function ActionConfirmation({ destructive = false }) {
 }
 export const SaveConfirmation = () => <ActionConfirmation />;
 export const DiscardConfirmation = () => <ActionConfirmation destructive />;
+
+export function MobileHeaderClose() {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <JacoButton onClick={() => setOpen(true)}>Открыть модальное окно</JacoButton>
+      <JacoModal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Детализация: Иванов Иван"
+        mobileCloseLabel="Закрыть детализацию"
+      >
+        <Stack spacing={1.5}>
+          {Array.from({ length: 20 }, (_, index) => (
+            <Typography key={index}>
+              Единый shell для desktop dialog и mobile bottom sheet в Chef-потоках.
+            </Typography>
+          ))}
+        </Stack>
+      </JacoModal>
+    </>
+  );
+}
+MobileHeaderClose.parameters = { viewport: { defaultViewport: "mobile1" } };
 
 export function ResponsiveModal() {
   const [open, setOpen] = useState(true);

@@ -567,7 +567,7 @@ export default function StaffScheduleFastActionsDialog({
       !(await confirm({
         message: "Вернуться без применения выбранного значения?",
         confirmLabel: "Да, вернуться",
-        confirmTone: "danger",
+        confirmTone: "success",
         cancelTone: "danger",
       }))
     )

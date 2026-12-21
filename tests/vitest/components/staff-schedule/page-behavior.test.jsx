@@ -45,7 +45,44 @@ function summaryPayload(result, value = 250) {
   return { mode, request, value };
 }
 
-// Replaces the page-handler half of the legacy bonus source-contract check.
+test("card payout and withheld forward payment_date and comment when provided", async () => {
+  const { result, api } = await renderPage();
+  act(() => result.current.handleOpenSummaryAction(row, "given_cart"));
+  await act(async () =>
+    result.current.handleSaveSummaryAction({
+      ...summaryPayload(result, 1500),
+      paymentDate: "2026-11-27",
+      comment: "Аванс",
+    }),
+  );
+  expect(api.saveUserGiveCartPrice).toHaveBeenCalledExactlyOnceWith({
+    date: "2026-11-16",
+    user_id: 7,
+    app_id: 5,
+    smena_id: 10,
+    give_price: 1500,
+    payment_date: "2026-11-27",
+    comment: "Аванс",
+  });
+
+  act(() => result.current.handleOpenSummaryAction(row, "withheld"));
+  await act(async () =>
+    result.current.handleSaveSummaryAction({
+      ...summaryPayload(result, 450),
+      paymentDate: "2026-11-27",
+      comment: "Исп. лист № 12",
+    }),
+  );
+  expect(api.saveUserWithheld).toHaveBeenCalledExactlyOnceWith({
+    date: "2026-11-16",
+    user_id: 7,
+    app_id: 5,
+    smena_id: 10,
+    withheld: 450,
+    payment_date: "2026-11-27",
+    comment: "Исп. лист № 12",
+  });
+});
 test("bonus uses the current graph row value and all three assignment identifiers, then saves", async () => {
   const { result, api } = await renderPage();
   act(() =>
@@ -349,7 +386,7 @@ test("period team bonus opens and saves the selected cafe, half and month", asyn
 
 test("team bonus entry and period save are denied without their detailed permission", async () => {
   const { result, api } = await renderPage({});
-  await act(async () => result.current.handleChangeTeamBonusForUser(row));
+  act(() => result.current.handleChangeTeamBonusForUser(row));
   act(() => result.current.handleOpenSummaryAction(null, "dop_bonus_toggle"));
   expect(result.current.summaryActionModal.open).toBe(false);
   await expectRejected(
@@ -357,29 +394,49 @@ test("team bonus entry and period save are denied without their detailed permiss
       result.current.handleSaveSummaryAction({ mode: "dop_bonus_toggle", request: {}, value: 1 }),
     /Нет доступа/,
   );
+  await expectRejected(
+    () =>
+      result.current.handleSaveSummaryAction({ mode: "dop_bonus_user", request: {}, value: 1 }),
+    /Нет доступа/,
+  );
   expect(api.saveDopBonusUser).not.toHaveBeenCalled();
   expect(api.saveDopBonus).not.toHaveBeenCalled();
 });
 
 test.each([false, true])(
-  "employee team bonus rechecks permission after real confirmation (revoked: %s)",
+  "employee team bonus opens summary dialog, saves and rechecks permission on revocation (revoked: %s)",
   async (revoked) => {
     const { result, api } = await renderPage({ com_bonus_edit: 1 });
-    const user = userEvent.setup();
-    let pending;
     act(() => {
-      pending = result.current.handleChangeTeamBonusForUser(row);
+      result.current.handleChangeTeamBonusForUser(row);
     });
-    const ConfirmDialog = result.current.ConfirmDialog;
-    renderWithProviders(<ConfirmDialog />);
-    expect(screen.getByRole("dialog")).toBeVisible();
-    if (revoked) act(() => result.current.setAccess({}));
-    await user.click(screen.getByRole("button", { name: "Выдать", exact: true }));
-    await act(async () => pending);
+    expect(result.current.summaryActionModal).toMatchObject({
+      open: true,
+      mode: "dop_bonus_user",
+      data: {
+        columnLabel: "Командный бонус",
+        personName: "Сотрудник",
+        value: 2,
+      },
+      request: {
+        point_id: 3,
+        user_id: 7,
+        smena_id: 10,
+        app_id: 5,
+        part: 1,
+        data: monthId,
+        date: "2026-11-16",
+      },
+    });
+    const payload = summaryPayload(result, 1);
+    const cachedSave = result.current.handleSaveSummaryAction;
     if (revoked) {
+      act(() => result.current.setAccess({}));
+      expect(result.current.summaryActionModal.open).toBe(false);
+      await expectRejected(() => cachedSave(payload), /Нет доступа/);
       expect(api.saveDopBonusUser).not.toHaveBeenCalled();
-      expect(result.current.error).toBe("Нет доступа к командному бонусу");
     } else {
+      await act(async () => cachedSave(payload));
       expect(api.saveDopBonusUser).toHaveBeenCalledExactlyOnceWith({
         point_id: 3,
         user_id: 7,
@@ -389,6 +446,7 @@ test.each([false, true])(
         data: monthId,
         type: 1,
       });
+      expect(result.current.summaryActionModal.open).toBe(false);
     }
   },
 );

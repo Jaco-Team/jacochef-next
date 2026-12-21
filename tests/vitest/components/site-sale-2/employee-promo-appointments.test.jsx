@@ -19,6 +19,9 @@ import { server } from "../../network";
 const { router } = vi.hoisted(() => ({ router: { push: vi.fn(), replace: vi.fn() } }));
 vi.mock("next/router", () => ({ useRouter: () => router }));
 
+// Per-character typing is slow on CI runners; a timed-out test keeps running and breaks the next one.
+vi.setConfig({ testTimeout: 20_000 });
+
 const base = "http://chef.test/api/site_sale_2";
 let requests;
 let available;

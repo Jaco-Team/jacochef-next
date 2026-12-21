@@ -32,7 +32,11 @@ import useStaffScheduleFastActions from "./useStaffScheduleFastActions";
 import useResourceModalState from "./useResourceModalState";
 import { buildCamErrorModalData, buildOrderErrorModalData } from "./staffScheduleErrorViewModel";
 import { getAvailablePayoutAmount } from "./staffSchedulePayroll.mjs";
-import { buildPayoutHistoryRequest, hasPayoutHistory } from "./staffSchedulePayoutHistory.mjs";
+import {
+  buildDopBonusHistoryRequest,
+  buildPayoutHistoryRequest,
+  hasPayoutHistory,
+} from "./staffSchedulePayoutHistory.mjs";
 import {
   buildStaffScheduleArchiveAccess,
   isStaffScheduleArchiveMonth,
@@ -88,6 +92,7 @@ export default function useStaffSchedulePage() {
     },
   });
   const [selectedPart, setSelectedPart] = useState(0);
+  const graphRef = useRef(graph);
   const [selectedShiftId, setSelectedShiftId] = useState("all");
   const [isCalendarHidden, setIsCalendarHidden] = useState(false);
   const [colorMode, setColorMode] = useState("default");
@@ -183,7 +188,9 @@ export default function useStaffSchedulePage() {
           throw new Error(response?.text || "Не удалось загрузить график");
         }
 
-        setGraph(buildGraphState(response));
+        const nextGraph = buildGraphState(response);
+        graphRef.current = nextGraph;
+        setGraph(nextGraph);
         setAccess((prev) => pickAccessMap(response) ?? prev);
         if (selectCurrentPeriod) {
           setSelectedPart(Math.max(Number(response?.part || 1) - 1, 0));
@@ -379,7 +386,11 @@ export default function useStaffSchedulePage() {
     dayRequestGeneration.current += 1;
     dayModalSourceContextRef.current = null;
     dayModalState.close();
-    if (summaryActionRef.current.mode === "my_bonus") summaryActionState.close();
+    if (
+      ["my_bonus", "dop_bonus_toggle", "dop_bonus_user"].includes(summaryActionRef.current.mode)
+    ) {
+      summaryActionState.close();
+    }
   }, [selectedPart, pointId, monthId, dayModalState.close, summaryActionState.close]);
 
   const applyFilters = useCallback(
@@ -755,6 +766,35 @@ export default function useStaffSchedulePage() {
     ],
   );
 
+  const handleEmployeeManagementChanged = useCallback(async () => {
+    const previous = monthModalRef.current;
+    await handleReload();
+    const current = monthModalRef.current;
+    if (
+      previous.open &&
+      current.open &&
+      String(previous.request?.user_id) === String(current.request?.user_id) &&
+      String(previous.request?.app_id) === String(current.request?.app_id) &&
+      String(previous.request?.smena_id) === String(current.request?.smena_id) &&
+      previous.request?.date === current.request?.date &&
+      previous.request?.date_start === current.request?.date_start
+    ) {
+      if (previous.request.date === monthId) {
+        const rows = previous.request.date_start?.endsWith("-16")
+          ? graphRef.current.twoRows
+          : graphRef.current.oneRows;
+        const row = rows.find(
+          (item) =>
+            String(item.id) === String(previous.request.user_id) &&
+            String(item.app_id) === String(previous.request.app_id) &&
+            String(item.smena_id) === String(previous.request.smena_id),
+        );
+        monthModalSourceRowRef.current = row || monthModalSourceRowRef.current;
+      }
+      await handleNavigateMonthModal(previous.request.date);
+    }
+  }, [handleReload, handleNavigateMonthModal, monthId]);
+
   const handleSaveMonthModal = useCallback(
     async (payload) => {
       await runMutation(async () => {
@@ -999,17 +1039,16 @@ export default function useStaffSchedulePage() {
         });
       }
     },
-    [
-      monthId,
-      periodBonusState,
-      pointId,
-      selectedPart,
-      summaryActionState,
-    ],
+    [monthId, periodBonusState, pointId, selectedPart, summaryActionState],
   );
 
   const loadPayoutHistory = useCallback(
-    (request) => api.getPayoutHistory(buildPayoutHistoryRequest(request)),
+    (request, mode) => api.getPayoutHistory(buildPayoutHistoryRequest(request, mode)),
+    [api],
+  );
+
+  const loadDopBonusHistory = useCallback(
+    (request, mode) => api.getDopBonusHistory(buildDopBonusHistoryRequest(request, mode)),
     [api],
   );
 
@@ -1132,7 +1171,7 @@ export default function useStaffSchedulePage() {
   );
 
   const handleSaveSummaryAction = useCallback(
-    async ({ mode, request, value }) => {
+    async ({ mode, request, value, paymentDate, payment_date, comment }) => {
       await runMutation(async () => {
         if (
           !createStaffSchedulePolicy(accessRef.current).canEditSummaryAction(mode) ||
@@ -1143,6 +1182,11 @@ export default function useStaffSchedulePage() {
           throw new Error("Нет доступа к изменению значения");
         }
         let response = null;
+        const resolvedPaymentDate = payment_date ?? paymentDate;
+        const payoutExtra = {
+          ...(resolvedPaymentDate !== undefined ? { payment_date: resolvedPaymentDate } : {}),
+          ...(comment !== undefined ? { comment } : {}),
+        };
 
         if (mode === "price_p_h") {
           response = await api.saveUserPriceH({ ...request, price: value });
@@ -1153,11 +1197,19 @@ export default function useStaffSchedulePage() {
         }
 
         if (mode === "given_cart") {
-          response = await api.saveUserGiveCartPrice({ ...request, give_price: value });
+          response = await api.saveUserGiveCartPrice({
+            ...request,
+            give_price: value,
+            ...payoutExtra,
+          });
         }
 
         if (mode === "withheld") {
-          response = await api.saveUserWithheld({ ...request, withheld: value });
+          response = await api.saveUserWithheld({
+            ...request,
+            withheld: value,
+            ...payoutExtra,
+          });
         }
 
         if (mode === "my_bonus") {
@@ -1177,6 +1229,18 @@ export default function useStaffSchedulePage() {
           response = await api.saveDopBonus({ ...request, type: value });
         }
 
+        if (mode === "dop_bonus_user") {
+          response = await api.saveDopBonusUser({
+            point_id: request.point_id,
+            user_id: request.user_id,
+            smena_id: request.smena_id,
+            app_id: request.app_id,
+            part: request.part,
+            data: request.data ?? request.date,
+            type: value,
+          });
+        }
+
         if (response?.st === false || !response) {
           throw new Error(response?.text || "Не удалось сохранить значение");
         }
@@ -1189,59 +1253,39 @@ export default function useStaffSchedulePage() {
   );
 
   const handleChangeTeamBonusForUser = useCallback(
-    async (row) => {
-      if (!createStaffSchedulePolicy(accessRef.current).canEditSummaryAction("dop_bonus_user"))
+    (row) => {
+      if (
+        !createStaffSchedulePolicy(accessRef.current).canEditSummaryAction("dop_bonus_user") ||
+        !row?.id
+      ) {
         return;
+      }
+
+      const periodStartDate = getPartStartDate(monthId, selectedPart);
       const isGranted = Number(row?.dop_bonus ?? 0) > 0;
-      const nextType = isGranted ? 2 : 1;
-      const actionLabel = isGranted ? "Лишить" : "Выдать";
-      const employeeName = row?.user_name;
-      const accepted = await confirm({
-        title: isGranted ? "Предупреждение" : "Подтверждение",
-        tone: isGranted ? "danger" : "success",
-        confirmTone: isGranted ? "danger" : "success",
-        cancelLabel: "Отмена",
-        cancelTone: "danger",
-        message: isGranted
-          ? `Лишить командного бонуса ${employeeName || "этого сотрудника"}?`
-          : employeeName
-            ? `Выдать командный бонус сотруднику ${employeeName}?`
-            : "Выдать командный бонус этому сотруднику?",
-        confirmLabel: actionLabel,
+
+      summaryActionState.openReady({
+        mode: "dop_bonus_user",
+        request: {
+          point_id: pointId,
+          user_id: row.id,
+          smena_id: row.smena_id,
+          app_id: row.app_id,
+          part: selectedPart,
+          data: monthId,
+          date: periodStartDate,
+        },
+        data: {
+          ...buildSummaryActionHeaderData(row, "dop_bonus_user", periodStartDate),
+          value: isGranted ? 1 : 2,
+          options: [
+            { id: 1, name: "Выдать командный бонус" },
+            { id: 2, name: "Лишить командного бонуса" },
+          ],
+        },
       });
-
-      if (!accepted) {
-        return;
-      }
-
-      try {
-        await runMutation(async () => {
-          if (
-            !createStaffSchedulePolicy(accessRef.current).canEditSummaryAction("dop_bonus_user")
-          ) {
-            throw new Error("Нет доступа к командному бонусу");
-          }
-          const response = await api.saveDopBonusUser({
-            point_id: pointId,
-            user_id: row?.id,
-            smena_id: row?.smena_id,
-            app_id: row?.app_id,
-            part: selectedPart,
-            data: monthId,
-            type: nextType,
-          });
-
-          if (response?.st === false) {
-            throw new Error(response?.text || "Не удалось изменить командный бонус");
-          }
-
-          await handleReload();
-        });
-      } catch (requestError) {
-        setError(requestError?.message || "Не удалось изменить командный бонус");
-      }
     },
-    [api, confirm, handleReload, monthId, pointId, runMutation, selectedPart],
+    [monthId, pointId, selectedPart, summaryActionState],
   );
 
   const handleSaveSmenaModal = useCallback(
@@ -1473,6 +1517,7 @@ export default function useStaffSchedulePage() {
     handleEditMonthFinance,
     isArchiveMonth,
     loadPayoutHistory,
+    loadDopBonusHistory,
     ConfirmDialog,
     setAccess,
     setDevRoleKind,
@@ -1492,6 +1537,7 @@ export default function useStaffSchedulePage() {
     handleSaveDayModal,
     handleOpenMonthModal,
     handleNavigateMonthModal,
+    handleEmployeeManagementChanged,
     handleCloseMonthModal,
     handleSaveMonthModal,
     handleOpenCreateSmena,

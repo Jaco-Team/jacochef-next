@@ -14,6 +14,7 @@ test("only the latest graph request is applied", () => {
   const load = hook.slice(hook.indexOf("const loadGraph = useCallback"), hook.indexOf("[api, pickAccessMap]"));
   const stale = load.indexOf("generation !== graphRequestGeneration.current");
   assert.ok(stale > load.indexOf("await api.getGraph"));
-  assert.ok(stale < load.indexOf("setGraph(buildGraphState(response))"));
+  assert.ok(stale < load.indexOf("buildGraphState(response)"));
+  assert.ok(stale < load.indexOf("setGraph("));
   assert.match(load, /finally \{\s+if \(generation === graphRequestGeneration\.current\) \{\s+setIsGraphLoading\(false\);/);
 });

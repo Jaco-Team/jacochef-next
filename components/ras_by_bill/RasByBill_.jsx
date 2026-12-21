@@ -368,12 +368,17 @@ export default class RasByBill_ extends Component {
                                   }))
                                 }
                               >
-                                <ExpandMore />
+                                <ExpandMore
+                                  sx={{
+                                    transform: this.state.openSuppliers[item.item_id] ? "rotate(180deg)" : "none",
+                                    transition: "transform 150ms",
+                                  }}
+                                />
                               </JacoIconButton>
                               {item.name}
                             </TableCell>
                             <TableCell>
-                              {formatNumber(item.count_item)} {item.ei_name}
+                              {formatNumber(item.count_item, 3)} {item.ei_name}
                             </TableCell>
                             <TableCell>
                               {formatNumber(item.count_pf)} {item.ei_name_pf}
@@ -404,7 +409,7 @@ export default class RasByBill_ extends Component {
                                   >
                                     <TableCell sx={{ pl: 6 }}>{supplier.name}</TableCell>
                                     <TableCell>
-                                      {formatNumber(supplier.count_item)} {item.ei_name}
+                                      {formatNumber(supplier.count_item, 3)} {item.ei_name}
                                     </TableCell>
                                     <TableCell />
                                     <TableCell>{formatNumber(supplier.sum)}</TableCell>
@@ -430,7 +435,7 @@ export default class RasByBill_ extends Component {
                         <TableCell> Всего: </TableCell>
                         <TableCell> </TableCell>
                         <TableCell> </TableCell>
-                        <TableCell> {this.state.resItems.full_sum} </TableCell>
+                        <TableCell> {formatNumber(this.state.resItems.full_sum)} </TableCell>
                         <TableCell> </TableCell>
                       </TableRow>
                     </TableBody>

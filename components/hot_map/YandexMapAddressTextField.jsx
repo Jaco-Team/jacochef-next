@@ -15,6 +15,7 @@ import {
   Clear as ClearIcon,
   CheckCircle as CheckCircleIcon,
 } from "@mui/icons-material";
+import { getYandexMapsScriptUrl } from "@/src/helpers/utils/yandexMaps";
 
 const YandexMapAddressTextField = ({
   onAddressSelect,
@@ -40,17 +41,14 @@ const YandexMapAddressTextField = ({
 
   // Инициализация Яндекс Карт
   useEffect(() => {
-    if (!apiKey) {
-      console.error("API key is required for YandexMapAddressTextField");
-      return;
-    }
+    if (!apiKey) return;
 
     // Загружаем скрипт Яндекс Карт
     const scriptId = "yandex-maps-script";
     if (!document.getElementById(scriptId)) {
       const script = document.createElement("script");
       script.id = scriptId;
-      script.src = `https://api-maps.yandex.ru/2.1/?apikey=${apiKey}&lang=ru_RU&coordorder=longlat`;
+      script.src = getYandexMapsScriptUrl(apiKey, "longlat");
       script.onload = () => {
         if (window.ymaps) {
           window.ymaps.ready(() => {
@@ -111,14 +109,14 @@ const YandexMapAddressTextField = ({
 
   // Функция для получения подсказок через Яндекс Suggest
   const fetchSuggestions = async (query) => {
-    if (!query.trim() || query.length < 2) {
+    if (!apiKeySuggest || !query.trim() || query.length < 2) {
       setSuggestions([]);
       return;
     }
 
     try {
       const response = await fetch(
-        `https://suggest-maps.yandex.ru/v1/suggest?apikey=${apiKeySuggest}&text=${encodeURIComponent(query)}&lang=ru_RU&results=8`,
+        `https://suggest-maps.yandex.ru/v1/suggest?apikey=${encodeURIComponent(apiKeySuggest)}&text=${encodeURIComponent(query)}&lang=ru_RU&results=8`,
       );
 
       if (!response.ok) {
@@ -300,6 +298,8 @@ const YandexMapAddressTextField = ({
     }
   };
 
+  if (!apiKey) return <Alert severity="warning">Яндекс Карты не настроены</Alert>;
+
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
       {/* Поле поиска с автодополнением */}
@@ -318,7 +318,11 @@ const YandexMapAddressTextField = ({
           }}
           disabled={isLoading || !mapLoaded}
           variant="outlined"
-          helperText="Введите полный адрес или начните вводить для получения подсказок"
+          helperText={
+            apiKeySuggest
+              ? "Введите полный адрес или начните вводить для получения подсказок"
+              : "Введите полный адрес и нажмите Enter"
+          }
           slotProps={{
             input: {
               startAdornment: (

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Box } from "@mui/material";
 import { JacoAlert, JacoBackdropLoader, JacoSegmentedTabs } from "@/design-system/shared/ui";
 import AuthTab from "./AuthTab";
+import CartRankingTab from "./CartRankingTab";
 import PaymentsTab from "./PaymentsTab";
 import RecommendationsTab from "./RecommendationsTab";
 import RecommendationSettings from "./RecommendationSettings";
@@ -43,7 +44,7 @@ export default function SiteStepConversion() {
   const [recommendationView, setRecommendationView] = useState("report");
   const recommendationsActive = tab === "recommendations";
   const showSettings = recommendationsActive && recommendationView === "settings";
-  const showPeriod = !recommendationsActive || (recommendationView !== "settings" && recommendationView !== "cart");
+  const showPeriod = !recommendationsActive || !["settings", "cart", "ranking"].includes(recommendationView);
   const { date_start, date_end } = recommendationsActive && showPeriod ? buildPeriodRange(filters, "Europe/Samara") : {};
   const selects =
     tab === "payments"
@@ -158,10 +159,11 @@ export default function SiteStepConversion() {
           <JacoSegmentedTabs
             aria-label="Рекомендации сайта"
             size="compact"
-            sx={{ maxWidth: 620, mb: 2 }}
+            sx={{ maxWidth: 760, mb: 2 }}
             tabSx={{ px: { xs: 0.5, sm: 2 } }}
             items={[
               { id: "report", label: "Отчёт" },
+              { id: "ranking", label: "A/B/C/D корзины" },
               { id: "cart", label: "A/B корзины" },
               { id: "funnel", label: "Воронка" },
               { id: "settings", label: "Настройки выдачи" },
@@ -184,7 +186,8 @@ export default function SiteStepConversion() {
           />
         </Box>}
         {showSettings && <RecommendationSettings />}
-        {recommendationsActive && !showSettings ? (
+        {recommendationsActive && recommendationView === "ranking" && <CartRankingTab />}
+        {recommendationsActive && !showSettings && recommendationView !== "ranking" ? (
           <RecommendationsTab
             key={`${recommendationView}/${date_start}/${date_end}`}
             view={recommendationView}

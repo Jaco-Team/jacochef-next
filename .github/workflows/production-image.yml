@@ -89,6 +89,8 @@ jobs:
           build-args: |
             NEXT_PUBLIC_API_URL=${{ env.NEXT_PUBLIC_API_URL }}
             NEXT_PUBLIC_SMARTCAPTCHA_CLIENT_KEY=${{ env.NEXT_PUBLIC_SMARTCAPTCHA_CLIENT_KEY }}
+            NEXT_PUBLIC_YANDEX_MAPS_API_KEY=${{ env.NEXT_PUBLIC_YANDEX_MAPS_API_KEY }}
+            NEXT_PUBLIC_YANDEX_SUGGEST_API_KEY=${{ env.NEXT_PUBLIC_YANDEX_SUGGEST_API_KEY }}
             BUILD_SHA=${{ github.sha }}
           provenance: mode=min
           sbom: true

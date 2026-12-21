@@ -1,9 +1,10 @@
 import { Box, Checkbox as MuiCheckbox } from "@mui/material";
-import { uiColors, uiRadii } from "../tokens";
+import { uiColors, uiRadii, uiStateColors } from "../tokens";
 
 function EmptyIcon() {
   return (
     <Box
+      className="JacoCheckbox-icon"
       sx={{
         width: 24,
         height: 24,
@@ -18,6 +19,7 @@ function EmptyIcon() {
 function CheckedIcon() {
   return (
     <Box
+      className="JacoCheckbox-icon JacoCheckbox-icon--checked"
       sx={{
         width: 24,
         height: 24,
@@ -44,6 +46,7 @@ function CheckedIcon() {
 function IndeterminateIcon() {
   return (
     <Box
+      className="JacoCheckbox-icon JacoCheckbox-icon--indeterminate"
       sx={{
         width: 24,
         height: 24,
@@ -70,7 +73,31 @@ export default function JacoCheckbox({ sx, ...props }) {
       icon={<EmptyIcon />}
       checkedIcon={<CheckedIcon />}
       indeterminateIcon={<IndeterminateIcon />}
-      sx={{ width: 24, height: 24, p: 0, ...sx }}
+      sx={[
+        {
+          width: 24,
+          height: 24,
+          p: 0,
+          "&.Mui-disabled": {
+            color: uiStateColors.disabledText,
+            "& .JacoCheckbox-icon": {
+              borderColor: uiColors.border,
+              backgroundColor: uiStateColors.disabledSurface,
+            },
+            "& .JacoCheckbox-icon--checked, & .JacoCheckbox-icon--indeterminate": {
+              borderColor: uiColors.disabled,
+              backgroundColor: uiColors.disabled,
+            },
+            "& .JacoCheckbox-icon--checked::after": {
+              borderColor: uiStateColors.disabledText,
+            },
+            "& .JacoCheckbox-icon--indeterminate::after": {
+              backgroundColor: uiStateColors.disabledText,
+            },
+          },
+        },
+        ...(Array.isArray(sx) ? sx : [sx]),
+      ]}
       {...props}
     />
   );
