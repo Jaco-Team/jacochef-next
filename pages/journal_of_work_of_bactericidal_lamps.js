@@ -27,12 +27,27 @@ import { formatDateMin } from "@/src/helpers/ui/formatDate";
 import Lamps_Modal_Add_Active from "@/components/journal_of_work_of_bactericidal_lamps/Lamps_Modal_Add_Active";
 import Lamps_Modal_Add from "@/components/journal_of_work_of_bactericidal_lamps/Lamps_Modal_Add";
 import Lamps_Modal_Replace from "@/components/journal_of_work_of_bactericidal_lamps/Lamps_Modal_Replace";
+import isJournalId from "@/components/journal_of_work_of_bactericidal_lamps/isJournalId";
 import { Box, Paper, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
 import { JacoStatusChip } from "@/design-system/shared/ui";
 
 const INACTIVE_CELL_STYLE = { backgroundColor: "#F3F3F4", color: "#5F6368" };
+
+const EMPTY_JOURNAL = {
+  journalLoaded: false,
+  modalAddLamp: false,
+  modalAddActiveLamp: false,
+  modalReplaceLamp: false,
+  replaceLamp: null,
+  lampList: [],
+  restorableLamps: [],
+  lampListActive: [],
+  itemEdit: null,
+  lampEdit: null,
+  typeActive: null,
+};
 
 const isLampActive = (lamp) => Number(lamp?.is_active ?? 1) === 1;
 
@@ -50,6 +65,7 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
     this.lampsRequest = null;
     this.loadingLampsRequest = null;
     this.lampsContext = 0;
+    this.dialogContext = 0;
 
     this.state = {
       module: "journal_of_work_of_bactericidal_lamps",
@@ -68,17 +84,7 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
       err_status: true,
       err_text: "",
 
-      modalAddLamp: false,
-      modalAddActiveLamp: false,
-      modalReplaceLamp: false,
-      replaceLamp: null,
-      lampList: [],
-      restorableLamps: [],
-      lampListActive: [],
-      itemEdit: null,
-      lampEdit: null,
-
-      typeActive: null,
+      ...EMPTY_JOURNAL,
 
       date_start: formatDateMin(new Date()),
       date_end: formatDateMin(new Date()),
@@ -178,6 +184,7 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
 
     this.setState({
       point: data,
+      ...EMPTY_JOURNAL,
     });
 
     setTimeout(() => {
@@ -207,76 +214,73 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
       return;
 
     if (!res?.st || !Array.isArray(res.list) || !Array.isArray(res.active_lamp)) {
-      this.setState({
-        lampList: [],
-        lampListActive: [],
-        restorableLamps: [],
-      });
+      if (!this.state.modalAddLamp && !this.state.modalAddActiveLamp && !this.state.modalReplaceLamp) {
+        this.setState(EMPTY_JOURNAL);
+      }
       return this.showAlert(res?.text || "Не удалось загрузить журнал");
     }
     this.setState({
+      journalLoaded: true,
       lampList: res.list,
       lampListActive: res.active_lamp,
       restorableLamps: Array.isArray(res.restorable_lamps) ? res.restorable_lamps : [],
     });
   }
 
-  async add(data) {
-    data.point_id = this.state.point;
-
-    const res = await this.getData("add_lamp", data).catch(() => null);
-
+  async saveJournal(method, data, { error, close, success = "Успешно сохранено!" }) {
+    if (!this.state.journalLoaded || !isJournalId(this.state.point)) return;
+    const context = this.lampsContext;
+    const dialog = this.dialogContext;
+    const res = await this.getData(method, { ...data, point_id: this.state.point }).catch(() => null);
+    if (context !== this.lampsContext) return;
     if (!res?.st) {
-      return this.showAlert(res?.text || "Не удалось сохранить лампу");
+      return this.showAlert(res?.text || error);
     }
-    this.showAlert("Успешно сохранено!", true);
-    this.setState({
-      modalAddLamp: false,
-    });
-
+    if (dialog === this.dialogContext) {
+      this.showAlert(success, true);
+      this.setState(close);
+    }
     setTimeout(() => {
-      this.getLamps();
+      if (context === this.lampsContext) this.getLamps();
     }, 500);
   }
 
-  async addActive(data) {
-    data.point_id = this.state.point;
+  add(data) {
+    return this.saveJournal("add_lamp", data, {
+      error: "Не удалось сохранить лампу",
+      close: { modalAddLamp: false },
+    });
+  }
 
-    try {
-      const res = await this.getData("add_lamp_active", data);
+  addActive(data) {
+    return this.saveJournal("add_lamp_active", data, {
+      error: "Не удалось сохранить активацию",
+      close: { modalAddActiveLamp: false },
+    });
+  }
 
-      if (!res?.st) {
-        return this.showAlert(res?.text || "Не удалось сохранить активацию");
-      }
-      this.showAlert("Успешно сохранено!", true);
-      this.setState({
-        modalAddActiveLamp: false,
-      });
-
-      setTimeout(() => {
-        this.getLamps();
-      }, 500);
-    } catch {
-      return this.showAlert("Не удалось сохранить активацию");
-    }
+  openDialog(fields) {
+    this.dialogContext += 1;
+    this.setState(fields);
   }
 
   openModalAddLamp() {
-    this.setState({
+    this.openDialog({
       modalAddLamp: true,
       lampEdit: null,
     });
   }
 
   editLamp(item) {
-    this.setState({
+    if (!isLampActive(item) || !isJournalId(item?.id)) return;
+    this.openDialog({
       modalAddLamp: true,
       lampEdit: item,
     });
   }
 
   openModalAddActiveLamp(item, typeActive) {
-    this.setState({
+    this.openDialog({
       modalAddActiveLamp: true,
       itemEdit: item,
       typeActive,
@@ -284,16 +288,10 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
   }
 
   editActiveLamp(item, typeActive) {
-    const name =
-      this.state.lampList.find((lamp) => parseInt(lamp.id) === parseInt(item.lamp_id))?.name ?? "";
+    const lamp = this.state.lampList.find((lamp) => String(lamp.id) === String(item.lamp_id));
+    if (!lamp || !isJournalId(item.id)) return;
 
-    item.name = name;
-
-    this.setState({
-      modalAddActiveLamp: true,
-      itemEdit: item,
-      typeActive,
-    });
+    this.openModalAddActiveLamp({ ...item, name: lamp.name, is_active: lamp.is_active }, typeActive);
   }
 
   async download() {
@@ -342,53 +340,27 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
     });
   }
 
-  async changeLamp(data) {
-    data.point_id = this.state.point;
-
-    const res = await this.getData("changeLamp", data).catch(() => null);
-
-    if (res?.st) {
-      this.showAlert("Успешно сохранено!", true);
-      this.setState({
-        modalAddActiveLamp: false,
-        modalReplaceLamp: false,
-        replaceLamp: null,
-      });
-
-      setTimeout(() => {
-        this.getLamps();
-      }, 500);
-    } else {
-      this.showAlert(res?.text || "Не удалось заменить лампу");
-    }
+  changeLamp(data) {
+    return this.saveJournal("changeLamp", data, {
+      error: "Не удалось заменить лампу",
+      close: { modalAddActiveLamp: false, modalReplaceLamp: false },
+    });
   }
 
   openReplaceLamp(lamp) {
-    this.setState({
+    this.openDialog({
       modalAddLamp: false,
-      lampEdit: null,
       modalReplaceLamp: true,
       replaceLamp: lamp,
     });
   }
 
-  async restoreLamp(lamp) {
-    const res = await this.getData("restore_lamp", {
-      lamp_id: lamp?.id,
-      point_id: this.state.point,
-    }).catch(() => null);
-
-    if (!res?.st) {
-      return this.showAlert(res?.text || "Не удалось вернуть лампу");
-    }
-    this.showAlert("Лампа возвращена в журнал", true);
-    this.setState({
-      modalAddLamp: false,
+  restoreLamp(lamp) {
+    return this.saveJournal("restore_lamp", { lamp_id: lamp.id }, {
+      error: "Не удалось вернуть лампу",
+      success: "Лампа возвращена в журнал",
+      close: { modalAddLamp: false },
     });
-
-    setTimeout(() => {
-      this.getLamps();
-    }, 500);
   }
 
   canAccess(key) {
@@ -419,17 +391,18 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
           open={this.state.modalAddLamp}
           add={this.add.bind(this)}
           showAlert={this.showAlert.bind(this)}
-          onClose={() => this.setState({ modalAddLamp: false, lampEdit: null })}
+          onClose={() => this.setState({ modalAddLamp: false })}
           fullScreen={this.state.fullScreen}
           lampEdit={this.state.lampEdit}
           activeLamps={this.state.lampList.filter(isLampActive)}
           restorableLamps={this.state.restorableLamps}
+          onEdit={this.editLamp.bind(this)}
           onReplace={this.openReplaceLamp.bind(this)}
           onRestore={this.restoreLamp.bind(this)}
         />
         <Lamps_Modal_Replace
           open={this.state.modalReplaceLamp}
-          onClose={() => this.setState({ modalReplaceLamp: false, replaceLamp: null })}
+          onClose={() => this.setState({ modalReplaceLamp: false })}
           lamp={this.state.replaceLamp}
           canEditPastDate={this.canAccess("lamp_past_date")}
           replace={this.changeLamp.bind(this)}
@@ -437,13 +410,11 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
           showAlert={this.showAlert.bind(this)}
         />
         <Lamps_Modal_Add_Active
+          key={this.state.point}
           open={this.state.modalAddActiveLamp}
           add={this.addActive.bind(this)}
-          onClose={() =>
-            this.setState({ modalAddActiveLamp: false, itemEdit: null, typeActive: null })
-          }
+          onClose={() => this.setState({ modalAddActiveLamp: false })}
           fullScreen={this.state.fullScreen}
-          lampList={this.state.lampList}
           itemEdit={this.state.itemEdit}
           changeLamp={this.changeLamp.bind(this)}
           typeActive={this.state.typeActive}
@@ -559,6 +530,7 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
                 variant="outlined"
                 color="inherit"
                 startIcon={<AddIcon />}
+                disabled={!this.state.journalLoaded}
                 onClick={this.openModalAddLamp.bind(this)}
               >
                 Новая лампа
@@ -617,11 +589,11 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
                         colSpan={3}
                         style={{
                           textAlign: "center",
-                          cursor: "pointer",
-                          color: "red",
-                          ...(isLampActive(item) ? {} : { backgroundColor: INACTIVE_CELL_STYLE.backgroundColor }),
+                          ...(isLampActive(item)
+                            ? { cursor: "pointer", color: "red" }
+                            : INACTIVE_CELL_STYLE),
                         }}
-                        onClick={this.editLamp.bind(this, item)}
+                        onClick={isLampActive(item) ? this.editLamp.bind(this, item) : undefined}
                       >
                         Модель: {item.name}
                       </TableCell>
@@ -660,6 +632,7 @@ class Journal_of_work_of_bactericidal_lamps_ extends React.Component {
                             gap: 1,
                           }}
                         >
+                          {item.number != null && <Typography variant="body2">№{item.number}</Typography>}
                           <JacoStatusChip
                             label={lampStatus(item)}
                             tone={isLampActive(item) ? "success" : "neutral"}

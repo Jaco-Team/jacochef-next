@@ -292,6 +292,7 @@ test("LMP-P04 валидный пустой журнал удаляет стро
   expect(screen.queryByRole("cell", { name: "2026-11-11" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Добавить активацию" })).not.toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "Отработано часов" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Новая лампа" })).toBeEnabled();
 });
 
 test("LMP-P05 бизнес-ошибка обновления видна, а следующий успешный запрос восстанавливает журнал", async () => {
@@ -337,6 +338,7 @@ test("LMP-P06 индикатор остаётся видимым, пока пе�
     await advance(500);
     await settleUntil(() => requests.some((request) => request.method === "get_lamps"));
     await advance(1000);
+    expect(screen.getByRole("button", { name: "Новая лампа" })).toBeDisabled();
     try {
       expect(
         screen.queryByRole("progressbar"),
@@ -446,7 +448,8 @@ test.each(
         await journalResponses(2);
         await advance(1000);
         expect(screen.getByRole("progressbar")).toBeVisible();
-        expect(screen.getByText(modelName(points[0]))).toBeVisible();
+        expect(screen.queryByText(modelName(points[0]))).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Новая лампа" })).toBeDisabled();
         expect(screen.queryByText("Модель: Устаревший журнал")).not.toBeInTheDocument();
         expect(screen.queryByRole("alert")).not.toBeInTheDocument();
         latest.resolve();
@@ -558,7 +561,11 @@ test.each(["успех", "бизнес-ошибка"])(
       await journalResponses(2);
       expect(requests.filter((request) => request.method === "get_lamps")).toHaveLength(2);
       expect(screen.getByRole("combobox")).toHaveTextContent(points[1].name);
-      expect(screen.getByText(modelName(points[0]))).toBeVisible();
+      expect(screen.queryByText(modelName(points[0]))).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Заменить" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Изменить" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("cell", { name: "22:30" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Новая лампа" })).toBeDisabled();
       expect(screen.queryByText("Модель: Устаревший журнал")).not.toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       await advance(500);
@@ -752,6 +759,7 @@ test("LMP-P08 после отказа смены кафе не показыва�
   await settleUntil(() => screen.queryByRole("alert"));
   expect(screen.getByRole("alert")).toHaveTextContent("Не удалось загрузить журнал");
   expect(screen.getByRole("combobox")).toHaveTextContent(points[1].name);
+  expect(screen.getByRole("button", { name: "Новая лампа" })).toBeDisabled();
   expect(
     screen.queryByText(modelName(points[0])),
     "Остались лампы предыдущего кафе",
@@ -896,6 +904,185 @@ test.each(["HTTP 500", "обрыв сети"])(
     expect(requests.filter((request) => request.method === "add_lamp_active")).toHaveLength(1);
   },
 );
+
+function serveLampActions(data) {
+  server.use(
+    http.post(`${baseUrl}/get_lamps`, async ({ request }) => {
+      await requestData(request);
+      return HttpResponse.json({ data });
+    }),
+    ...["add_lamp", "changeLamp", "restore_lamp"].map((method) =>
+      http.post(`${baseUrl}/${method}`, async ({ request }) => {
+        await requestData(request);
+        return HttpResponse.json({ data: { st: true } });
+      }),
+    ),
+  );
+}
+
+function journalWrites() {
+  return requests.filter(({ method }) => !["get_lamps", "get_all"].includes(method));
+}
+
+test.each(["модель", "Изменить", "список ламп"])(
+  "LMP-P49 вход через «%s» редактирует вторую лампу без добавления и замены",
+  async (source) => {
+    const data = twoLampJournal();
+    data.list[1].number = 2;
+    serveLampActions(data);
+    await openPage();
+    const header = screen.getByText("№2").closest("th");
+    if (source === "список ламп") {
+      await openLampForm("new");
+      fillNewLamp();
+      const dialog = within(screen.getByRole("dialog", { name: "Новая лампа" }));
+      fireEvent.click(dialog.getAllByRole("button", { name: "Изменить" })[1]);
+    } else if (source === "Изменить") {
+      fireEvent.click(within(header).getByRole("button", { name: "Изменить" }));
+    } else {
+      fireEvent.click(screen.getByText(modelName(points[1])));
+    }
+    await advance(250);
+    const edit = within(screen.getByRole("dialog", { name: "Редактирование лампы" }));
+    expect(edit.queryByRole("button", { name: "Заменить" })).not.toBeInTheDocument();
+    expect(edit.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(edit.getByRole("textbox", { name: "Модель" })).toHaveValue("РБ-18-Я-ФП");
+    expect(edit.getByRole("textbox", { name: "Где размещена" })).toHaveValue("кухня");
+    fireEvent.change(edit.getByRole("textbox", { name: "Порядковый номер" }), {
+      target: { value: "5" },
+    });
+    fireEvent.click(edit.getByRole("button", { name: "Сохранить" }));
+    await settleUntil(() => screen.queryByText("Успешно сохранено!"));
+    expect(screen.queryByText("Это замена старой лампы?")).not.toBeInTheDocument();
+    expect(edit.getByRole("button", { name: "Сохранить", hidden: true })).toBeDisabled();
+    await advance(1000);
+    await journalResponses(2);
+    expect(journalWrites()).toEqual([{
+      module: moduleName,
+      method: "add_lamp",
+      data: { id: 21, number: "5", name: "РБ-18-Я-ФП", resource: 8000, place: "кухня", point_id: 6 },
+    }]);
+  },
+);
+
+test("LMP-P50 замена из шапки требует явного подтверждения и передаёт ID выбранной лампы с датой", async () => {
+  serveLampActions(twoLampJournal());
+  await openPage();
+  fireEvent.click(screen.getAllByRole("button", { name: "Заменить" })[1]);
+  await advance(250);
+  const dialog = within(screen.getByRole("dialog", { name: "Замена лампы" }));
+  expect(dialog.getByText("РБ-18-Я-ФП")).toBeVisible();
+  expect(journalWrites()).toEqual([]);
+  fireEvent.click(dialog.getByRole("button", { name: "Заменить лампу" }));
+  await settleUntil(() => screen.queryByText("Успешно сохранено!"));
+  await advance(1000);
+  await journalResponses(2);
+  expect(journalWrites()).toEqual([{
+    module: moduleName,
+    method: "changeLamp",
+    data: { lamp_id: 21, point_id: 6, date: "2026-11-30" },
+  }]);
+});
+
+test("LMP-P51 у заменённой лампы доступны только исправления старой записи", async () => {
+  const data = twoLampJournal();
+  data.list[0].is_active = 0;
+  data.list[0].removed_at = "2026-11-29 12:00:00";
+  serveLampActions(data);
+  await openPage();
+  expect(screen.getAllByRole("button", { name: "Изменить" })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Заменить" })).toHaveLength(1);
+  fireEvent.click(screen.getByText(modelName(points[0])));
+  await advance(250);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await openActivation();
+  expect(screen.queryByRole("button", { name: "Замена лампы" })).not.toBeInTheDocument();
+  await confirmSave();
+  await settleUntil(() => screen.queryByText("Успешно сохранено!"));
+  expect(journalWrites()).toMatchObject([
+    { method: "add_lamp_active", data: { id: 158, lamp_id: 1, point_id: 6 } },
+  ]);
+});
+
+test("LMP-P52 завершение сохранения на предыдущей точке не закрывает форму другой точки", async () => {
+  const pending = deferred();
+  server.use(
+    http.post(`${baseUrl}/add_lamp`, async ({ request }) => {
+      await requestData(request);
+      await pending.promise;
+      return HttpResponse.json({ data: { st: true } });
+    }),
+  );
+  await openPage();
+  try {
+    await openLampForm("edit", points[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await settleUntil(() => journalWrites().length === 1);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", code: "Escape" });
+    await advance(500);
+    await selectPoint(points[1]);
+    await journalResponses(2);
+    await openLampForm("edit", points[1]);
+    pending.resolve();
+    await settleUntil(() => responses.includes(`${baseUrl}/add_lamp`));
+    await advance(1000);
+    expect(screen.getByRole("dialog", { name: "Редактирование лампы" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Модель" })).toHaveValue("РБ-18-Я-ФП");
+    expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled();
+    expect(screen.queryByText("Успешно сохранено!")).not.toBeInTheDocument();
+    expect(journalWrites()).toMatchObject([{ method: "add_lamp", data: { id: 1, point_id: 6 } }]);
+    expect(requests.filter(({ method }) => method === "get_lamps")).toHaveLength(2);
+  } finally {
+    pending.resolve();
+  }
+});
+
+test.each(["успех", "ошибка"])("LMP-P53 поздний ответ не закрывает черновик другой лампы той же точки (обновление — %s)", async (outcome) => {
+  const pending = deferred();
+  serveLampActions(twoLampJournal());
+  server.use(
+    http.post(`${baseUrl}/add_lamp`, async ({ request }) => {
+      await requestData(request);
+      await pending.promise;
+      return HttpResponse.json({ data: { st: true } });
+    }),
+  );
+  await openPage();
+  try {
+    await openLampForm("edit", points[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await settleUntil(() => journalWrites().length === 1);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", code: "Escape" });
+    await advance(500);
+    await openLampForm("edit", points[1]);
+    fireEvent.change(screen.getByRole("textbox", { name: "Модель" }), {
+      target: { value: "Черновик второй лампы" },
+    });
+    if (outcome === "ошибка") {
+      server.use(
+        http.post(`${baseUrl}/get_lamps`, async ({ request }) => {
+          await requestData(request);
+          return HttpResponse.json({ data: { st: false, text: "Не удалось обновить журнал" } });
+        }),
+      );
+    }
+    pending.resolve();
+    await settleUntil(() => responses.includes(`${baseUrl}/add_lamp`));
+    await advance(1000);
+    await journalResponses(2);
+    expect(screen.queryByText("Успешно сохранено!")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Редактирование лампы" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Модель" })).toHaveValue("Черновик второй лампы");
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await settleUntil(() => responses.filter((url) => url === `${baseUrl}/add_lamp`).length === 2);
+    expect(journalWrites()).toMatchObject([
+      { method: "add_lamp", data: { id: 1, point_id: 6 } },
+      { method: "add_lamp", data: { id: 21, point_id: 6, name: "Черновик второй лампы" } },
+    ]);
+  } finally {
+    pending.resolve();
+  }
+});
 
 test("LMP-P14 после успешного редактирования лампы добавление открывает пустую новую форму", async () => {
   let savedName = "ОУФ6-08";
@@ -1158,7 +1345,7 @@ test("LMP-P45 закрытие и новая форма не снимают бл
     await openLampForm("edit", points[0]);
     fireEvent.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
     await settleUntil(() => requests.some((request) => request.method === "add_lamp"));
-    fireEvent.keyDown(screen.getByRole("dialog", { name: "Добавление", exact: true }), {
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Редактирование лампы", exact: true }), {
       key: "Escape",
       code: "Escape",
     });
@@ -1299,7 +1486,7 @@ test.each(["new", "edit"])(
     await advance(1000);
     await settleUntil(() => responses.filter((url) => url === `${baseUrl}/get_lamps`).length === 3);
     expect(
-      screen.queryByRole("dialog", { name: "Добавление", exact: true }),
+      screen.queryByRole("dialog", { name: mode === "new" ? "Новая лампа" : "Редактирование лампы" }),
     ).not.toBeInTheDocument();
     expect(requests.filter((request) => request.method === "add_lamp")).toHaveLength(1);
   },
@@ -1327,7 +1514,9 @@ test.each(["new", "edit"])(
     fireEvent.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
     await settleUntil(() => screen.queryByText("Не все поля заполнены"));
     expect(screen.getByText("Не все поля заполнены")).toBeVisible();
-    expect(screen.getByRole("dialog", { name: "Добавление", exact: true })).toBeVisible();
+    expect(
+      screen.getByRole("dialog", { name: mode === "new" ? "Новая лампа" : "Редактирование лампы" }),
+    ).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Модель", exact: true })).toHaveValue(
       mode === "new" ? "ОБН-05 Я ФП" : "РБ-18-Я-ФП",
     );
@@ -1860,6 +2049,31 @@ test("LMP-P24 добавление активации второго столб�
   await settleUntil(() => responses.filter((url) => url === `${baseUrl}/get_lamps`).length === 2);
 });
 
+test("LMP-P54 повторное открытие новой активации той же лампы очищает время до обновления журнала", async () => {
+  desktopPickers();
+  await openPage();
+  fireEvent.click(screen.getByRole("button", { name: "Добавить активацию" }));
+  await advance(250);
+  await chooseNewActivationTime(0, 10);
+  fireEvent.click(screen.getByRole("button", { name: "Добавить" }));
+  await advance(250);
+  const confirm = screen.getByRole("dialog", { name: "Требуется подтверждение" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "ОК" }));
+  await settleUntil(() => screen.queryByText("Успешно сохранено!"));
+  await advance(300);
+  expect(requests.filter(({ method }) => method === "get_lamps")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Добавить активацию" }));
+  await advance(250);
+  await journalResponses(2);
+  for (const name of ["Время начала работы", "Время окончания работы"]) {
+    const field = within(screen.getByRole("group", { name }));
+    expect(field.getByRole("spinbutton", { name: "Hours" })).not.toHaveAttribute("aria-valuenow");
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Добавить" }));
+  await settleUntil(() => screen.queryByText("Выберите оба времени!"));
+  expect(journalWrites()).toHaveLength(1);
+});
+
 test("LAM-D16 после полного закрытия успешно сохранённой активации новая лампа принимает прежнее начало и окончание через час", async () => {
   desktopPickers();
   const data = twoLampJournal(true);
@@ -2104,7 +2318,9 @@ test.each(["new", "edit"])(
     await settleUntil(() => screen.queryByText(duplicateMessage, { exact: true }));
     await settleUntil(() => !save.disabled);
     expect(screen.getByRole("alert", { hidden: true })).toHaveTextContent(duplicateMessage);
-    expect(screen.getByRole("dialog", { name: "Добавление", exact: true })).toBeVisible();
+    expect(
+      screen.getByRole("dialog", { name: mode === "new" ? "Новая лампа" : "Редактирование лампы" }),
+    ).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Порядковый номер" })).toHaveValue("2");
     expect(screen.getByRole("textbox", { name: "Модель", exact: true })).toHaveValue(expected.name);
     expect(screen.getByRole("spinbutton", { name: "Ресурс (часов)" })).toHaveValue(9000);
@@ -2224,7 +2440,7 @@ test("LMP-P28 отмена редактирования лампы сбрасы�
   fireEvent.change(screen.getByRole("textbox", { name: "Модель", exact: true }), {
     target: { value: "Несохранённая модель" },
   });
-  fireEvent.keyDown(screen.getByRole("dialog", { name: "Добавление", exact: true }), {
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Редактирование лампы", exact: true }), {
     key: "Escape",
     code: "Escape",
   });

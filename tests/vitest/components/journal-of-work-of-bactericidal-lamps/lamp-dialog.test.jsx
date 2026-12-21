@@ -71,6 +71,18 @@ test("LAM-L02 editing submits the opened lamp identity and changed placement", a
   });
 });
 
+test.each(["", 0, "0", null, undefined, "6a", true, [6], 2147483648].map((id) => [id]))(
+  "LAM-L11 an edit with invalid ID %s cannot submit a new lamp",
+  (id) => {
+    const { props } = openLamp(lamp({ id }));
+    expect(screen.getByRole("dialog", { name: "Редактирование лампы" })).toBeVisible();
+    const save = screen.getByRole("button", { name: "Сохранить" });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(props.add).not.toHaveBeenCalled();
+  },
+);
+
 test("LAM-L03 cancelling an edited lamp clears its draft before opening creation", async () => {
   const { props, rerender } = openLamp(lamp());
   const user = userEvent.setup();

@@ -16,6 +16,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 
 import { JacoDatePicker } from "@/design-system/shared/ui";
+import isJournalId from "./isJournalId";
 
 export default function Lamps_Modal_Replace({
   open,
@@ -35,14 +36,27 @@ export default function Lamps_Modal_Replace({
   }, [open, lamp]);
 
   const today = dayjs().startOf("day");
-  const minDate = canEditPastDate ? undefined : today.subtract(1, "day");
+  const accessMinDate = canEditPastDate ? undefined : today.subtract(1, "day");
+  const installationDay = typeof lamp?.installed_at === "string" ? lamp.installed_at.slice(0, 10) : "";
+  const installed = dayjs(installationDay);
+  const installedAt = installed.isValid() && installed.format("YYYY-MM-DD") === installationDay
+    ? installed
+    : null;
+  const minDate =
+    installedAt && (!accessMinDate || installedAt.isAfter(accessMinDate))
+      ? installedAt
+      : accessMinDate;
   const dateLabel = date?.isValid?.() ? date.format("DD.MM") : "даты замены";
 
   const handleReplace = useCallback(async () => {
-    if (savingRef.current || !lamp) return;
+    if (!open || savingRef.current || !isJournalId(lamp?.id)) return;
 
     if (!date || !date.isValid()) {
       showAlert?.("Укажите корректную дату замены");
+      return;
+    }
+    if (installedAt && date.isBefore(installedAt, "day")) {
+      showAlert?.("Дата замены не может быть раньше даты установки");
       return;
     }
 
@@ -56,7 +70,7 @@ export default function Lamps_Modal_Replace({
       savingRef.current = false;
       setIsSaving(false);
     }
-  }, [date, lamp, replace, showAlert]);
+  }, [date, installedAt, lamp, open, replace, showAlert]);
 
   return (
     <Dialog
@@ -162,7 +176,7 @@ export default function Lamps_Modal_Replace({
         <Button
           variant="contained"
           color="warning"
-          disabled={isSaving || !lamp}
+          disabled={!open || isSaving || !isJournalId(lamp?.id)}
           onClick={handleReplace}
         >
           Заменить лампу

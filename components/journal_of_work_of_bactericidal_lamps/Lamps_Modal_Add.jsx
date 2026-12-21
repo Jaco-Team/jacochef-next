@@ -15,9 +15,9 @@ import Grid from "@mui/material/Grid";
 import CloseIcon from "@mui/icons-material/Close";
 import { MyTextInput } from "@/ui/Forms";
 import { JacoCheckboxField } from "@/design-system/shared/ui";
+import isJournalId from "./isJournalId";
 
 const EMPTY_STATE = {
-  active_id: "",
   number: "",
   name: "",
   resource: "",
@@ -34,14 +34,17 @@ export default function Lamps_Modal_Add(props) {
     showAlert,
     activeLamps = [],
     restorableLamps = [],
+    onEdit,
     onReplace,
     onRestore,
   } = props;
 
   const [form, setForm] = useState(EMPTY_STATE);
   const [isExtraConfirmed, setIsExtraConfirmed] = useState(false);
-  const isNew = !lampEdit;
+  const isNew = lampEdit == null;
+  const lampId = isNew ? "" : lampEdit.id;
   const needsExtraConfirm = isNew && activeLamps.length > 0;
+  const canSave = open && (isNew ? !needsExtraConfirm || isExtraConfirmed : isJournalId(lampId));
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
 
@@ -56,7 +59,6 @@ export default function Lamps_Modal_Add(props) {
     }
 
     setForm({
-      active_id: lampEdit?.id ?? "",
       number: lampEdit?.number ?? "",
       name: lampEdit?.name ?? "",
       resource: lampEdit?.resource ?? "",
@@ -71,32 +73,29 @@ export default function Lamps_Modal_Add(props) {
     }));
   }, []);
 
-  const handleAdd = useCallback(async () => {
-    if (savingRef.current) return;
+  const runAction = async (action, errorMessage) => {
+    if (!open || savingRef.current) return;
 
     savingRef.current = true;
     setIsSaving(true);
     try {
-      await add({
-        id: form.active_id,
-        number: form.number,
-        name: form.name,
-        resource: form.resource,
-        place: form.place,
-      });
+      await action();
     } catch {
-      showAlert?.("Не удалось сохранить лампу");
+      showAlert?.(errorMessage);
     } finally {
       savingRef.current = false;
       setIsSaving(false);
     }
-  }, [add, form, showAlert]);
+  };
 
-  const handleClose = useCallback(() => {
-    setForm(EMPTY_STATE);
-    setIsExtraConfirmed(false);
-    onClose();
-  }, [onClose]);
+  const handleAdd = () => {
+    if (!canSave) return;
+    return runAction(() => add({ id: lampId, ...form }), "Не удалось сохранить лампу");
+  };
+
+  const selectLamp = (action, lamp) => {
+    if (open && !savingRef.current) action?.(lamp);
+  };
 
   const lampLabel = (lamp) =>
     [`№${lamp?.number ?? ""}`, lamp?.place, lamp?.name].filter(Boolean).join(" · ");
@@ -104,15 +103,15 @@ export default function Lamps_Modal_Add(props) {
   return (
     <Dialog
       open={open}
-      onClose={handleClose}
+      onClose={onClose}
       fullScreen={fullScreen}
       fullWidth
       maxWidth="md"
     >
       <DialogTitle>
-        <Typography variant="h6">Добавление</Typography>
+        {isNew ? "Новая лампа" : "Редактирование лампы"}
         <IconButton
-          onClick={handleClose}
+          onClick={onClose}
           style={{ cursor: "pointer", position: "absolute", top: 0, right: 0, padding: 20 }}
         >
           <CloseIcon />
@@ -156,14 +155,28 @@ export default function Lamps_Modal_Add(props) {
                 }}
               >
                 <Typography variant="body2">{lampLabel(lamp)}</Typography>
-                <Button
-                  variant="outlined"
-                  color="warning"
-                  size="small"
-                  onClick={() => onReplace?.(lamp)}
-                >
-                  Заменить
-                </Button>
+                <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 1 }}>
+                  {onEdit && (
+                    <Button
+                      variant="outlined"
+                      color="inherit"
+                      size="small"
+                      disabled={!open || isSaving || !isJournalId(lamp.id)}
+                      onClick={() => selectLamp(onEdit, lamp)}
+                    >
+                      Изменить
+                    </Button>
+                  )}
+                  <Button
+                    variant="outlined"
+                    color="warning"
+                    size="small"
+                    disabled={!open || isSaving || !isJournalId(lamp.id)}
+                    onClick={() => selectLamp(onReplace, lamp)}
+                  >
+                    Заменить
+                  </Button>
+                </Box>
               </Box>
             ))}
             {restorableLamps.map((lamp) => (
@@ -186,7 +199,8 @@ export default function Lamps_Modal_Add(props) {
                   variant="outlined"
                   color="inherit"
                   size="small"
-                  onClick={() => onRestore?.(lamp)}
+                  disabled={!open || isSaving || !isJournalId(lamp.id)}
+                  onClick={() => runAction(() => onRestore?.(lamp), "Не удалось вернуть лампу")}
                 >
                   Вернуть в журнал
                 </Button>
@@ -247,7 +261,7 @@ export default function Lamps_Modal_Add(props) {
         <Button
           variant="contained"
           onClick={handleAdd}
-          disabled={isSaving || (needsExtraConfirm && !isExtraConfirmed)}
+          disabled={isSaving || !canSave}
         >
           Сохранить
         </Button>
