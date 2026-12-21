@@ -25,6 +25,7 @@ import DashboardHoursHeatmap from "./DashboardHoursHeatmap";
 import DashboardKpiCards from "./DashboardKpiCards";
 import DashboardOrderCompositionBlock from "./DashboardOrderCompositionBlock";
 import DashboardSalesTable from "./DashboardSalesTable";
+import DashboardTrafficFunnelBlock from "./DashboardTrafficFunnelBlock";
 import DashboardTrendChart, { TrendLegend } from "./DashboardTrendChart";
 import {
   formatAccountNumber,
@@ -112,6 +113,28 @@ const GRANULARITY_OPTIONS = [
 
 const emptyBlock = { data: null, loading: false, error: "" };
 
+function resolveClientTab(itemOrKey) {
+  if (!itemOrKey) return null;
+  const rawKey = typeof itemOrKey === "string" ? itemOrKey : itemOrKey.key;
+  const key = String(rawKey ?? "")
+    .trim()
+    .toLowerCase();
+  if (key === "accounts" || key === "all") return "accounts";
+  if (key === "active" || key === "active_clients") return "active";
+  if (key === "new" || key === "new_clients") return "new";
+  if (key === "churned" || key === "lost" || key === "gone") return "churned";
+
+  const rawTitle = typeof itemOrKey === "string" ? itemOrKey : itemOrKey.title;
+  const title = String(rawTitle ?? "")
+    .trim()
+    .toLowerCase();
+  if (title === "аккаунты") return "accounts";
+  if (title === "активные") return "active";
+  if (title === "новые") return "new";
+  if (title === "ушедшие") return "churned";
+  return null;
+}
+
 function defaultPeriod() {
   const end = dayjs().subtract(1, "day");
   return { start: end.startOf("month").format("YYYY-MM-DD"), end: end.format("YYYY-MM-DD") };
@@ -166,10 +189,15 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
   const [granularity, setGranularity] = useState(GRANULARITY_AUTO);
   const [overview, setOverview] = useState(emptyBlock);
   const [clients, setClients] = useState(emptyBlock);
+  const [selectedClientTab, setSelectedClientTab] = useState(null);
+  const [clientDetails, setClientDetails] = useState({});
   const [sales, setSales] = useState(emptyBlock);
   const [hours, setHours] = useState(emptyBlock);
+  const [traffic, setTraffic] = useState(emptyBlock);
   const requestId = useRef(0);
   const overviewRequestId = useRef(0);
+  const clientDetailRequestIds = useRef({});
+  const selectedClientTabRef = useRef(null);
   const granularityRef = useRef(GRANULARITY_AUTO);
   const lastQuery = useRef(null);
   const loadedOnce = useRef(false);
@@ -180,6 +208,56 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
         ? payload
         : { ...payload, granularity: granularityRef.current },
     [],
+  );
+
+  const loadClientDetail = useCallback((tab, payloadOverride) => {
+    const query = payloadOverride ?? lastQuery.current;
+    if (!query || !tab) return;
+
+    const reqId = (clientDetailRequestIds.current[tab] ?? 0) + 1;
+    clientDetailRequestIds.current[tab] = reqId;
+
+    setClientDetails((prev) => ({
+      ...prev,
+      [tab]: { ...(prev[tab] ?? emptyBlock), loading: true, error: "" },
+    }));
+
+    requestBlock("get_dashboard_clients_detail", { ...query, tab })
+      .then((data) => {
+        if (clientDetailRequestIds.current[tab] !== reqId) return;
+        setClientDetails((prev) => ({
+          ...prev,
+          [tab]: { data, loading: false, error: "" },
+        }));
+      })
+      .catch((error) => {
+        if (clientDetailRequestIds.current[tab] !== reqId) return;
+        setClientDetails((prev) => ({
+          ...prev,
+          [tab]: { data: null, loading: false, error: error.message },
+        }));
+      });
+  }, []);
+
+  const handleSelectClientTab = useCallback(
+    (tabOrItem) => {
+      const tab = resolveClientTab(tabOrItem);
+      if (!tab) return;
+
+      if (selectedClientTab === tab) {
+        selectedClientTabRef.current = null;
+        setSelectedClientTab(null);
+        return;
+      }
+
+      selectedClientTabRef.current = tab;
+      setSelectedClientTab(tab);
+
+      if (!clientDetails[tab]?.data && !clientDetails[tab]?.loading) {
+        loadClientDetail(tab);
+      }
+    },
+    [selectedClientTab, clientDetails, loadClientDetail],
   );
 
   const load = useCallback(
@@ -210,6 +288,11 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
       lastQuery.current = payload;
       const overviewId = ++overviewRequestId.current;
 
+      Object.keys(clientDetailRequestIds.current).forEach((key) => {
+        clientDetailRequestIds.current[key] += 1;
+      });
+      setClientDetails({});
+
       const run = (method, setBlock, body, isActual) => {
         setBlock((prev) => ({ ...prev, loading: true, error: "" }));
         requestBlock(method, body)
@@ -236,8 +319,13 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
       run("get_dashboard_clients", setClients, payload, isCurrent);
       run("get_dashboard_sales", setSales, payload, isCurrent);
       run("get_dashboard_hours", setHours, payload, isCurrent);
+      run("get_dashboard_traffic", setTraffic, payload, isCurrent);
+
+      if (selectedClientTabRef.current) {
+        loadClientDetail(selectedClientTabRef.current, payload);
+      }
     },
-    [openAlert, buildOverviewPayload],
+    [openAlert, buildOverviewPayload, loadClientDetail],
   );
 
   // Группировка графика меняет только блок «Динамика», остальные блоки не перезагружаются.
@@ -292,10 +380,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
       current.every((point) => String(point.city_id) === String(firstCityId))
     ) {
       const cityPoints = allPoints.filter((point) => String(point.city_id) === String(firstCityId));
-      if (
-        cityPoints.length > 0 &&
-        cityPoints.every((point) => selectedIds.has(String(point.id)))
-      ) {
+      if (cityPoints.length > 0 && cityPoints.every((point) => selectedIds.has(String(point.id)))) {
         return splitPointName(current[0].name).city || "Город";
       }
     }
@@ -310,7 +395,8 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
   const periodLabel = rangeLabel(overviewData?.period);
   const prevYearLabel = rangeLabel(overviewData?.period?.yoy);
   const ratingByEfficiency = selectedCard?.rating_by === "efficiency";
-  const anyLoading = overview.loading || clients.loading || sales.loading || hours.loading;
+  const anyLoading =
+    overview.loading || clients.loading || sales.loading || hours.loading || traffic.loading;
 
   const ytdMetrics = overviewData?.chart?.ytd?.metrics ?? ["orders", "rolls", "pizza"];
   const canShowYtd = ytdMetrics.includes(metricKey);
@@ -371,10 +457,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
   const salesRows = useMemo(() => {
     const list = sales.data?.[salesTabConfig.id] ?? [];
     const other = salesTabConfig.id === "items" ? (sales.data?.items_other ?? null) : null;
-    const shares = roundShares([
-      ...list.map((row) => row.share),
-      ...(other ? [other.share] : []),
-    ]);
+    const shares = roundShares([...list.map((row) => row.share), ...(other ? [other.share] : [])]);
 
     return list.map((row, index) => {
       let hint;
@@ -467,9 +550,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
               options={SOURCE_FILTER_OPTIONS}
               value={selectedSources}
               onChange={(event) =>
-                setSelectedSources(
-                  Array.isArray(event.target.value) ? event.target.value : [],
-                )
+                setSelectedSources(Array.isArray(event.target.value) ? event.target.value : [])
               }
               onClose={() => {
                 if (!selectedSources.length) setSelectedSources(ALL_SOURCE_KEYS);
@@ -615,6 +696,9 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
           data={clients.data}
           loading={clients.loading}
           error={clients.error}
+          selectedTab={selectedClientTab}
+          onSelectTab={handleSelectClientTab}
+          detail={selectedClientTab ? (clientDetails[selectedClientTab] ?? null) : null}
         />
 
         <DashboardOrderCompositionBlock
@@ -688,6 +772,12 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
             </DashboardBlock>
           </Grid>
         </Grid>
+
+        <DashboardTrafficFunnelBlock
+          data={traffic.data}
+          loading={traffic.loading}
+          error={traffic.error}
+        />
 
         <Grid
           container
