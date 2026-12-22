@@ -168,13 +168,15 @@ export default function CompetitorPriceReport({ api, onError, canExport = false,
         ) : (
           <Box sx={{ flex: 1 }}>{filters}</Box>
         )}
-        <JacoButton
-          disabled={!cityId || loading || reviewBusy}
-          onClick={() => loadProposals()}
-        >
-          На проверку
-          {coverage?.pending_review_count != null ? ` · ${coverage.pending_review_count}` : ""}
-        </JacoButton>
+        {coverage?.pending_review_count > 0 && (
+          <JacoButton
+            disabled={!cityId || loading || reviewBusy}
+            onClick={() => loadProposals()}
+          >
+            На проверку
+            {` · ${coverage.pending_review_count}`}
+          </JacoButton>
+        )}
         <JacoButton
           tone="secondary"
           disabled={!canMatch || !cityId || loading || reviewBusy}

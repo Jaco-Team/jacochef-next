@@ -370,6 +370,11 @@ export default function CompetitorParsersPage() {
               onError={showAlert}
               onRefresh={refreshAll}
               onItems={openItemsModal}
+              onRunAll={withConfirm(
+                runSource,
+                "Запустить сбор по всем активным автоматическим источникам, независимо от фильтров?",
+              )}
+              runLoading={loading}
               onRun={withConfirm(
                 runSource,
                 "Вы уверены, что хотите запустить парсер? Это может занять некоторое время.",

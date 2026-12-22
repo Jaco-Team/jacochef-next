@@ -48,6 +48,8 @@ export default function CompetitorSources({
   onRefresh,
   onItems,
   onRun,
+  onRunAll,
+  runLoading,
   onExport,
   onExportAll,
   canRun,
@@ -92,6 +94,15 @@ export default function CompetitorSources({
           direction="row"
           sx={{ gap: 1, flexWrap: "wrap", alignItems: "center" }}
         >
+          {canRun && (
+            <JacoButton
+              loading={runLoading}
+              disabled={runLoading}
+              onClick={() => onRunAll()}
+            >
+              Запустить сбор
+            </JacoButton>
+          )}
           <JacoButton
             tone="secondary"
             onClick={() => {

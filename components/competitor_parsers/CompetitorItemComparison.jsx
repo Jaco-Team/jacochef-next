@@ -35,6 +35,7 @@ export default function CompetitorItemComparison({
   onHistory,
   canMatch = false,
 }) {
+  const [showAll, setShowAll] = useState(false);
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -100,9 +101,11 @@ export default function CompetitorItemComparison({
             page === 1 ? res.items || [] : [...current, ...(res.items || [])],
           );
           setHasMore(Boolean(res.has_more));
-          setExpectedMatchId(res.expected_match_id ?? null);
+
           if (!catalogInitialized.current) {
-            if (!search) setSelection(res.selected_item || null);
+            if (!search && (res.expected_match_id ?? null) === expectedMatchId) {
+              setSelection(res.selected_item || null);
+            }
             catalogInitialized.current = true;
           }
         } catch (error) {
@@ -117,31 +120,35 @@ export default function CompetitorItemComparison({
       clearTimeout(timer);
       catalogSequence.current++;
     };
-  }, [api, cityId, itemId, picker, search, page]);
+  }, [api, cityId, itemId, picker, search, page, expectedMatchId]);
 
   const openPicker = (competitor) => {
     if (!canMatch) return;
     catalogInitialized.current = false;
     setOptions([]);
-    setSelection(null);
+    setCatalogLoading(true);
+    setSelection(competitor.offer || null);
     setSearch("");
     setPage(1);
     setHasMore(false);
-    setExpectedMatchId(null);
+    setExpectedMatchId(competitor.expected_match_id ?? null);
     setPicker(competitor);
   };
 
+  const unlinking = expectedMatchId != null && !selection;
+
   const save = async () => {
-    if (!canMatch || !selection || !picker) return;
+    if (!canMatch || !picker || saving || catalogLoading || (!selection && !unlinking)) return;
     setSaving(true);
     try {
       const res = await api("set_manual_match", {
         city_id: cityId,
         item_id: itemId,
         source_id: picker.source_id,
-        snapshot_item_id: selection.id,
         expected_match_id: expectedMatchId,
-        snapshot_reference: selection.snapshot_reference,
+        ...(unlinking
+          ? { operation: "unlink", snapshot_date: snapshotDate || undefined }
+          : { snapshot_item_id: selection.id, snapshot_reference: selection.snapshot_reference }),
       });
       if (!res?.st)
         throw new Error(res?.message || res?.text || "Не удалось сохранить сопоставление");
@@ -155,6 +162,8 @@ export default function CompetitorItemComparison({
     }
   };
 
+  const competitors = detail?.competitors || [];
+  const visibleCompetitors = showAll ? competitors : competitors.filter((competitor) => competitor.offer);
   const item = detail?.item || row.item;
   return (
     <>
@@ -176,6 +185,15 @@ export default function CompetitorItemComparison({
           </Typography>
         </Box>
       </Box>
+      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
+        <JacoButton
+          tone={showAll ? "primary" : "secondary"}
+          aria-pressed={showAll}
+          onClick={() => setShowAll((current) => !current)}
+        >
+          {showAll ? "Сравнение" : "Показать все"}
+        </JacoButton>
+      </Box>
       {loading ? (
         <CircularProgress aria-label="Загрузка конкурентов" />
       ) : loadError ? (
@@ -196,7 +214,7 @@ export default function CompetitorItemComparison({
               </TableRow>
             </TableHead>
             <TableBody>
-              {(detail?.competitors || []).map((competitor) => {
+              {visibleCompetitors.map((competitor) => {
                 const offer = competitor.offer;
                 return (
                   <TableRow key={competitor.source_id}>
@@ -245,18 +263,12 @@ export default function CompetitorItemComparison({
                             </JacoIconButton>
                           </Tooltip>
                         )}
-                        {offer ? (
-                          <Tooltip
-                            title={
-                              competitor.can_select
-                                ? "Изменить аналог"
-                                : "Нет пригодного снимка каталога"
-                            }
-                          >
+                        {competitor.expected_match_id != null ? (
+                          <Tooltip title="Изменить аналог">
                             <span>
                               <JacoIconButton
                                 aria-label={`Изменить аналог: ${competitor.source_name}`}
-                                disabled={!canMatch || !competitor.can_select}
+                                disabled={!canMatch}
                                 onClick={() => openPicker(competitor)}
                               >
                                 <EditOutlinedIcon fontSize="small" />
@@ -284,9 +296,9 @@ export default function CompetitorItemComparison({
                   </TableRow>
                 );
               })}
-              {!detail?.competitors?.length && (
+              {!visibleCompetitors.length && (
                 <TableRow>
-                  <TableCell colSpan={5}>Нет активных конкурентов в выбранном городе</TableCell>
+                  <TableCell colSpan={5}>{competitors.length ? "Нет выбранных аналогов" : "Нет активных конкурентов в выбранном городе"}</TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -311,10 +323,10 @@ export default function CompetitorItemComparison({
             </JacoButton>
             <JacoButton
               loading={saving}
-              disabled={!canMatch || saving || !selection || catalogLoading}
+              disabled={!canMatch || saving || (!selection && !unlinking) || catalogLoading}
               onClick={save}
             >
-              {expectedMatchId != null ? "Заменить аналог" : "Сохранить"}
+              {unlinking ? "Удалить аналог" : expectedMatchId != null ? "Заменить аналог" : "Сохранить"}
             </JacoButton>
           </>
         }
@@ -346,6 +358,11 @@ export default function CompetitorItemComparison({
           >
             Показать ещё
           </JacoButton>
+        )}
+        {unlinking && !catalogLoading && (
+          <Typography variant="body2" sx={{ mt: 2 }}>
+            Аналог исчезнет из сравнения. Собранные цены и история решений сохранятся.
+          </Typography>
         )}
         {selection && (
           <Box sx={{ mt: 2 }}>
