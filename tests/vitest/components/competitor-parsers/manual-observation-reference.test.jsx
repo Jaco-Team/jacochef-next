@@ -28,6 +28,7 @@ test("manual selection sends the exact archive reference returned by the catalog
   const user = userEvent.setup();
   renderWithProviders(<CompetitorItemComparison api={api} cityId={2} row={{ item }}
     onError={onError} onChanged={onChanged} onHistory={vi.fn()} canMatch />);
+  await user.click(await screen.findByRole("button", { name: "Показать все" }));
   await user.click(await screen.findByRole("button", { name: "Выбрать" }));
   await user.click(screen.getByRole("combobox", { name: "Товар конкурента" }));
   await user.click(await screen.findByRole("option", { name: /Картофель фри/ }));

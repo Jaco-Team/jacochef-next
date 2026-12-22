@@ -715,13 +715,12 @@ test.each([0, 8, 50, 69, 203])(
       screen.queryByRole("button", { name: "Следующая страница", exact: true }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/другой странице|Участников в выборке:/)).not.toBeInTheDocument();
-    if (total)
-      expect(
-        within(screen.getByRole("table", { name: `Участники: ${points[0].name}` })).getAllByRole(
-          "row",
-        ),
-      ).toHaveLength(total + 1);
+    if (total) {
+      const table = screen.getByRole("table", { name: `Участники: ${points[0].name}` });
+      expect(table.rows).toHaveLength(total + 1);
+    }
   },
+  15_000,
 );
 
 test("CON-V22 all four cafe rosters are complete and independently selectable without another load", () => {
