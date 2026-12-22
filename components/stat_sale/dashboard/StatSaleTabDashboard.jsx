@@ -394,7 +394,6 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
   const metricKey = selectedCard?.key ?? metric;
   const periodLabel = rangeLabel(overviewData?.period);
   const prevYearLabel = rangeLabel(overviewData?.period?.yoy);
-  const ratingByEfficiency = selectedCard?.rating_by === "efficiency";
   const anyLoading =
     overview.loading || clients.loading || sales.loading || hours.loading || traffic.loading;
 
@@ -645,31 +644,21 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
           >
             <DashboardBlock
               toolbar={
-                <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, width: "100%" }}>
-                  <JacoSegmentedTabs
-                    size="compact"
-                    items={LOCATION_TABS}
-                    value={locationTab}
-                    onChange={(_, value) => setLocationTab(value)}
-                    sx={{
-                      ...segmentedSx("100%"),
-                      "& .MuiTab-root.Mui-selected": {
-                        backgroundColor: uiColors.primarySoft,
-                        border: `1px solid ${uiColors.primary}`,
-                        color: `${uiColors.textStrong} !important`,
-                        boxShadow: "none",
-                      },
-                    }}
-                  />
-                  <Typography
-                    component="div"
-                    sx={{ fontSize: 13, lineHeight: 1.4, color: uiColors.text }}
-                  >
-                    {metricKey === "efficiency"
-                      ? "Эффективность, %"
-                      : `${selectedCard?.title ?? ""} · ${ratingByEfficiency ? "выполнение плана, %" : "г/г, %"}`}
-                  </Typography>
-                </Box>
+                <JacoSegmentedTabs
+                  size="compact"
+                  items={LOCATION_TABS}
+                  value={locationTab}
+                  onChange={(_, value) => setLocationTab(value)}
+                  sx={{
+                    ...segmentedSx("100%"),
+                    "& .MuiTab-root.Mui-selected": {
+                      backgroundColor: uiColors.primarySoft,
+                      border: `1px solid ${uiColors.primary}`,
+                      color: `${uiColors.textStrong} !important`,
+                      boxShadow: "none",
+                    },
+                  }}
+                />
               }
               loading={overview.loading}
               error={overview.error}

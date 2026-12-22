@@ -3,7 +3,15 @@ import { uiColors } from "@/design-system/shared/tokens";
 export const POSITIVE_COLOR = uiColors.successHover;
 export const NEGATIVE_COLOR = uiColors.danger;
 
-export const METRIC_KEYS = ["efficiency", "orders", "rolls", "pizza", "dishes", "revenue", "avg_check"];
+export const METRIC_KEYS = [
+  "efficiency",
+  "orders",
+  "rolls",
+  "pizza",
+  "dishes",
+  "revenue",
+  "avg_check",
+];
 
 const intFormatter = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const decimalFormatters = {};
@@ -77,7 +85,9 @@ export function formatChange(value) {
 export function roundShares(values) {
   const numbers = values.map((value) => Math.max(0, Number(value) || 0));
   const result = numbers.map(Math.floor);
-  let rest = Math.round(numbers.reduce((sum, value) => sum + value, 0)) - result.reduce((sum, value) => sum + value, 0);
+  let rest =
+    Math.round(numbers.reduce((sum, value) => sum + value, 0)) -
+    result.reduce((sum, value) => sum + value, 0);
 
   numbers
     .map((value, index) => ({ index, fraction: value - result[index] }))
@@ -106,6 +116,28 @@ export function pluralRu(value, [one, few, many]) {
 export function changeColor(value) {
   if (value === null || value === undefined) return uiColors.text;
   const rounded = roundPercent(value);
+  if (rounded === 0) return uiColors.text;
+  return rounded < 0 ? NEGATIVE_COLOR : POSITIVE_COLOR;
+}
+
+/** Округление до десятых, симметричное для минуса; −0 превращается в 0. */
+function roundTenth(value) {
+  const num = Number(value) || 0;
+  const rounded = Math.round(Math.abs(num) * 10) / 10;
+  return num < 0 && rounded !== 0 ? -rounded : rounded;
+}
+
+/** Изменение с точностью до десятых без «+» и «%»: 5.9, −3.7, −2; null — прочерк. */
+export function formatChangeTenth(value) {
+  if (value === null || value === undefined) return "—";
+  const rounded = roundTenth(value);
+  return `${rounded < 0 ? "−" : ""}${formatDecimalTrimmed(Math.abs(rounded), 1)}`;
+}
+
+/** Цвет изменения по значению, округлённому до десятых. */
+export function changeColorTenth(value) {
+  if (value === null || value === undefined) return uiColors.text;
+  const rounded = roundTenth(value);
   if (rounded === 0) return uiColors.text;
   return rounded < 0 ? NEGATIVE_COLOR : POSITIVE_COLOR;
 }
@@ -169,7 +201,11 @@ export function thresholdColor(value, stops) {
     const from = sorted[index];
     const to = sorted[index + 1];
     if (value <= to.percent) {
-      return mixColors(from.color, to.color, (value - from.percent) / (to.percent - from.percent || 1));
+      return mixColors(
+        from.color,
+        to.color,
+        (value - from.percent) / (to.percent - from.percent || 1),
+      );
     }
   }
   return sorted[sorted.length - 1].color;

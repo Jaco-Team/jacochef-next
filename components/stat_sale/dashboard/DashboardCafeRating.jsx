@@ -1,58 +1,124 @@
 import Box from "@mui/material/Box";
+import Table from "@mui/material/Table";
+import TableBody from "@mui/material/TableBody";
+import TableCell from "@mui/material/TableCell";
+import TableContainer from "@mui/material/TableContainer";
+import TableHead from "@mui/material/TableHead";
+import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 
 import { uiColors } from "@/design-system/shared/ui";
 
-import { changeColor, formatChange, formatPercent, splitPointName } from "./dashboardFormat";
+import {
+  changeColorTenth,
+  formatAccountNumber,
+  formatChangeTenth,
+  formatInt,
+  formatPercent,
+  splitPointName,
+} from "./dashboardFormat";
+
+const DEFAULT_VALUE_COLUMN = { header: "Кол-во, шт.", format: formatInt };
+// null — столбец значения не нужен: эффективность уже показана рядом с названием.
+const VALUE_COLUMNS = {
+  efficiency: null,
+  orders: { header: "Заказы, шт.", format: formatInt },
+  rolls: { header: "Роллы, шт.", format: formatInt },
+  pizza: { header: "Пицца, шт.", format: formatInt },
+  dishes: { header: "Блюда, шт.", format: formatInt },
+  revenue: { header: "Выручка, ₽", format: formatInt },
+  avg_check: { header: "Ср. чек, ₽", format: formatInt },
+  // Без минимальной ширины длинный заголовок разбивается по одному слову на строку.
+  orders_per_client: {
+    header: "Ср. заказ на акт. акк.",
+    format: formatAccountNumber,
+    headerMinWidth: 84,
+  },
+};
+
+const CHANGE_COLUMNS = [
+  { key: "mom", label: "м/м, %" },
+  { key: "yoy", label: "г/г, %" },
+];
+
+const NAME_MIN_WIDTH = 120;
+
+// Отступы столбцов общие для шапки и строк: 20px после полосы прогресса, 16px между числами.
+const NAME_CELL_PADDING = { pl: 0.75, pr: 0 };
+const VALUE_CELL_PADDING = { pl: 2.5, pr: 0 };
+const changeCellPadding = (index, hasValueColumn) => ({
+  pl: index === 0 && !hasValueColumn ? 2.5 : 2,
+  pr: index === CHANGE_COLUMNS.length - 1 ? 0.75 : 0,
+});
+
+const visuallyHiddenSx = {
+  position: "absolute",
+  width: "1px",
+  height: "1px",
+  m: "-1px",
+  p: 0,
+  border: 0,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+};
+
+// Размер шрифта ячеек задаётся на Table и TableHead: внутри .v2-module у th/td font-size: inherit !important.
+const headCellSx = {
+  pt: 0,
+  pb: 1,
+  lineHeight: 1.3,
+  whiteSpace: "nowrap",
+  fontWeight: 600,
+  color: uiColors.text,
+  verticalAlign: "bottom",
+  borderBottomColor: uiColors.borderLight,
+};
+
+const cellSx = {
+  py: 1,
+  borderBottom: "none",
+};
+
+const numberCellSx = {
+  ...cellSx,
+  fontWeight: 600,
+  color: uiColors.textStrong,
+  whiteSpace: "nowrap",
+  fontVariantNumeric: "tabular-nums",
+};
+
+const selectedRowSx = {
+  "& > th, & > td": { backgroundColor: uiColors.primarySoft },
+  "& > th": { borderTopLeftRadius: 10, borderBottomLeftRadius: 10 },
+  "& > td:last-of-type": { borderTopRightRadius: 10, borderBottomRightRadius: 10 },
+};
+
+const isEmpty = (value) => value === null || value === undefined;
 
 function compareDesc(aVal, bVal) {
-  const aEmpty = aVal === null || aVal === undefined;
-  const bEmpty = bVal === null || bVal === undefined;
+  const aEmpty = isEmpty(aVal);
+  const bEmpty = isEmpty(bVal);
   if (aEmpty && bEmpty) return 0;
   if (aEmpty) return 1;
   if (bEmpty) return -1;
   return Number(bVal) - Number(aVal);
 }
 
-function RatingRow({ rank, title, fullTitle, selected, value, byEfficiency, maxAbs }) {
-  const hasValue = value !== null && value !== undefined;
-  const width = !hasValue
-    ? 0
-    : byEfficiency
-      ? Math.min(Math.max(Number(value) || 0, 0), 100)
-      : Math.min((Math.abs(Number(value) || 0) / maxAbs) * 100, 100);
-  const barColor = byEfficiency ? uiColors.primary : changeColor(value);
-  const formattedValue = !hasValue
-    ? "—"
-    : byEfficiency
-      ? `${formatPercent(value)}%`
-      : `${formatChange(value)}%`;
+function RatingRow({ rank, title, fullTitle, selected, values, byEfficiency, valueColumn }) {
+  const progress = Math.min(Math.max(Number(values.efficiency) || 0, 0), 100);
 
   return (
-    <Box
-      component="li"
-      sx={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 0.75,
-        px: 1,
-        py: 0.75,
-        borderRadius: "10px",
-        backgroundColor: selected ? uiColors.primarySoft : "transparent",
-      }}
-    >
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "baseline",
-          justifyContent: "space-between",
-          gap: 1.25,
-        }}
+    <TableRow sx={selected ? selectedRowSx : undefined}>
+      <TableCell
+        component="th"
+        scope="row"
+        sx={{ ...cellSx, ...NAME_CELL_PADDING, width: "100%", maxWidth: 0 }}
       >
-        <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, minWidth: 0 }}>
-          {rank !== null && rank !== undefined ? (
+        <Box sx={{ display: "flex", alignItems: "baseline", gap: 1 }}>
+          {!isEmpty(rank) ? (
             <Typography
-              component="span"
+              component="div"
               sx={{
                 minWidth: 16,
                 flexShrink: 0,
@@ -65,8 +131,10 @@ function RatingRow({ rank, title, fullTitle, selected, value, byEfficiency, maxA
             </Typography>
           ) : null}
           <Typography
-            component="span"
+            component="div"
             sx={{
+              flex: 1,
+              minWidth: 0,
               fontSize: 14,
               fontWeight: selected ? 700 : 500,
               color: uiColors.textStrong,
@@ -78,49 +146,157 @@ function RatingRow({ rank, title, fullTitle, selected, value, byEfficiency, maxA
           >
             {title}
           </Typography>
+          {byEfficiency ? (
+            <Typography
+              component="div"
+              sx={{
+                flexShrink: 0,
+                fontSize: 14,
+                fontWeight: 600,
+                color: uiColors.textStrong,
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {isEmpty(values.efficiency) ? "—" : `${formatPercent(values.efficiency)}%`}
+            </Typography>
+          ) : null}
         </Box>
-        <Typography
-          component="span"
+
+        {byEfficiency ? (
+          <Box
+            aria-hidden="true"
+            sx={{
+              mt: 0.75,
+              height: 6,
+              borderRadius: "3px",
+              backgroundColor: selected ? uiColors.borderLight : uiColors.surfaceMuted,
+              overflow: "hidden",
+            }}
+          >
+            <Box
+              sx={{
+                height: "100%",
+                width: `${progress}%`,
+                borderRadius: "3px",
+                backgroundColor: uiColors.primary,
+              }}
+            />
+          </Box>
+        ) : null}
+      </TableCell>
+
+      {valueColumn ? (
+        <TableCell
+          align="right"
+          sx={{ ...numberCellSx, ...VALUE_CELL_PADDING }}
+        >
+          {isEmpty(values.fact) ? "—" : valueColumn.format(values.fact)}
+        </TableCell>
+      ) : null}
+
+      {CHANGE_COLUMNS.map(({ key }, index) => (
+        <TableCell
+          key={key}
+          align="right"
           sx={{
-            flexShrink: 0,
-            textAlign: "right",
-            fontSize: 14,
-            fontWeight: 600,
-            fontVariantNumeric: "tabular-nums",
-            color: byEfficiency ? uiColors.textStrong : changeColor(value),
+            ...numberCellSx,
+            ...changeCellPadding(index, Boolean(valueColumn)),
+            color: changeColorTenth(values[key]),
           }}
         >
-          {formattedValue}
-        </Typography>
-      </Box>
-
-      <Box
-        sx={{
-          height: 8,
-          borderRadius: 4,
-          backgroundColor: uiColors.surfaceMuted,
-          overflow: "hidden",
-        }}
-      >
-        <Box
-          sx={{
-            height: "100%",
-            width: `${width}%`,
-            borderRadius: 4,
-            backgroundColor: barColor,
-          }}
-        />
-      </Box>
-    </Box>
+          {formatChangeTenth(values[key])}
+        </TableCell>
+      ))}
+    </TableRow>
   );
 }
 
-/** Рейтинг городов или кафе по выбранной карточке: эффективность / выполнение плана или г/г. */
+function CityBandRow({ name, colSpan, first }) {
+  return (
+    <TableRow>
+      <TableCell
+        component="th"
+        scope="rowgroup"
+        colSpan={colSpan}
+        sx={{ p: 0, pt: first ? 1 : 1.5, pb: 0.5, borderBottom: "none" }}
+      >
+        <Typography
+          component="div"
+          sx={{
+            px: 0.75,
+            py: 0.75,
+            borderRadius: "8px",
+            backgroundColor: uiColors.surfaceMuted,
+            fontSize: 14,
+            fontWeight: 700,
+            color: uiColors.textStrong,
+          }}
+        >
+          {name}
+        </Typography>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function RatingTable({ nameLabel, caption, valueColumn, children }) {
+  return (
+    <TableContainer sx={{ overflowX: "auto" }}>
+      <Table
+        size="small"
+        sx={{ borderCollapse: "separate", borderSpacing: 0, fontSize: 14 }}
+      >
+        <TableHead sx={{ fontSize: 13 }}>
+          <TableRow>
+            <TableCell sx={{ ...headCellSx, ...NAME_CELL_PADDING }}>
+              <Box sx={{ position: "relative", minWidth: NAME_MIN_WIDTH }}>
+                <Box sx={visuallyHiddenSx}>{nameLabel}</Box>
+                {caption}
+              </Box>
+            </TableCell>
+            {valueColumn ? (
+              <TableCell
+                align="right"
+                sx={{
+                  ...headCellSx,
+                  ...VALUE_CELL_PADDING,
+                  whiteSpace: valueColumn.headerMinWidth ? "normal" : "nowrap",
+                }}
+              >
+                <Box sx={{ minWidth: valueColumn.headerMinWidth }}>{valueColumn.header}</Box>
+              </TableCell>
+            ) : null}
+            {CHANGE_COLUMNS.map(({ key, label }, index) => (
+              <TableCell
+                key={key}
+                align="right"
+                sx={{ ...headCellSx, ...changeCellPadding(index, Boolean(valueColumn)) }}
+              >
+                {label}
+              </TableCell>
+            ))}
+          </TableRow>
+        </TableHead>
+        {children}
+      </Table>
+    </TableContainer>
+  );
+}
+
+/**
+ * Рейтинг городов или кафе по выбранной карточке: факт, м/м и г/г.
+ * Процент и полоса — эффективность / выполнение плана; для карточек без плана их нет, порядок — по г/г.
+ */
 export default function DashboardCafeRating({ cities, cafes, metric, ratingBy, mode = "cities" }) {
   const byEfficiency = ratingBy === "efficiency";
+  const valueColumn = metric in VALUE_COLUMNS ? VALUE_COLUMNS[metric] : DEFAULT_VALUE_COLUMN;
+  const planCaption = byEfficiency ? "Выполнение, %" : null;
+  const caption = metric === "efficiency" ? "Эффективность, %" : planCaption;
+  const columnCount = 1 + (valueColumn ? 1 : 0) + CHANGE_COLUMNS.length;
 
+  const extractValues = (item) => item?.metrics?.[metric] ?? {};
   const extractValue = (item) => {
-    const values = item?.metrics?.[metric] ?? {};
+    const values = extractValues(item);
     return byEfficiency ? values.efficiency : values.yoy;
   };
 
@@ -129,25 +305,26 @@ export default function DashboardCafeRating({ cities, cafes, metric, ratingBy, m
     .sort((a, b) => compareDesc(a.value, b.value));
 
   if (mode === "cities") {
-    const maxAbs = Math.max(1, ...sortedCities.map((row) => Math.abs(Number(row.value) || 0)));
-
     return (
-      <Box
-        component="ol"
-        sx={{ listStyle: "none", m: 0, p: 0, display: "flex", flexDirection: "column", gap: 0.75 }}
+      <RatingTable
+        nameLabel="Город"
+        caption={caption}
+        valueColumn={valueColumn}
       >
-        {sortedCities.map(({ city, value }, index) => (
-          <RatingRow
-            key={city.city_id ?? city.name ?? index}
-            rank={index + 1}
-            title={city.name}
-            selected={city.selected}
-            value={value}
-            byEfficiency={byEfficiency}
-            maxAbs={maxAbs}
-          />
-        ))}
-      </Box>
+        <TableBody>
+          {sortedCities.map(({ city }, index) => (
+            <RatingRow
+              key={city.city_id ?? city.name ?? index}
+              rank={index + 1}
+              title={city.name}
+              selected={city.selected}
+              values={extractValues(city)}
+              byEfficiency={byEfficiency}
+              valueColumn={valueColumn}
+            />
+          ))}
+        </TableBody>
+      </RatingTable>
     );
   }
 
@@ -207,55 +384,32 @@ export default function DashboardCafeRating({ cities, cafes, metric, ratingBy, m
     return compareDesc(a.bestValue, b.bestValue);
   });
 
-  const allCafeValues = groups.flatMap((group) =>
-    group.rows.map((row) => Math.abs(Number(row.value) || 0)),
-  );
-  const maxAbs = Math.max(1, ...allCafeValues);
-
   return (
-    <Box sx={{ display: "flex", flexDirection: "column" }}>
+    <RatingTable
+      nameLabel="Кафе"
+      caption={caption}
+      valueColumn={valueColumn}
+    >
       {groups.map((group, groupIndex) => (
-        <Box
-          key={group.key}
-          sx={{ mt: groupIndex > 0 ? 2 : 0 }}
-        >
-          <Typography
-            component="h3"
-            sx={{
-              px: 1,
-              mb: 0.5,
-              fontSize: 16,
-              fontWeight: 700,
-              color: uiColors.textStrong,
-            }}
-          >
-            {group.cityName}
-          </Typography>
-          <Box
-            component="ul"
-            sx={{
-              listStyle: "none",
-              m: 0,
-              p: 0,
-              display: "flex",
-              flexDirection: "column",
-              gap: 0.5,
-            }}
-          >
-            {group.rows.map(({ cafe, value }) => (
-              <RatingRow
-                key={cafe.point_id ?? cafe.name}
-                title={cafe.short_name || splitPointName(cafe.name).name || cafe.name}
-                fullTitle={cafe.name}
-                selected={cafe.selected}
-                value={value}
-                byEfficiency={byEfficiency}
-                maxAbs={maxAbs}
-              />
-            ))}
-          </Box>
-        </Box>
+        <TableBody key={group.key}>
+          <CityBandRow
+            name={group.cityName}
+            colSpan={columnCount}
+            first={groupIndex === 0}
+          />
+          {group.rows.map(({ cafe }) => (
+            <RatingRow
+              key={cafe.point_id ?? cafe.name}
+              title={cafe.short_name || splitPointName(cafe.name).name || cafe.name}
+              fullTitle={cafe.name}
+              selected={cafe.selected}
+              values={extractValues(cafe)}
+              byEfficiency={byEfficiency}
+              valueColumn={valueColumn}
+            />
+          ))}
+        </TableBody>
       ))}
-    </Box>
+    </RatingTable>
   );
 }
