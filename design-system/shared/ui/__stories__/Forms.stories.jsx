@@ -19,15 +19,15 @@ const meta = {
   parameters: {
     docs: {
       description: {
-        component: `Импорт полей — \`@/design-system/shared/ui\`. Для управляемого поля передавайте значение и обработчик изменения.
+        component: `Импортируйте поля из \`@/design-system/shared/ui\`. В управляемом поле значение хранит экран: передайте \`value\` и \`onChange\`.
 
-- **\`JacoTextInput\`** — ввод текста или числа, например номера заказа в фильтре «Расширенных заказов». Учитывайте формат значения и состояния ошибки и блокировки.
-- **\`JacoSearchField\`** — быстрый поиск в списке, например видов уборок. Используйте, когда нужна поисковая подсказка и очистка запроса.
-- **\`JacoSelect\`** — выбор одного или нескольких значений из заданного списка. Примеры показывают пустой выбор, заблокированные пункты и массовый выбор.
-- **\`JacoAutocomplete\`** — выбор с поиском, например должности в длинном справочнике. Используйте \`freeSolo\`, когда форма допускает значение вне списка.
-- **\`JacoDatePicker\`** — выбор даты, например границ периода в отчётах. Передавайте ограничения \`minDate\` и \`maxDate\` в зависимых полях.
-- **\`JacoTimePicker\` / \`JacoTimeRangePicker\`** — ввод одного времени или связанной пары начала и окончания в форме расписания.
-- **\`JacoCityCafe\`** — связанный выбор города и кафе, например при настройке шаблона уборки. Сверяйте формат выбранных значений и ограничения доступных точек.`,
+- **\`JacoTextInput\`** — текст и числа в формах и фильтрах. Например, номер заказа в модуле «Заказы». Есть состояния ошибки и блокировки.
+- **\`JacoSearchField\`** — поиск по списку с кнопкой очистки, например в модуле «Уборки и заготовки».
+- **\`JacoSelect\`** — выбор из готового списка: одного значения или нескольких. Ниже показаны пустой выбор, недоступные пункты и выбор всех вариантов.
+- **\`JacoAutocomplete\`** — поиск по длинному списку. \`freeSolo\` разрешает ввод значения, которого нет в вариантах.
+- **\`JacoDatePicker\`** — дата в фильтре или форме. Например, период в модулях «Заказы» и «Сквозная аналитика». Показаны заполненное и пустое поле, блокировка и допустимый диапазон через \`minDate\` / \`maxDate\`.
+- **\`JacoTimePicker\` / \`JacoTimeRangePicker\`** — одно время или начало и конец интервала, например в модуле «График работы (наиновейший)».
+- **\`JacoCityCafe\`** — выбор кафе с поиском и группировкой по городам или организациям. Используется для фильтрации данных по выбранным кафе и для выбора кафе в настройках. Модули: «Статьи ДДС», «Отзывы кафе», «Уборки и заготовки», «Заказы», «Расход по накладным», «График работы (наиновейший)», «Статистика продаж». \`onChange\` возвращает массив объектов кафе.`,
       },
     },
   },
@@ -111,9 +111,13 @@ export function BasicFormControls() {
 }
 
 export function FormStates() {
+  const [date, setDate] = useState(dayjs("2026-09-16"));
+  const [emptyDate, setEmptyDate] = useState(null);
+  const [limitedDate, setLimitedDate] = useState(dayjs("2026-09-16"));
+
   return (
     <StorySurface>
-      <Typography sx={{ fontWeight: 700 }}>States</Typography>
+      <Typography sx={{ fontWeight: 700 }}>Состояния полей</Typography>
       <JacoTextInput
         label="Ошибка"
         value="25"
@@ -121,7 +125,7 @@ export function FormStates() {
         helperText="Значение должно быть от 0 до 24"
       />
       <JacoTextInput
-        label="Disabled"
+        label="Недоступное поле"
         value="Недоступное поле"
         disabled
       />
@@ -132,7 +136,7 @@ export function FormStates() {
         minRows={3}
       />
       <JacoSelect
-        label="Disabled select"
+        label="Недоступный выбор"
         value="1"
         options={cafes}
         disabled
@@ -142,6 +146,29 @@ export function FormStates() {
         label="С поиском"
         placeholder="Введите кафе"
         options={cafes}
+      />
+      <Typography sx={{ fontWeight: 700 }}>Выбор даты</Typography>
+      <JacoDatePicker
+        label="Выбранная дата"
+        value={date}
+        onChange={setDate}
+      />
+      <JacoDatePicker
+        label="Дата не выбрана"
+        value={emptyDate}
+        onChange={setEmptyDate}
+      />
+      <JacoDatePicker
+        label="Недоступная дата"
+        value={dayjs("2026-09-16")}
+        disabled
+      />
+      <JacoDatePicker
+        label="Дата в пределах сентября"
+        value={limitedDate}
+        onChange={setLimitedDate}
+        minDate={dayjs("2026-09-01")}
+        maxDate={dayjs("2026-09-30")}
       />
     </StorySurface>
   );
@@ -341,6 +368,15 @@ export function UnifiedDatePickerPopup() {
   );
 }
 
+UnifiedDatePickerPopup.parameters = {
+  docs: {
+    description: {
+      story:
+        "Открытый календарь показывает дни, переход между месяцами и кнопки выбора. Значение хранится в value, изменение приходит в onChange.",
+    },
+  },
+};
+
 export function PopupTimePicker() {
   const [time, setTime] = useState("09:00");
 
@@ -379,6 +415,15 @@ export function WorkTimeRange() {
   );
 }
 
+FormStates.parameters = {
+  docs: {
+    description: {
+      story:
+        "Сравните дату с выбранным значением, пустое и заблокированное поле. Последний календарь позволяет выбрать только даты сентября: границы заданы через minDate и maxDate.",
+    },
+  },
+};
+
 export function CityCafeSelection() {
   const [selectedCafes, setSelectedCafes] = useState([cafes[0]]);
 
@@ -400,6 +445,15 @@ export function CityCafeSelection() {
     </StorySurface>
   );
 }
+
+CityCafeSelection.parameters = {
+  docs: {
+    description: {
+      story:
+        "Выберите одно или несколько кафе. Список сгруппирован по городам; onChange передаёт выбранные объекты кафе. Такой фильтр есть в модулях «Отзывы кафе» и «Расход по накладным».",
+    },
+  },
+};
 
 export function SelectWithUnavailableOptions() {
   const [category, setCategory] = useState("appointment");
