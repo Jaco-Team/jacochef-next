@@ -1,7 +1,7 @@
 "use client";
 
 import dayjs from "dayjs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Dialog,
   DialogActions,
@@ -14,21 +14,12 @@ import {
 import Grid from "@mui/material/Grid";
 import CloseIcon from "@mui/icons-material/Close";
 
-import MyAlert from "@/ui/MyAlert";
 import DateWithEditableTimePicker from "./DateWithEditableTimePicker";
 import { MyDateTimePickerNew, MyTextInput } from "@/ui/Forms";
 import { useConfirm } from "@/src/hooks/useConfirm";
+import isJournalId from "./isJournalId";
 
-const EMPTY_STATE = {
-  active_id: "",
-  lamp_id: "",
-  time_start: null,
-  time_end: null,
-  name_lamp: "",
-  openAlert: false,
-  err_status: true,
-  err_text: "",
-};
+const initialTime = (value) => (value ? dayjs(value) : null);
 
 export default function Lamps_Modal_Add_Active({
   open,
@@ -40,26 +31,30 @@ export default function Lamps_Modal_Add_Active({
   fullScreen,
   showAlert,
 }) {
-  const [state, setState] = useState(EMPTY_STATE);
+  const [state, setState] = useState({ time_start: null, time_end: null });
   const actionPending = useRef(false);
   const [isActionPending, setIsActionPending] = useState(false);
 
   const { ConfirmDialog, withConfirm } = useConfirm();
 
-  useEffect(() => {
-    if (!itemEdit) return;
-
-    setState((prev) => ({
-      ...prev,
-      name_lamp: itemEdit?.name ?? "",
-      active_id: typeActive === "edit" ? (itemEdit?.id ?? "") : "",
-      lamp_id: typeActive === "edit" ? (itemEdit?.lamp_id ?? "") : (itemEdit?.id ?? ""),
-      time_start: itemEdit?.time_start ? dayjs(itemEdit.time_start) : null,
-      time_end: itemEdit?.time_end ? dayjs(itemEdit.time_end) : null,
-    }));
-  }, [itemEdit, typeActive]);
+  // Инициализируем пикеры до их первого рендера, сохраняя блокировку текущего запроса.
+  if (state.open !== open || state.itemEdit !== itemEdit || state.typeActive !== typeActive) {
+    setState({
+      open,
+      itemEdit,
+      typeActive,
+      time_start: open ? initialTime(itemEdit?.time_start) : state.time_start,
+      time_end: open ? initialTime(itemEdit?.time_end) : state.time_end,
+    });
+  }
 
   const isEdit = typeActive === "edit";
+  const lampName = itemEdit?.name ?? "";
+  const activationId = isEdit ? itemEdit?.id : "";
+  const lampId = isEdit ? itemEdit?.lamp_id : itemEdit?.id;
+  const hasValidIds =
+    isJournalId(lampId) && (isEdit ? isJournalId(activationId) : typeActive === "new");
+  const canReplace = hasValidIds && Number(itemEdit?.is_active ?? 1) === 1;
 
   const runAction = useCallback(
     async (callback, errorText) => {
@@ -82,7 +77,7 @@ export default function Lamps_Modal_Add_Active({
 
   const handleAdd = useCallback(
     (event) => {
-      if (actionPending.current) return;
+      if (!open || actionPending.current || !hasValidIds) return;
 
       const { time_start, time_end } = state;
 
@@ -113,28 +108,23 @@ export default function Lamps_Modal_Add_Active({
           runAction(
             () =>
               add({
-                id: state.active_id,
-                lamp_id: state.lamp_id,
+                id: activationId,
+                lamp_id: lampId,
                 time_start: dayjs(time_start).format("YYYY-MM-DD HH:mm"),
                 time_end: dayjs(time_end).format("YYYY-MM-DD HH:mm"),
               }),
             "Не удалось сохранить активацию",
           ),
-        `Подтверждаете ${isEdit ? "сохранение изменений" : "добавление"} "${state.name_lamp}"?`,
+        `Подтверждаете ${isEdit ? "сохранение изменений" : "добавление"} "${lampName}"?`,
       )(event);
     },
-    [add, isEdit, runAction, showAlert, state, withConfirm],
+    [activationId, add, hasValidIds, isEdit, lampId, lampName, open, runAction, showAlert, state, withConfirm],
   );
 
   const handleChangeLamp = useCallback(
-    () => runAction(() => changeLamp({ lamp_id: state.lamp_id }), "Не удалось заменить лампу"),
-    [changeLamp, runAction, state.lamp_id],
+    () => runAction(() => changeLamp({ lamp_id: lampId }), "Не удалось заменить лампу"),
+    [changeLamp, runAction, lampId],
   );
-
-  const handleClose = useCallback(() => {
-    setState(EMPTY_STATE);
-    onClose();
-  }, [onClose]);
 
   const changeDateRange = useCallback((key, newValue) => {
     setState((prev) => {
@@ -150,18 +140,11 @@ export default function Lamps_Modal_Add_Active({
 
   return (
     <>
-      <MyAlert
-        isOpen={state.openAlert}
-        onClose={() => setState((p) => ({ ...p, openAlert: false }))}
-        status={state.err_status}
-        text={state.err_text}
-      />
-
       <ConfirmDialog />
 
       <Dialog
         open={open}
-        onClose={handleClose}
+        onClose={onClose}
         fullScreen={fullScreen}
         fullWidth
         maxWidth="md"
@@ -176,7 +159,7 @@ export default function Lamps_Modal_Add_Active({
           >
             {isEdit ? "Редактирование" : "Добавление"} активации
           </Typography>
-          <IconButton onClick={handleClose}>
+          <IconButton onClick={onClose}>
             <CloseIcon />
           </IconButton>
         </DialogTitle>
@@ -192,7 +175,7 @@ export default function Lamps_Modal_Add_Active({
             >
               <MyTextInput
                 label="Лампа"
-                value={state.name_lamp}
+                value={lampName}
                 className="disabled_input"
               />
             </Grid>
@@ -233,22 +216,24 @@ export default function Lamps_Modal_Add_Active({
           </Grid>
         </DialogContent>
 
-        <DialogActions sx={{ justifyContent: "space-between", px: 3, pb: 2 }}>
-          <Button
-            variant="contained"
-            color="warning"
-            disabled={isActionPending}
-            onClick={withConfirm(
-              () => handleChangeLamp(),
-              `Точно хотите ЗАМЕНИТЬ лампу "${state.name_lamp}"?`,
-            )}
-          >
-            Замена лампы
-          </Button>
+        <DialogActions sx={{ justifyContent: canReplace ? "space-between" : "flex-end", px: 3, pb: 2 }}>
+          {canReplace && (
+            <Button
+              variant="contained"
+              color="warning"
+              disabled={!open || isActionPending}
+              onClick={withConfirm(
+                handleChangeLamp,
+                `Точно хотите ЗАМЕНИТЬ лампу "${lampName}"?`,
+              )}
+            >
+              Замена лампы
+            </Button>
+          )}
 
           <Button
             variant="contained"
-            disabled={isActionPending}
+            disabled={!open || isActionPending || !hasValidIds}
             onClick={handleAdd}
           >
             {isEdit ? "Сохранить" : "Добавить"}

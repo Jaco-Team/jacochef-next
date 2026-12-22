@@ -72,6 +72,19 @@ async function chooseDateTime(user, index, hour, minute = 0) {
   await user.click(screen.getByRole("button", { name: "OK", exact: true }));
 }
 
+test.each(["", 0, "0", null, undefined, "158a"])(
+  "LAM-D26 an edit with invalid ID %s cannot create an activation or replace its lamp",
+  (id) => {
+    const { props } = openActivation(activation({ id }));
+    const save = screen.getByRole("button", { name: "Сохранить" });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(screen.queryByRole("dialog", { name: "Требуется подтверждение" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Замена лампы" })).not.toBeInTheDocument();
+    expect(props.add).not.toHaveBeenCalled();
+  },
+);
+
 test("LAM-D01 same-day activation waits for confirmation and sends the selected activation and lamp IDs", async () => {
   const { props } = openActivation();
   const user = userEvent.setup();

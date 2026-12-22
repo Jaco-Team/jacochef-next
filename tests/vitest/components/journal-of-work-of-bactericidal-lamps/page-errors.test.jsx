@@ -466,7 +466,7 @@ test.each(transportFailures)(
     fireEvent.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
     if (!(await expectManagedError())) return;
     expect(errorAlert()).toHaveTextContent("Не удалось сохранить лампу");
-    expect(screen.getByRole("dialog", { name: "Добавление", exact: true })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "Новая лампа", exact: true })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Порядковый номер" })).toHaveValue("3");
     expect(screen.getByRole("textbox", { name: "Модель", exact: true })).toHaveValue(
       "Тестовая лампа",
@@ -529,7 +529,9 @@ test.each([
     fireEvent.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
     if (!(await expectManagedError())) return;
     expect(errorAlert()).toHaveTextContent("Не удалось сохранить лампу");
-    expect(screen.getByRole("dialog", { name: "Добавление", exact: true })).toBeVisible();
+    expect(
+      screen.getByRole("dialog", { name: mode === "new" ? "Новая лампа" : "Редактирование лампы" }),
+    ).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Порядковый номер" })).toHaveValue(expected.number);
     expect(screen.getByRole("textbox", { name: "Модель", exact: true })).toHaveValue(expected.name);
     expect(screen.getByRole("spinbutton", { name: "Ресурс (часов)" })).toHaveValue(
@@ -558,7 +560,7 @@ test.each([
     expect(requests.filter(({ method }) => method === "get_lamps")).toHaveLength(2);
     expect(requests.filter(({ method }) => method === "get_all")).toHaveLength(1);
     expect(
-      screen.queryByRole("dialog", { name: "Добавление", exact: true }),
+      screen.queryByRole("dialog", { name: mode === "new" ? "Новая лампа" : "Редактирование лампы" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("progressbar", { hidden: true })).not.toBeVisible();
   },

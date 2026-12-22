@@ -68,6 +68,36 @@ test("LAM-R03 editing a lamp shows neither the replace hint nor the confirmation
   expect(screen.getByRole("button", { name: "Сохранить", exact: true })).toBeEnabled();
 });
 
+test.each(["Сохранить", "Вернуть в журнал"])(
+  "LAM-R07 a pending %s locks all actions in the new lamp dialog",
+  async (action) => {
+    let resolve;
+    const pending = new Promise((done) => (resolve = done));
+    const { props } = openAdd({ onEdit: vi.fn() });
+    props.add.mockReturnValue(pending);
+    props.onRestore.mockReturnValue(pending);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Это дополнительная лампа/ }));
+    const trigger = screen.getByRole("button", { name: action });
+    act(() => {
+      trigger.click();
+      trigger.click();
+    });
+    const actions = ["Сохранить", "Вернуть в журнал", "Изменить", "Заменить"].map((name) =>
+      screen.getByRole("button", { name }),
+    );
+    for (const button of actions) {
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+    }
+    expect(props.add).toHaveBeenCalledTimes(action === "Сохранить" ? 1 : 0);
+    expect(props.onRestore).toHaveBeenCalledTimes(action === "Вернуть в журнал" ? 1 : 0);
+    expect(props.onEdit).not.toHaveBeenCalled();
+    expect(props.onReplace).not.toHaveBeenCalled();
+    await act(async () => resolve());
+    for (const button of actions) expect(button).toBeEnabled();
+  },
+);
+
 test("LAM-R04 cafe without active lamps saves a new lamp without confirmation", () => {
   openAdd({ activeLamps: [], restorableLamps: [] });
   expect(screen.queryByText("Это замена старой лампы?")).not.toBeInTheDocument();
@@ -83,6 +113,19 @@ test("LAM-R05 replacement sends the lamp and today's date by default", async () 
     lamp_id: 6,
     date: dayjs().format("YYYY-MM-DD"),
   });
+});
+
+test.each([
+  [true, "2026-11-25 15:00:00.000", 25],
+  [false, "2026-11-25 15:00:00.000", 29],
+  [false, "2026-11-30 15:00:00.000", 30],
+  [false, null, 29],
+])("LAM-R08 date picker respects permissions %s and installation %s", async (canEditPastDate, installed_at, first) => {
+  vi.setSystemTime(new Date(2026, 10, 30, 16));
+  openReplace({ canEditPastDate, lamp: { ...activeLamp, installed_at } });
+  fireEvent.click(screen.getByRole("button", { name: /Выберите дату/ }));
+  expect(await screen.findByRole("gridcell", { name: String(first - 1) })).toBeDisabled();
+  expect(screen.getByRole("gridcell", { name: String(first) })).toBeEnabled();
 });
 
 test("LAM-R06 replacement is blocked while the previous request is pending", async () => {
