@@ -22,6 +22,7 @@ import {
   CheckCircle as CheckCircleIcon,
   Delete as DeleteIcon,
 } from "@mui/icons-material";
+import { getYandexMapsScriptUrl } from "@/src/helpers/utils/yandexMaps";
 
 const YandexMapAddressPicker = ({
   onAddressSelect,
@@ -63,7 +64,7 @@ const YandexMapAddressPicker = ({
     if (!document.getElementById(scriptId)) {
       const script = document.createElement("script");
       script.id = scriptId;
-      script.src = `https://api-maps.yandex.ru/2.1/?apikey=${apiKey}&lang=ru_RU&coordorder=longlat`;
+      script.src = getYandexMapsScriptUrl(apiKey, "longlat");
       script.onload = () => {
         if (window.ymaps) {
           window.ymaps.ready(() => {
@@ -276,6 +277,8 @@ const YandexMapAddressPicker = ({
       mapInstance.setCenter(newCenter, 15);
     }
   }, [centerMap, mapInstance]);
+
+  if (!apiKey) return <Alert severity="warning">Яндекс Карты не настроены</Alert>;
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>

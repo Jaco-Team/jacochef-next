@@ -1,7 +1,9 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Box, Button, Collapse, Stack, Typography } from "@mui/material";
+import { Box, Button, ButtonBase, Collapse, Stack, Typography } from "@mui/material";
+import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
+import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
 import AccessTimeRoundedIcon from "@mui/icons-material/AccessTimeRounded";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import EmojiEventsRoundedIcon from "@mui/icons-material/EmojiEventsRounded";
@@ -12,6 +14,7 @@ import { uiTypography } from "@/design-system/shared/tokens";
 import SectionHeading from "../components/SectionHeading";
 import { CP_RADIUS, CP_SPACE } from "../layout";
 import { formatContestDate } from "./model";
+import styles from "./ContestPodium.module.css";
 
 const STATUS = {
   complete: { label: "Данные полные", tone: "success" },
@@ -291,6 +294,7 @@ export function ContestWarnings({
   items: groupedItems,
   title = "Данные расчёта",
   expanded = false,
+  banner,
 }) {
   const [open, setOpen] = useState(Boolean(expanded));
   const id = useId();
@@ -298,27 +302,43 @@ export function ContestWarnings({
   if (!items.length) return null;
   return (
     <Box>
-      <Button
-        id={`${id}-button`}
-        variant="text"
-        aria-expanded={open}
-        aria-controls={`${id}-content`}
-        onClick={() => setOpen((value) => !value)}
-        endIcon={open ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
-        sx={{
-          ...uiTypography.label,
-          px: 0,
-          py: CP_SPACE.micro,
-          minWidth: 0,
-          textTransform: "none",
-          fontWeight: 600,
-          borderRadius: 1,
-          color: "text.secondary",
-          "&:hover": { backgroundColor: "transparent", textDecoration: "underline" },
-        }}
-      >
-        {title} ({items.length})
-      </Button>
+      {banner ? (
+        <ButtonBase
+          className={styles.notice}
+          id={`${id}-button`}
+          aria-label={title}
+          aria-expanded={open}
+          aria-controls={`${id}-content`}
+          data-status={banner.value}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <AccessTimeRoundedIcon fontSize="inherit" />
+          <span><strong>{banner.label}</strong>{banner.summary}</span>
+          <ChevronRightRoundedIcon fontSize="inherit" />
+        </ButtonBase>
+      ) : (
+        <Button
+          id={`${id}-button`}
+          variant="text"
+          aria-expanded={open}
+          aria-controls={`${id}-content`}
+          onClick={() => setOpen((value) => !value)}
+          endIcon={open ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
+          sx={{
+            ...uiTypography.label,
+            px: 0,
+            py: CP_SPACE.micro,
+            minWidth: 0,
+            textTransform: "none",
+            fontWeight: 600,
+            borderRadius: 1,
+            color: "text.secondary",
+            "&:hover": { backgroundColor: "transparent", textDecoration: "underline" },
+          }}
+        >
+          {title} ({items.length})
+        </Button>
+      )}
       <Collapse
         in={open}
         unmountOnExit
@@ -370,16 +390,61 @@ export default function ContestMeta({
   meta,
   period,
   title = "Результаты конкурса",
+  previousTitle,
+  tools,
+  podium = false,
+  pointName,
   dirty = false,
   hideWarnings = false,
   hidePeriod = false,
 }) {
-  if (!meta && !period) return null;
+  if (!meta && !period) return tools || null;
   const requested = period || meta?.requested_period;
   const unscopedWarnings = (Array.isArray(meta?.warnings) ? meta.warnings : []).filter(
     (item) => !item?.point_id,
   );
   const items = contestCalculationItems(meta, null, unscopedWarnings);
+  const notice = dirty ? (
+    <Stack
+        direction="row"
+        spacing={CP_SPACE.related}
+        role="status"
+        aria-live="polite"
+        aria-label="Фильтры изменены"
+        sx={{ gridColumn: { md: 2 }, alignItems: "center", minWidth: 0 }}
+      >
+        <ErrorOutlineRoundedIcon sx={{ fontSize: 20, color: "#c03", flexShrink: 0 }} />
+        <Typography
+          component="div"
+          sx={{
+            ...uiTypography.label,
+            lineHeight: 1.5,
+            color: "text.secondary",
+            overflowWrap: "anywhere",
+          }}
+        >
+          Фильтры изменены. Нажмите «Показать», чтобы обновить данные.
+          {previousTitle ? ` Ниже показан рейтинг «${previousTitle}».` : null}
+        </Typography>
+      </Stack>
+  ) : null;
+  if (podium) {
+    return (
+      <Stack spacing={CP_SPACE.related}>
+        <div className={styles.header}>
+          <div>
+            <h2>{title}</h2>
+            {pointName ? (
+              <div className={styles.location}><PlaceOutlinedIcon fontSize="inherit" />{pointName}</div>
+            ) : null}
+          </div>
+          {tools}
+        </div>
+        {notice}
+        {!hideWarnings ? <ContestWarnings items={items} /> : null}
+      </Stack>
+    );
+  }
   return (
     <Stack spacing={CP_SPACE.related}>
       <Box
@@ -411,29 +476,7 @@ export default function ContestMeta({
               : undefined
           }
         />
-        {dirty ? (
-          <Stack
-            direction="row"
-            spacing={CP_SPACE.related}
-            role="status"
-            aria-live="polite"
-            aria-label="Фильтры изменены"
-            sx={{ gridColumn: { md: 2 }, alignItems: "center", minWidth: 0 }}
-          >
-            <ErrorOutlineRoundedIcon sx={{ fontSize: 20, color: "#c03", flexShrink: 0 }} />
-            <Typography
-              component="div"
-              sx={{
-                ...uiTypography.label,
-                lineHeight: 1.5,
-                color: "text.secondary",
-                overflowWrap: "anywhere",
-              }}
-            >
-              Фильтры изменены. Нажмите «Показать», чтобы обновить данные.
-            </Typography>
-          </Stack>
-        ) : null}
+        {notice}
         {meta?.calculated_at ? (
           <Stack
             direction="row"
@@ -456,6 +499,7 @@ export default function ContestMeta({
           </Stack>
         ) : null}
       </Box>
+      {tools}
       {!hideWarnings ? <ContestWarnings items={items} /> : null}
     </Stack>
   );

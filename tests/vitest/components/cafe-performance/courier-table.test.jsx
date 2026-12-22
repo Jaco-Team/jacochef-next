@@ -26,7 +26,9 @@ function renderCourier(rows = [courier()], point = {}, overrides = {}) {
     }),
     ...overrides,
   };
-  return { contest, ...renderWithProviders(<ContestTab contest={contest} />) };
+  const view = renderWithProviders(<ContestTab contest={contest} />);
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  return { contest, ...view };
 }
 
 test("CON-CT01 courier uses the existing six official columns and plain admission while keeping numeric zero and unknown distinct", () => {
@@ -169,15 +171,36 @@ const remarkCoverage = {
   message: "Состав и полнота учёта замечаний не подтверждены.",
 };
 
+test("CON-CT05b courier with verified zero errors needs only waiting remarks checked", () => {
+  renderCourier(
+    [
+      courier({
+        rank: 1,
+        eligibility: "pending",
+        data_status: "partial",
+        reason: pendingBoilerplate,
+        metrics: { delivered_orders: 120, confirmed_errors: 0, waiting_remarks: null },
+      }),
+    ],
+    { data_status: "partial", is_preliminary: true, warnings: [{ point_id: 1, ...remarkCoverage }] },
+  );
+  const table = screen.getByRole("table", { name: `Участники: ${cafe}` });
+  const cells = within(within(table).getAllByRole("row")[1]).getAllByRole("cell");
+  expect(cells[0]).toHaveTextContent(/^1$/);
+  expect(cells[3]).toHaveTextContent(/^0$/);
+  expect(cells[4]).toHaveTextContent(/^—$/);
+  expect(cells[5]).toHaveTextContent(/^Доставки рассчитаны; сведения о замечаниях требуют проверки\.$/);
+});
+
 test.each([
   ["errors", [errorCoverage], "", null, "Не подтверждена полнота учёта ошибок."],
-  ["remarks", [remarkCoverage], "", null, "Не подтверждена полнота учёта замечаний об ожидании."],
+  ["remarks", [remarkCoverage], "", null, "Доставки рассчитаны; сведения о замечаниях требуют проверки."],
   [
     "both",
     [errorCoverage, remarkCoverage],
     "",
     null,
-    "Не подтверждена полнота учёта ошибок и замечаний об ожидании.",
+    "Доставки рассчитаны; сведения об ошибках и замечаниях требуют проверки.",
   ],
   [
     "source",
@@ -358,14 +381,14 @@ test("CON-CT07 courier cafe warnings cannot replace a different cafe's pending r
     within(firstTable).getByText("Не подтверждена полнота учёта ошибок.", { exact: true }),
   ).toBeVisible();
   expect(
-    within(firstTable).queryByText("Не подтверждена полнота учёта замечаний об ожидании.", {
+    within(firstTable).queryByText("Доставки рассчитаны; сведения о замечаниях требуют проверки.", {
       exact: true,
     }),
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("tab", { name: points[1].name, exact: true }));
   const secondTable = screen.getByRole("table", { name: `Участники: ${points[1].name}` });
   expect(
-    within(secondTable).getByText("Не подтверждена полнота учёта замечаний об ожидании.", {
+    within(secondTable).getByText("Доставки рассчитаны; сведения о замечаниях требуют проверки.", {
       exact: true,
     }),
   ).toBeVisible();
@@ -383,7 +406,7 @@ test("CON-CT07 courier cafe warnings cannot replace a different cafe's pending r
   const admission = within(
     screen.getByRole("dialog", { name: "Детализация: Петров Пётр", exact: true }),
   ).getByRole("group", { name: "Допуск курьера", exact: true });
-  expect(admission).toHaveTextContent("Не подтверждена полнота учёта замечаний об ожидании.");
+  expect(admission).toHaveTextContent("Доставки рассчитаны; сведения о замечаниях требуют проверки.");
   expect(admission).not.toHaveTextContent("Не подтверждена полнота учёта ошибок.");
   expect(rows.map((row) => row.rank)).toEqual([4, 2]);
 });

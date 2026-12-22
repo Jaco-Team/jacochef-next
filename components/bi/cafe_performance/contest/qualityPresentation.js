@@ -8,7 +8,7 @@ export const qualityAdmissionLabel = (eligibility) =>
       : "Требуется проверка";
 
 export const contestEventSourceName = (source) =>
-  ({ err_order_price_users: "Статистика ошибок", fines_err: "Реестр замечаний" })[source] ||
+  ({ err_order_price_users: "Статистика ошибок", err_orders: "Статистика ошибок", fines_err: "Реестр замечаний" })[source] ||
   source ||
   "—";
 

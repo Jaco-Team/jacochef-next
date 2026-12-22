@@ -16,7 +16,7 @@ import {
   TableSortLabel,
   Typography,
 } from "@mui/material";
-import { JacoAlert, JacoAutocomplete, JacoButton, JacoSelect } from "@/design-system/shared/ui";
+import { JacoAlert, JacoAutocomplete, JacoButton } from "@/design-system/shared/ui";
 import { CP_SPACE } from "../layout";
 import SectionCard from "../components/SectionCard";
 import MetricLabel from "../components/MetricLabel";
@@ -29,6 +29,7 @@ import {
   formatContestNumber,
   formatContestWorkload,
   getContestMetrics,
+  getSamaraDate,
 } from "../contest/model";
 import ContestMeta, {
   ContestStatus,
@@ -40,6 +41,10 @@ import ContestMeta, {
   contestResultStatus,
 } from "../contest/ContestMeta";
 import ContestDetailsModal from "../components/ContestDetailsModal";
+import ContestToolbar, { ContestNavigation } from "../contest/ContestToolbar";
+import ContestPodium from "../contest/ContestPodium";
+import styles from "../contest/ContestPodium.module.css";
+import ContestVersions from "../contest/ContestVersions";
 import {
   KITCHEN_METRIC_HELP,
   kitchenCommonWarnings,
@@ -163,6 +168,7 @@ function hasNoAdmittedParticipants(point, rows, contest) {
 export default function ContestTab({ contest, onOrderOpen }) {
   const retainedEmployee = useRef(null);
   const [activePointId, setActivePointId] = useState(null);
+  const [podium, setPodium] = useState(true);
   const [catalogOpen, setCatalogOpen] = useState(false);
   useEffect(() => {
     if (
@@ -181,9 +187,15 @@ export default function ContestTab({ contest, onOrderOpen }) {
     contest?.participants?.validationError,
     contest?.closeParticipants,
   ]);
-  const availablePoints = Array.isArray(contest?.data?.meta?.points)
-    ? contest.data.meta.points
-    : [];
+  // Табы только по кафе, выбранным в верхнем фильтре; при одном кафе табов нет.
+  const selectedPointIds = new Set(
+    (Array.isArray(contest?.applied?.point_list) ? contest.applied.point_list : []).map((point) =>
+      String(point?.id),
+    ),
+  );
+  const availablePoints = (
+    Array.isArray(contest?.data?.meta?.points) ? contest.data.meta.points : []
+  ).filter((point) => !selectedPointIds.size || selectedPointIds.has(String(point.point_id)));
   useEffect(() => {
     if (!contest?.canView) {
       setActivePointId(null);
@@ -204,6 +216,9 @@ export default function ContestTab({ contest, onOrderOpen }) {
   const { config, draft, applied, data, loading, error, participants, detail } = contest;
   const nominations = Array.isArray(config?.nominations) ? config.nominations : [];
   const nomination = applied?.nomination || draft.nomination;
+  const selectedNomination = draft.nomination || nomination;
+  const resultTitle = nominations.find((item) => item.id === nomination)?.name;
+  const showingResult = data && !error && !loading;
   const inlineEmployeeFocus = nomination === "manager_speed" || nomination === "courier";
   const isPolishedRating =
     nomination === "kitchen_load" ||
@@ -336,26 +351,17 @@ export default function ContestTab({ contest, onOrderOpen }) {
 
   return (
     <Stack
-      spacing={CP_SPACE.group}
+      className={styles.screen}
+      spacing={podium ? CP_SPACE.component : CP_SPACE.group}
       sx={{ pb: CP_SPACE.section }}
     >
-      <Stack
-        direction={{ xs: "column", md: "row" }}
-        spacing={CP_SPACE.component}
-        useFlexGap
-        sx={{ alignItems: { md: "center" } }}
-      >
-        <Box sx={{ flex: 1, minWidth: { md: 250 } }}>
-          <JacoSelect
-            label="Номинация"
-            options={nominations}
-            allowNone={false}
-            value={draft.nomination}
-            MenuProps={{ disableScrollLock: true }}
-            onChange={(event) => contest.changeNomination(event.target.value)}
-          />
-        </Box>
-        <Box sx={{ flex: 1, minWidth: { md: 260 } }}>
+      <div className={styles.controls}>
+        <ContestNavigation
+          nominations={nominations}
+          value={selectedNomination}
+          onChange={contest.changeNomination}
+        />
+        <div className={styles.employee}>
           <JacoAutocomplete
             size="small"
             label="Сотрудник"
@@ -387,8 +393,20 @@ export default function ContestTab({ contest, onOrderOpen }) {
             isOptionEqualToValue={(option, value) => String(option.id) === String(value.id)}
             onChange={(_, value) => contest.changeEmployee(value?.id ?? null)}
           />
-        </Box>
-      </Stack>
+        </div>
+      </div>
+      {contest.versions ? (
+        <ContestVersions
+          key={`${contest.versions.key}:${applied?.version_id ?? "live"}`}
+          contest={contest}
+        />
+      ) : applied?.version_id != null ? (
+        <Typography variant="body2">Показана сохранённая версия №{data?.meta?.version?.version ?? "—"}.</Typography>
+      ) : applied && getSamaraDate() >= "2027-01-01" ? (
+        <Typography variant="body2" color="text.secondary">
+          Чтобы открыть версии итогов, выберите одно кафе и период с 01.09 по 31.12.2026 и нажмите «Показать».
+        </Typography>
+      ) : null}
       {participants.error ? (
         <Stack spacing={1}>
           <JacoAlert severity="error">{participants.error}</JacoAlert>
@@ -401,19 +419,35 @@ export default function ContestTab({ contest, onOrderOpen }) {
           </JacoButton>
         </Stack>
       ) : null}
-      {applied ? (
-        <ContestMeta
-          meta={displayMeta}
-          period={applied}
-          dirty={contest.dirty}
-          hideWarnings={nomination === "kitchen_load" || points.length > 0}
-          title={
-            nominations.find((item) => item.id === draft.nomination)?.name ||
-            nominations.find((item) => item.id === applied.nomination)?.name ||
-            "Результаты конкурса"
-          }
-        />
-      ) : null}
+      <ContestMeta
+        meta={displayMeta}
+        period={applied}
+        dirty={contest.dirty}
+        hideWarnings={nomination === "kitchen_load" || points.length > 0}
+        previousTitle={showingResult && selectedNomination !== nomination ? resultTitle : undefined}
+        title={
+          nominations.find((item) => item.id === selectedNomination)?.name ||
+          resultTitle ||
+          "Результаты конкурса"
+        }
+        podium={podium}
+        pointName={showingResult && activePoint?.point_name}
+        tools={
+          <ContestToolbar
+            podium={podium}
+            onViewChange={setPodium}
+            nomination={selectedNomination}
+            qualityRemarksIncluded={
+              showingResult && selectedNomination === nomination
+                ? data.meta?.quality_remarks_included
+                : undefined
+            }
+            period={applied}
+            point={showingResult ? activePoint : null}
+            calculatedAt={displayMeta?.calculated_at}
+          />
+        }
+      />
       {loading ? (
         <Stack
           direction="row"
@@ -437,7 +471,7 @@ export default function ContestTab({ contest, onOrderOpen }) {
           </JacoButton>
         </Stack>
       ) : null}
-      {!loading && !error && data ? (
+      {showingResult ? (
         <>
           {points.length > 1 ? (
             <Tabs
@@ -484,7 +518,7 @@ export default function ContestTab({ contest, onOrderOpen }) {
                     : commonWarnings,
               { displayedPeriod: calculatedPeriod },
             );
-            if (nomination === "quality")
+            if (!podium && nomination === "quality")
               reasons.push({
                 dates: [],
                 message: `Дополнительное правило, которого нет в ТЗ. Среди сотрудников с подтверждённым нулём ошибок${qualityRemarksIncluded ? " и замечаний" : ""} выше место у того, кто отработал больше дней за рассчитанный период. При равном числе дней место общее.`,
@@ -506,6 +540,52 @@ export default function ContestTab({ contest, onOrderOpen }) {
                       data.meta?.rules_confirmed === false ||
                       warnings.some((warning) => warning?.code === "rules_provisional"),
                   );
+            const admissionMessage = (
+              <>
+                {noAdmitted && nomination === "quality" ? (
+                  <Typography variant="body2">
+                    {qualityRemarksIncluded
+                      ? "Нет участников без подтверждённых ошибок и замечаний."
+                      : "Нет участников без подтверждённых ошибок."}
+                  </Typography>
+                ) : null}
+                {noAdmitted && nomination === "courier" ? (
+                  <Typography variant="body2">Нет допущенных участников.</Typography>
+                ) : null}
+              </>
+            );
+            const emptyMessage = !pointRows.length ? (
+              <Typography color="text.secondary">
+                {applied?.employee_id != null && point.participants_count > 0
+                  ? "Выбранный сотрудник не найден в этом кафе за указанный период."
+                  : point.data_status === "complete" && point.participants_count === 0
+                    ? "За выбранный период в этом кафе нет участников номинации."
+                    : "Данных об участниках недостаточно. Требуется проверка."}
+              </Typography>
+            ) : null;
+            if (podium)
+              return (
+                <Box component="section" aria-label={`Рейтинг: ${point.point_name}`} key={point.point_id}>
+                  <ContestPodium
+                    key={nomination}
+                    nomination={nomination}
+                    rows={pointRows}
+                    status={status}
+                    reasons={reasons}
+                    warnings={warnings}
+                    employeeIssues={employeeIssues}
+                    includeRemarks={qualityRemarksIncluded}
+                    onOpen={contest.openDetails}
+                    disabled={contest.dirty}
+                    period={applied}
+                    calculatedPeriod={calculatedPeriod}
+                    calculatedAt={displayMeta?.calculated_at}
+                  >
+                    {admissionMessage}
+                    {emptyMessage}
+                  </ContestPodium>
+                </Box>
+              );
             return (
               <Box
                 component="section"
@@ -524,16 +604,7 @@ export default function ContestTab({ contest, onOrderOpen }) {
                 >
                   <Stack spacing={CP_SPACE.related}>
                     <ContestReasonList items={reasons} />
-                    {noAdmitted && nomination === "quality" ? (
-                      <Typography variant="body2">
-                        {qualityRemarksIncluded
-                          ? "Нет участников без подтверждённых ошибок и замечаний."
-                          : "Нет участников без подтверждённых ошибок."}
-                      </Typography>
-                    ) : null}
-                    {noAdmitted && nomination === "courier" ? (
-                      <Typography variant="body2">Нет допущенных участников.</Typography>
-                    ) : null}
+                    {admissionMessage}
                     {pointRows.length ? (
                       <TableContainer
                         sx={
@@ -621,9 +692,10 @@ export default function ContestTab({ contest, onOrderOpen }) {
                                   <TableCell align={isPolishedRating ? "left" : "right"}>
                                     {formatContestNumber(row.rank, 0)}
                                   </TableCell>
-                                  <TableCell sx={{ p: 0, position: "relative", cursor: "pointer" }}>
+                                  <TableCell sx={{ p: 0, position: "relative", cursor: contest.dirty ? "default" : "pointer" }}>
                                     <JacoButton
                                       compact
+                                      disabled={contest.dirty}
                                       disableRipple
                                       tone="secondary"
                                       variant="text"
@@ -717,6 +789,11 @@ export default function ContestTab({ contest, onOrderOpen }) {
                                         format={metric.format}
                                         metricKey={metric.key}
                                       />
+                                      {metric.key === "measured_orders" && row.metrics?.no_kitchen_orders > 0 && (
+                                        <Typography component="div" color="text.secondary" variant="caption">
+                                          Без приготовления — {formatContestNumber(row.metrics.no_kitchen_orders, 0)}
+                                        </Typography>
+                                      )}
                                     </TableCell>
                                   ))}
                                   <TableCell
@@ -884,13 +961,7 @@ export default function ContestTab({ contest, onOrderOpen }) {
                         </Table>
                       </TableContainer>
                     ) : (
-                      <Typography color="text.secondary">
-                        {applied?.employee_id != null && point.participants_count > 0
-                          ? "Выбранный сотрудник не найден в этом кафе за указанный период."
-                          : point.data_status === "complete" && point.participants_count === 0
-                            ? "За выбранный период в этом кафе нет участников номинации."
-                            : "Данных об участниках недостаточно. Требуется проверка."}
-                      </Typography>
+                      emptyMessage
                     )}
                   </Stack>
                 </SectionCard>
@@ -914,6 +985,7 @@ export default function ContestTab({ contest, onOrderOpen }) {
       ) : null}
       {detail.open ? (
         <ContestDetailsModal
+          podium={podium}
           contest={contest}
           onOrderOpen={onOrderOpen}
         />

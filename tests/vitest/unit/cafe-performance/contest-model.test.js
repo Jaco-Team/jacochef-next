@@ -373,3 +373,18 @@ test.each(["asc", "desc"])(
     ).toEqual(direction === "asc" ? [2, 10, 10, 100] : [100, 2, 10, 10]);
   },
 );
+
+test.each([
+  ["courier", [["А", null, { delivered_orders: 4 }], ["Б", 1, { delivered_orders: 10 }], ["В", null, { delivered_orders: 1635 }], ["Г", null, { delivered_orders: null }]], ["Б", "В", "А", "Г"]],
+  ["kitchen_load", [["А", null, { workload_min_per_hour: 20 }], ["Б", null, { workload_min_per_hour: 45 }], ["В", 1, { workload_min_per_hour: 40 }]], ["В", "Б", "А"]],
+  ["quality", [["А", null, { confirmed_errors: 2, worked_days: 9 }], ["Б", null, { confirmed_errors: 1, worked_days: 3 }], ["В", null, { confirmed_errors: 1, worked_days: 8 }]], ["В", "Б", "А"]],
+  ["manager_speed", [["А", null, { orders_over_40: 3, responsible_days: 3 }], ["Б", null, { orders_over_40: 1, responsible_days: 4 }], ["В", null, { orders_over_40: null, responsible_days: 2 }]], ["Б", "А", "В"]],
+])("%s keeps places first and orders participants without a place by the nomination metric", (nomination, items, expected) => {
+  const rows = items.map(([employee_name, rank, metrics], index) => ({
+    point_id: 1, employee_id: index + 1, employee_name, rank, metrics,
+  }));
+  expect(sortContestRows(rows, "rank", "asc", nomination).map((row) => row.employee_name)).toEqual(expected);
+  expect(sortContestRows(rows, "employee_name", "asc", nomination).map((row) => row.employee_name)).toEqual(
+    [...items.map(([name]) => name)].sort(),
+  );
+});

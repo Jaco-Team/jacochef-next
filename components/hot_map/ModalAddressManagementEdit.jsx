@@ -27,6 +27,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import dayjs from "dayjs";
 import MyAlert from "@/ui/MyAlert";
 import YandexMapAddressTextField from "@/components/hot_map/YandexMapAddressTextField";
+import { YANDEX_MAPS_API_KEY, YANDEX_SUGGEST_API_KEY } from "@/src/helpers/utils/yandexMaps";
 
 export const ModalAddressManagementEdit = ({ open, onClose, save, addressGroup, centerMap }) => {
   const [value, setValue] = useState("list");
@@ -38,8 +39,7 @@ export const ModalAddressManagementEdit = ({ open, onClose, save, addressGroup, 
   const [dataAddress, setDataAddress] = useState([]);
   const [mapSelectedAddresses, setMapSelectedAddresses] = useState([]);
   const [selectedAddress, setSelectedAddress] = useState(null);
-  const YANDEX_MAPS_API_KEY = "665f5b53-8905-4934-9502-4a6a7b06a900";
-  const YANDEX_MAPS_API_SUGGEST_KEY = "15826a23-3220-4e58-acdf-05db437d0837";
+
   const handleAddressSelect = (address) => {
     setSelectedAddress(address);
   };
@@ -255,7 +255,7 @@ export const ModalAddressManagementEdit = ({ open, onClose, save, addressGroup, 
                       onAddressSelect={handleAddressSelect}
                       apiKey={YANDEX_MAPS_API_KEY}
                       centerMap={centerMap}
-                      apiKeySuggest={YANDEX_MAPS_API_SUGGEST_KEY}
+                      apiKeySuggest={YANDEX_SUGGEST_API_KEY}
                       initialAddress={selectedAddress?.address || ""}
                     />
                   </CardContent>

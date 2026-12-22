@@ -301,6 +301,101 @@ test("CON-MO05 manager measurement separates the two durations, actual dates and
 });
 
 test.each([
+  [0, "10:42:00", false, "Точно в срок", "Предзаказ · вовремя, без нарушения"],
+  [-75, "10:43:15", false, "Раньше на 1 мин 15 сек", "Предзаказ · вовремя, без нарушения"],
+  [1, "10:41:59", true, "Позже на 1 сек", "Предзаказ · нарушение"],
+])("manager preorder respects the supplied decision with a %s second deviation", (delta, planned, over, deviation, status) => {
+  const order = {
+    ...measuredOrder,
+    preorder: true,
+    created_at: "2026-08-31 18:20:00",
+    preorder_at: `2026-09-01 ${planned}`,
+    given_at: "2026-09-01 10:42:00",
+    first_item_started_at: "2026-09-01 10:00:00",
+    table_started_at: "2026-09-01 10:12:00",
+    measurement_started_at: "2026-09-01 10:00:00",
+    preorder_delta_seconds: delta,
+    over_40: over,
+    over_40_duration_seconds: 2520,
+    handoff_seconds: 2520,
+  };
+  renderWithProviders(<ManagerOrderEvidence order={order} />);
+  expect(screen.getByText(status)).toBeVisible();
+  expect(screen.getByText(deviation)).toBeVisible();
+  const deadline = screen.getByText("Назначено на").parentElement;
+  expect(within(deadline).getByText(`01.09.2026 ${planned}`)).toBeVisible();
+  expect(screen.getAllByText("42 мин")).toHaveLength(2);
+  expect(screen.queryByText("Не больше 40 минут")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("Как рассчитано время предзаказа"));
+  expect(screen.getByText(/что произошло раньше/)).toBeVisible();
+  expect(screen.getByText("01.09.2026 10:12:00")).toBeVisible();
+  expect(screen.getAllByText("01.09.2026 10:00:00")).toHaveLength(2);
+  expect(screen.getByText("31.08.2026 18:20:00")).toBeVisible();
+  expect(screen.queryByText("Время для проверки порога")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Показатели могут различаться/)).not.toBeInTheDocument();
+});
+
+test("non-kitchen sales explain their exclusion without showing timing or a gap", () => {
+  renderWithProviders(
+    <ManagerOrderEvidence
+      order={{
+        ...measuredOrder,
+        measurement_source: "no_kitchen",
+        long_candidate: false,
+        handoff_seconds: null,
+        over_40: null,
+        over_40_duration_seconds: null,
+      }}
+    />,
+  );
+  expect(screen.getByText("Без приготовления")).toBeVisible();
+  expect(screen.getByText(/не входят в замеры, среднее время отдачи и число пропусков/)).toBeVisible();
+  expect(screen.queryByText("Время для порога 40 минут")).not.toBeInTheDocument();
+  expect(screen.queryByText("Нет замера")).not.toBeInTheDocument();
+});
+
+test("unconfirmed reversed timestamps stay missing and expose the raw schedule for comparison", () => {
+  renderWithProviders(
+    <ManagerOrderEvidence
+      order={{
+        ...measuredOrder,
+        measurement_source: "full_dates",
+        given_timestamp_raw: 10,
+        created_timestamp_raw: 80000,
+        given_at: null,
+        handoff_seconds: null,
+        over_40: null,
+        over_40_duration_seconds: null,
+      }}
+    />,
+  );
+  expect(screen.getByText("Нет замера")).toBeVisible();
+  expect(screen.getByText(/полные даты и время/)).toBeVisible();
+  fireEvent.click(screen.getByText("Время оформления и выдачи", { selector: "summary" }));
+  expect(screen.queryByText(/Показатели могут различаться/)).not.toBeInTheDocument();
+  expect(screen.getByText("Исходное время в графике")).toBeVisible();
+});
+
+test("manager preorder keeps missing measurements and deviation unknown", () => {
+  renderWithProviders(
+    <ManagerOrderEvidence
+      order={{
+        ...measuredOrder,
+        preorder: true,
+        preorder_delta_seconds: null,
+        over_40: null,
+        over_40_duration_seconds: null,
+        handoff_seconds: null,
+      }}
+    />,
+  );
+  expect(screen.getByText("Предзаказ · нет замера")).toBeVisible();
+  const deviation = screen.getByText("Отклонение от срока").parentElement;
+  expect(within(deviation).getByText("—")).toBeVisible();
+  expect(screen.queryByText("Точно в срок")).not.toBeInTheDocument();
+});
+
+test.each([
   [46800, 46860, "13:00:00", "13:01:00"],
   [0, null, "—", "—"],
   ["1788242400", 1788292800, "10:00:00", "00:00:00"],
@@ -387,8 +482,8 @@ test("CON-MO07 the real contest page opens manager evidence before the full orde
   await screen.findByText("Прежний дашборд");
   fireEvent.click(screen.getByRole("tab", { name: "Конкурс", exact: true }));
   await screen.findByRole("button", { name: `Подробнее: Иванов Иван, ${points[0].name}` });
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Номинация" }));
-  fireEvent.click(screen.getByRole("option", { name: "Скорость и точность", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  fireEvent.click(screen.getByRole("button", { name: "Скорость и точность" }));
   fireEvent.click(screen.getByRole("button", { name: "Показать", exact: true }));
   await screen.findByRole("columnheader", { name: /Заказы дольше 40 минут/ });
   fireEvent.click(
@@ -459,8 +554,8 @@ test("CON-MO08 full-period manager data switches days locally beyond page one an
   await screen.findByText("Прежний дашборд");
   fireEvent.click(screen.getByRole("tab", { name: "Конкурс", exact: true }));
   await screen.findByRole("button", { name: `Подробнее: Иванов Иван, ${points[0].name}` });
-  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Номинация" }));
-  fireEvent.click(screen.getByRole("option", { name: "Скорость и точность", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  fireEvent.click(screen.getByRole("button", { name: "Скорость и точность" }));
   fireEvent.click(screen.getByRole("button", { name: "Показать", exact: true }));
   await screen.findByRole("columnheader", { name: /Заказы дольше 40 минут/ });
   fireEvent.click(
