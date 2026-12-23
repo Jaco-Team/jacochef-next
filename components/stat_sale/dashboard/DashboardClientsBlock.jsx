@@ -580,13 +580,13 @@ function ActiveClientsDetailPanel({ detailData }) {
                   align="right"
                   sx={headCellSx}
                 >
-                  От новых клиентов, %
+                  От активных, %
                 </TableCell>
                 <TableCell
                   align="right"
                   sx={headCellSx}
                 >
-                  Потеряно клиентов
+                  Остановились на предыдущем
                 </TableCell>
                 <TableCell
                   align="right"

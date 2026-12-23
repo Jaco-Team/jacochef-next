@@ -10,9 +10,9 @@ import Typography from "@mui/material/Typography";
 import { uiColors } from "@/design-system/shared/ui";
 
 import {
-  changeColorTenth,
+  changeColor,
   formatAccountNumber,
-  formatChangeTenth,
+  formatChange,
   formatInt,
   formatPercent,
   splitPointName,
@@ -201,10 +201,10 @@ function RatingRow({ rank, title, fullTitle, selected, values, byEfficiency, val
           sx={{
             ...numberCellSx,
             ...changeCellPadding(index, Boolean(valueColumn)),
-            color: changeColorTenth(values[key]),
+            color: changeColor(values[key]),
           }}
         >
-          {formatChangeTenth(values[key])}
+          {formatChange(values[key])}
         </TableCell>
       ))}
     </TableRow>

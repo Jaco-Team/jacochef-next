@@ -8,7 +8,6 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import TableSortLabel from "@mui/material/TableSortLabel";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 
 import { uiColors } from "@/design-system/shared/ui";
@@ -91,7 +90,6 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
   const sortedTrafficRows = useMemo(() => sortTrafficRows(trafficRows, sort), [trafficRows, sort]);
 
   const funnelRows = data?.funnel ?? [];
-  const firstVisits = funnelRows[0]?.visits ?? 0;
 
   const toggleSort = (key) =>
     setSort((prev) =>
@@ -129,7 +127,7 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
         spacing={2.5}
       >
         <Grid
-          size={{ xs: 12, lg: 5 }}
+          size={{ xs: 12, lg: 6 }}
           sx={{ height: "max-content" }}
         >
           <DashboardBlock
@@ -270,7 +268,7 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
         </Grid>
 
         <Grid
-          size={{ xs: 12, lg: 7 }}
+          size={{ xs: 12, lg: 6 }}
           sx={{ height: "max-content" }}
         >
           <DashboardBlock
@@ -285,7 +283,7 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
             <TableContainer sx={{ overflowX: "auto" }}>
               <Table
                 size="small"
-                sx={{ minWidth: 520, fontSize: 14 }}
+                sx={{ minWidth: 420, fontSize: 14 }}
               >
                 <TableHead sx={{ fontSize: 13 }}>
                   <TableRow>
@@ -295,7 +293,6 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
                     >
                       Этап
                     </TableCell>
-                    <TableCell sx={headCellSx} />
                     <TableCell
                       align="right"
                       sx={headCellSx}
@@ -329,10 +326,6 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
                       index === 0
                         ? "—"
                         : formatConversion(row.conversion, row.visits, prev?.visits);
-                    const progressPct =
-                      firstVisits > 0 && !isEmpty(row.visits)
-                        ? Math.min(100, Math.max(0, (row.visits / firstVisits) * 100))
-                        : 0;
                     const hint =
                       row.hint || (row.key === "checkout" ? CHECKOUT_DEFAULT_HINT : null);
 
@@ -365,31 +358,6 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
                               </Typography>
                             ) : null}
                           </Box>
-                        </TableCell>
-                        <TableCell sx={{ ...cellSx, width: "28%", minWidth: 130 }}>
-                          <Tooltip
-                            title={`${formatDecimalTrimmed(progressPct, 1)}% от первого шага`}
-                            arrow
-                          >
-                            <Box
-                              sx={{
-                                height: 12,
-                                minWidth: 110,
-                                borderRadius: 1,
-                                backgroundColor: uiColors.surfaceMuted,
-                                overflow: "hidden",
-                              }}
-                            >
-                              <Box
-                                sx={{
-                                  height: "100%",
-                                  width: `${progressPct}%`,
-                                  minWidth: row.visits > 0 ? 4 : 0,
-                                  backgroundColor: uiColors.primary,
-                                }}
-                              />
-                            </Box>
-                          </Tooltip>
                         </TableCell>
                         <TableCell
                           align="right"
