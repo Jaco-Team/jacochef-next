@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import dayjs from "dayjs";
+import { toUnicode } from "punycode/punycode.js";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import {
+  IconButton,
   Stack,
   Table,
   TableBody,
@@ -53,7 +56,23 @@ const priceSummary = (value, offers) => {
     ? price({ amount: minimum })
     : `${new Intl.NumberFormat("ru-RU").format(minimum)}–${new Intl.NumberFormat("ru-RU").format(maximum)} ₽`;
 };
-const advertiser = (row) => row.advertiser_label || row.domain || "Рекламодатель не определён";
+const advertiser = (row) => {
+  const label = row.advertiser_label || row.domain || "Рекламодатель не определён";
+  if (!/^(?:[a-z0-9-]+\.)+[a-z0-9-]+$/i.test(label)) return label;
+
+  return label
+    .split(".")
+    .map((part) => {
+      if (!part.startsWith("xn--")) return part;
+      try {
+        const decoded = toUnicode(part);
+        return /^[\p{Script=Cyrillic}0-9-]+$/u.test(decoded) ? decoded : part;
+      } catch {
+        return part;
+      }
+    })
+    .join(".");
+};
 const adTitle = (row) =>
   row.title && !/^товарная галерея$/iu.test(row.title.trim()) ? row.title : "Объявление";
 const externalUrl = (row) =>
@@ -199,13 +218,32 @@ function History({
         {invalidPeriod && (
           <JacoAlert severity="warning">Дата начала должна быть не позже даты окончания.</JacoAlert>
         )}
-        <Typography
-          variant="body2"
-          color="text.secondary"
+        <Stack
+          direction="row"
+          spacing={0.5}
+          sx={{ alignItems: "center" }}
         >
-          {competitor.region_name} · {device(competitor.device)} · {date(period.date_from)}–
-          {date(period.date_to)} · UTC
-        </Typography>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+          >
+            {competitor.region_name} · {device(competitor.device)} · {date(period.date_from)}–
+            {date(period.date_to)} · UTC
+          </Typography>
+          {result && (
+            <Tooltip
+              describeChild
+              title="Снимки содержат сохранённые тексты и цены. Пропуск даты не означает остановку рекламы; цена может отсутствовать. История ограничена выбранным периодом."
+            >
+              <IconButton
+                size="small"
+                aria-label="О снимках объявлений"
+              >
+                <InfoOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+        </Stack>
         {loading && <Typography role="status">Загрузка истории…</Typography>}
         {error && (
           <JacoAlert
@@ -273,9 +311,16 @@ function History({
                       <JacoButton
                         compact
                         tone="secondary"
-                        onClick={() => setVersion(row)}
+                        onClick={() => {
+                          if (row.snapshots.length === 1) {
+                            setVersion(null);
+                            onSnapshot(row.snapshots[0]);
+                          } else {
+                            setVersion(row);
+                          }
+                        }}
                       >
-                        Снимки · {row.observations}
+                        {row.snapshots.length === 1 ? "Снимок" : `Снимки · ${row.observations}`}
                       </JacoButton>
                     </TableCell>
                   </TableRow>
@@ -330,15 +375,6 @@ function History({
               </Table>
             </TableContainer>
           </Stack>
-        )}
-        {result && (
-          <Typography
-            variant="caption"
-            color="text.secondary"
-          >
-            Снимки содержат сохранённые тексты и цены. Пропуск даты не означает остановку рекламы;
-            цена может отсутствовать. История ограничена выбранным периодом.
-          </Typography>
         )}
       </Stack>
     </JacoModal>
