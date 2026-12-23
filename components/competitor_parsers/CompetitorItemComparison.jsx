@@ -163,7 +163,11 @@ export default function CompetitorItemComparison({
   };
 
   const competitors = detail?.competitors || [];
-  const visibleCompetitors = showAll ? competitors : competitors.filter((competitor) => competitor.offer);
+  const visibleCompetitors = competitors.filter((competitor) =>
+    showAll
+      ? competitor.can_select || competitor.expected_match_id != null || competitor.offer
+      : competitor.offer,
+  );
   const item = detail?.item || row.item;
   return (
     <>
@@ -298,7 +302,11 @@ export default function CompetitorItemComparison({
               })}
               {!visibleCompetitors.length && (
                 <TableRow>
-                  <TableCell colSpan={5}>{competitors.length ? "Нет выбранных аналогов" : "Нет активных конкурентов в выбранном городе"}</TableCell>
+                  <TableCell colSpan={5}>
+                    {showAll
+                      ? "Нет подходящих товаров у активных конкурентов"
+                      : "Нет выбранных аналогов"}
+                  </TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -326,7 +334,11 @@ export default function CompetitorItemComparison({
               disabled={!canMatch || saving || (!selection && !unlinking) || catalogLoading}
               onClick={save}
             >
-              {unlinking ? "Удалить аналог" : expectedMatchId != null ? "Заменить аналог" : "Сохранить"}
+              {unlinking
+                ? "Удалить аналог"
+                : expectedMatchId != null
+                  ? "Заменить аналог"
+                  : "Сохранить"}
             </JacoButton>
           </>
         }
@@ -360,7 +372,10 @@ export default function CompetitorItemComparison({
           </JacoButton>
         )}
         {unlinking && !catalogLoading && (
-          <Typography variant="body2" sx={{ mt: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{ mt: 2 }}
+          >
             Аналог исчезнет из сравнения. Собранные цены и история решений сохранятся.
           </Typography>
         )}
