@@ -4,23 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Grid from "@mui/material/Grid";
 import Typography from "@mui/material/Typography";
-import dayjs from "dayjs";
 
-import { api_laravel } from "@/src/api_new";
-import {
-  JacoButton,
-  JacoCityCafe,
-  JacoDatePicker,
-  JacoSegmentedTabs,
-  JacoSelect,
-  JacoSurface,
-  uiColors,
-} from "@/design-system/shared/ui";
+import { JacoSegmentedTabs, JacoSelect, uiColors } from "@/design-system/shared/ui";
 
 import DashboardBlock from "./DashboardBlock";
 import DashboardCafeRating from "./DashboardCafeRating";
 import DashboardClientsBlock from "./DashboardClientsBlock";
 import DashboardDonut from "./DashboardDonut";
+import DashboardFilters from "./DashboardFilters";
 import DashboardHoursHeatmap from "./DashboardHoursHeatmap";
 import DashboardKpiCards from "./DashboardKpiCards";
 import DashboardOrderCompositionBlock from "./DashboardOrderCompositionBlock";
@@ -33,19 +24,17 @@ import {
   formatPercent,
   OTHER_COLOR,
   pluralRu,
+  rangeLabel,
   roundShares,
   splitPointName,
 } from "./dashboardFormat";
-
-const MODULE = "stat_sale";
-const MONTHS = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
-
-const SOURCE_FILTER_OPTIONS = [
-  { id: "site", name: "Сайт" },
-  { id: "cafe", name: "Кафе" },
-  { id: "kc", name: "КЦ" },
-];
-const ALL_SOURCE_KEYS = ["site", "cafe", "kc"];
+import {
+  buildQuery,
+  GRANULARITY_AUTO,
+  GRANULARITY_LABELS,
+  GRANULARITY_OPTIONS,
+  requestBlock,
+} from "./dashboardQuery";
 
 const CHART_MODE_TABS = [
   { id: "yoy", label: "г/г" },
@@ -97,20 +86,6 @@ const DAYPART_COLORS = {
   night: "#B9BEC6",
 };
 
-const GRANULARITY_LABELS = {
-  day: "По дням",
-  week: "По неделям",
-  month: "По месяцам",
-};
-
-const GRANULARITY_AUTO = "auto";
-const GRANULARITY_OPTIONS = [
-  { id: GRANULARITY_AUTO, name: "Авто" },
-  { id: "day", name: GRANULARITY_LABELS.day },
-  { id: "week", name: GRANULARITY_LABELS.week },
-  { id: "month", name: GRANULARITY_LABELS.month },
-];
-
 const emptyBlock = { data: null, loading: false, error: "" };
 
 function resolveClientTab(itemOrKey) {
@@ -135,37 +110,6 @@ function resolveClientTab(itemOrKey) {
   return null;
 }
 
-function defaultPeriod() {
-  const end = dayjs().subtract(1, "day");
-  return { start: end.startOf("month").format("YYYY-MM-DD"), end: end.format("YYYY-MM-DD") };
-}
-
-function dateLabel(value) {
-  const date = dayjs(value);
-  return `${date.date()} ${MONTHS[date.month()]} ${date.year()}`;
-}
-
-function rangeLabel(period) {
-  if (!period?.date_start) return "";
-  const start = dayjs(period.date_start);
-  const end = dayjs(period.date_end);
-  if (start.isSame(end, "month")) {
-    return `${start.date()}–${end.date()} ${MONTHS[start.month()]} ${start.year()}`;
-  }
-  return `${dateLabel(period.date_start)} – ${dateLabel(period.date_end)}`;
-}
-
-async function requestBlock(method, payload) {
-  const response = await api_laravel(MODULE, method, payload);
-  const data = response?.data;
-  if (!data?.st) {
-    throw new Error(data?.text || "Не удалось загрузить данные");
-  }
-  return data;
-}
-
-const fieldBoxSx = { flex: "1 1 180px", minWidth: 160, maxWidth: { sm: 220 } };
-
 // Без CssBaseline у Tabs content-box: лишний отступ снизу и обрезанная тень выбранного таба.
 const segmentedSx = (width) => ({
   width: { xs: "100%", sm: width },
@@ -175,12 +119,7 @@ const segmentedSx = (width) => ({
 });
 
 export default function StatSaleTabDashboard({ points, openAlert }) {
-  const initial = useMemo(defaultPeriod, []);
-  const [selectedPoints, setSelectedPoints] = useState(points ?? []);
   const [appliedPoints, setAppliedPoints] = useState(points ?? []);
-  const [dateStart, setDateStart] = useState(initial.start);
-  const [dateEnd, setDateEnd] = useState(initial.end);
-  const [selectedSources, setSelectedSources] = useState(ALL_SOURCE_KEYS);
   const [metric, setMetric] = useState("efficiency");
   const [chartMode, setChartMode] = useState("yoy");
   const [locationTab, setLocationTab] = useState("cities");
@@ -200,7 +139,6 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
   const selectedClientTabRef = useRef(null);
   const granularityRef = useRef(GRANULARITY_AUTO);
   const lastQuery = useRef(null);
-  const loadedOnce = useRef(false);
 
   const buildOverviewPayload = useCallback(
     (payload) =>
@@ -261,29 +199,11 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
   );
 
   const load = useCallback(
-    (pointList, start, end, sourceList) => {
-      if (!pointList?.length) {
-        openAlert?.(false, "Выберите кафе");
-        return;
-      }
-      if (!start || !end || dayjs(end).isBefore(dayjs(start))) {
-        openAlert?.(false, "Проверьте период: дата «до» раньше даты «от»");
-        return;
-      }
-
-      const activeSources = sourceList?.length ? sourceList : ALL_SOURCE_KEYS;
-      if (!sourceList?.length) {
-        setSelectedSources(ALL_SOURCE_KEYS);
-      }
-      setAppliedPoints(pointList);
+    (filters) => {
+      setAppliedPoints(filters.points);
 
       const id = ++requestId.current;
-      const payload = {
-        points: pointList.map((point) => ({ id: point.id })),
-        date_start: start,
-        date_end: end,
-        ...(activeSources.length < ALL_SOURCE_KEYS.length ? { sources: activeSources } : {}),
-      };
+      const payload = buildQuery(filters);
       let alerted = false;
       lastQuery.current = payload;
       const overviewId = ++overviewRequestId.current;
@@ -351,14 +271,6 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
     },
     [openAlert, buildOverviewPayload],
   );
-
-  useEffect(() => {
-    if (loadedOnce.current || !points?.length) return;
-    loadedOnce.current = true;
-    setSelectedPoints(points);
-    setAppliedPoints(points);
-    load(points, initial.start, initial.end, ALL_SOURCE_KEYS);
-  }, [points, load, initial]);
 
   const sliceTitle = useMemo(() => {
     const allPoints = points ?? [];
@@ -500,70 +412,13 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
         className="v2-module"
         sx={{ display: "flex", flexDirection: "column", gap: 2.5, fontSize: 14 }}
       >
-        <JacoSurface
-          component="section"
-          aria-label="Фильтры дашборда"
-          sx={{
-            p: 2,
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "flex-end",
-            gap: 2,
-          }}
-        >
-          <Box sx={{ flex: "1 1 280px", maxWidth: 440, minWidth: 0 }}>
-            <JacoCityCafe
-              label="Кафе"
-              placeholder="Выберите кафе"
-              withAll
-              withOrganizationMode={false}
-              points={points ?? []}
-              value={selectedPoints}
-              onChange={(value) => setSelectedPoints(value || [])}
-            />
-          </Box>
-          <Box sx={fieldBoxSx}>
-            <JacoDatePicker
-              label="Период от"
-              value={dateStart}
-              maxDate={dateEnd || undefined}
-              onChange={(value) => setDateStart(value?.format?.("YYYY-MM-DD") || "")}
-            />
-          </Box>
-          <Box sx={fieldBoxSx}>
-            <JacoDatePicker
-              label="до"
-              value={dateEnd}
-              minDate={dateStart || undefined}
-              onChange={(value) => setDateEnd(value?.format?.("YYYY-MM-DD") || "")}
-            />
-          </Box>
-          <Box sx={fieldBoxSx}>
-            <JacoSelect
-              label="По направлениям"
-              multiple
-              withCheckboxes
-              allowNone={false}
-              selectAllLabel="Все"
-              noneLabel="Все"
-              options={SOURCE_FILTER_OPTIONS}
-              value={selectedSources}
-              onChange={(event) =>
-                setSelectedSources(Array.isArray(event.target.value) ? event.target.value : [])
-              }
-              onClose={() => {
-                if (!selectedSources.length) setSelectedSources(ALL_SOURCE_KEYS);
-              }}
-            />
-          </Box>
-          <JacoButton
-            loading={anyLoading}
-            onClick={() => load(selectedPoints, dateStart, dateEnd, selectedSources)}
-            sx={{ minWidth: 140, width: { xs: "100%", sm: "auto" } }}
-          >
-            Показать
-          </JacoButton>
-        </JacoSurface>
+        <DashboardFilters
+          ariaLabel="Фильтры дашборда"
+          points={points}
+          loading={anyLoading}
+          onSubmit={load}
+          openAlert={openAlert}
+        />
 
         <Typography
           component="h2"

@@ -53,6 +53,7 @@ const toText = (metric, values) => {
  * График динамики по выбранной метрике:
  * - mode="yoy": выбранный период и тот же период прошлого года (points).
  * - mode="ytd": факт и план нарастающим итогом с начала года по месяцам (ytdPoints).
+ * getTooltip(point) — одна общая подсказка на точку вместо отдельной у каждой линии.
  */
 export default function DashboardTrendChart({
   mode = "yoy",
@@ -62,6 +63,8 @@ export default function DashboardTrendChart({
   source = "total",
   currentName,
   prevName,
+  height = 300,
+  getTooltip,
 }) {
   const chartRef = useRef(null);
 
@@ -92,9 +95,10 @@ export default function DashboardTrendChart({
         prev: toNumber(prev),
         currentText: toText(metric, values?.current),
         prevText: toText(metric, values?.prev_year),
+        tooltipText: getTooltip?.(point),
       };
     });
-  }, [mode, points, ytdPoints, metric, source]);
+  }, [mode, points, ytdPoints, metric, source, getTooltip]);
   const hasValues = data.some((item) => item.current !== null || item.prev !== null);
 
   useLayoutEffect(() => {
@@ -133,7 +137,9 @@ export default function DashboardTrendChart({
         }),
       );
 
-      const xRenderer = am5xy.AxisRendererX.new(root, { minGridDistance: 48 });
+      // Подписи недель («29 дек – 4 янв») вдвое длиннее остальных: с обычным шагом они накладываются.
+      const hasLongLabels = data.some((item) => String(item.label ?? "").length > 10);
+      const xRenderer = am5xy.AxisRendererX.new(root, { minGridDistance: hasLongLabels ? 104 : 48 });
       xRenderer.grid.template.setAll({ stroke: am5.color(0xe8ebf0), strokeOpacity: 0 });
       xRenderer.labels.template.setAll({
         fontSize: 12,
@@ -167,7 +173,11 @@ export default function DashboardTrendChart({
         const tooltip = am5.Tooltip.new(root, {
           getFillFromSprite: false,
           autoTextColor: false,
-          labelText: `[bold]{categoryX}[/]\n${name}: [bold]{${textField}}[/]`,
+          labelText: getTooltip
+            ? "{tooltipText}"
+            : `[bold]{categoryX}[/]\n${name}: [bold]{${textField}}[/]`,
+          // Подробная подсказка выше обычной: сбоку от точки она не закрывает линии.
+          ...(getTooltip && { pointerOrientation: "horizontal" }),
         });
         tooltip.get("background").setAll({
           fill: am5.color(0x1f2937),
@@ -176,7 +186,11 @@ export default function DashboardTrendChart({
           strokeWidth: 2,
           cornerRadius: 8,
         });
-        tooltip.label.setAll({ fill: am5.color(0xffffff), fontSize: 12 });
+        tooltip.label.setAll({
+          fill: am5.color(0xffffff),
+          fontSize: 12,
+          ...(getTooltip && { lineHeight: 1.45 }),
+        });
 
         const series = chart.series.push(
           am5xy.LineSeries.new(root, {
@@ -188,7 +202,7 @@ export default function DashboardTrendChart({
             connect: metric !== "orders_per_client",
             stroke: am5.color(color),
             fill: am5.color(color),
-            tooltip,
+            tooltip: getTooltip && dashed ? undefined : tooltip,
           }),
         );
         series.strokes.template.setAll({
@@ -234,7 +248,9 @@ export default function DashboardTrendChart({
         am5xy.XYCursor.new(root, {
           behavior: "none",
           xAxis,
-          snapToSeries: [currentSeries, prevSeries],
+          snapToSeries: getTooltip ? [currentSeries] : [currentSeries, prevSeries],
+          // Подсказка одна на точку, поэтому важна только ближайшая дата, а не высота курсора.
+          ...(getTooltip && { snapToSeriesBy: "x" }),
         }),
       );
       cursor.lineY.set("visible", false);
@@ -249,13 +265,13 @@ export default function DashboardTrendChart({
       disposed = true;
       root?.dispose();
     };
-  }, [data, hasValues, metric, currentName, prevName]);
+  }, [data, hasValues, metric, currentName, prevName, getTooltip]);
 
   if (!hasValues) {
     return (
       <Box
         sx={{
-          height: 300,
+          height,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -272,7 +288,7 @@ export default function DashboardTrendChart({
   return (
     <Box
       ref={chartRef}
-      sx={{ width: "100%", height: 300 }}
+      sx={{ width: "100%", height }}
     />
   );
 }

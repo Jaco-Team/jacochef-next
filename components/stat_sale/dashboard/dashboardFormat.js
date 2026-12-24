@@ -1,3 +1,5 @@
+import dayjs from "dayjs";
+
 import { uiColors } from "@/design-system/shared/tokens";
 
 export const POSITIVE_COLOR = uiColors.successHover;
@@ -12,6 +14,25 @@ export const METRIC_KEYS = [
   "revenue",
   "avg_check",
 ];
+
+const MONTHS = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+
+function dateLabel(value) {
+  const date = dayjs(value);
+  return `${date.date()} ${MONTHS[date.month()]} ${date.year()}`;
+}
+
+/** Период словами: «1–23 дек 2026» или «5 окт 2026 – 20 дек 2026». */
+export function rangeLabel(period) {
+  if (!period?.date_start) return "";
+  const start = dayjs(period.date_start);
+  const end = dayjs(period.date_end);
+  if (start.isSame(end, "day")) return dateLabel(period.date_start);
+  if (start.isSame(end, "month")) {
+    return `${start.date()}–${end.date()} ${MONTHS[start.month()]} ${start.year()}`;
+  }
+  return `${dateLabel(period.date_start)} – ${dateLabel(period.date_end)}`;
+}
 
 const intFormatter = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const decimalFormatters = {};

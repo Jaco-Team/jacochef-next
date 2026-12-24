@@ -286,8 +286,17 @@ function RatingTable({ nameLabel, caption, valueColumn, children }) {
 /**
  * Рейтинг городов или кафе по выбранной карточке: факт, м/м и г/г.
  * Процент и полоса — эффективность / выполнение плана; для карточек без плана их нет, порядок — по г/г.
+ * rows — готовый список одного уровня (города сети или кафе одного города) вместо cities и cafes.
  */
-export default function DashboardCafeRating({ cities, cafes, metric, ratingBy, mode = "cities" }) {
+export default function DashboardCafeRating({
+  cities,
+  cafes,
+  rows,
+  nameLabel = "Город",
+  metric,
+  ratingBy,
+  mode = "cities",
+}) {
   const byEfficiency = ratingBy === "efficiency";
   const valueColumn = metric in VALUE_COLUMNS ? VALUE_COLUMNS[metric] : DEFAULT_VALUE_COLUMN;
   const planCaption = byEfficiency ? "Выполнение, %" : null;
@@ -300,21 +309,21 @@ export default function DashboardCafeRating({ cities, cafes, metric, ratingBy, m
     return byEfficiency ? values.efficiency : values.yoy;
   };
 
-  const sortedCities = [...(cities ?? [])]
+  const sortedCities = [...(rows ?? cities ?? [])]
     .map((city) => ({ city, value: extractValue(city) }))
     .sort((a, b) => compareDesc(a.value, b.value));
 
-  if (mode === "cities") {
+  if (rows || mode === "cities") {
     return (
       <RatingTable
-        nameLabel="Город"
+        nameLabel={nameLabel}
         caption={caption}
         valueColumn={valueColumn}
       >
         <TableBody>
           {sortedCities.map(({ city }, index) => (
             <RatingRow
-              key={city.city_id ?? city.name ?? index}
+              key={city.key ?? city.city_id ?? city.name ?? index}
               rank={index + 1}
               title={city.name}
               selected={city.selected}

@@ -7,13 +7,9 @@ import { uiColors, uiRadii } from "@/design-system/shared/ui";
 
 import { accountCoverageText, changeColor, formatChange, formatInt, formatMetric, formatPercent } from "./dashboardFormat";
 
-const gridSx = {
-  display: "grid",
-  gridTemplateColumns: {
-    xs: "repeat(auto-fit, minmax(160px, 1fr))",
-    xl: "repeat(7, minmax(0, 1fr))",
-  },
-  gap: 1.5,
+const DASHBOARD_COLUMNS = {
+  xs: "repeat(auto-fit, minmax(160px, 1fr))",
+  xl: "repeat(7, minmax(0, 1fr))",
 };
 
 function Change({ label, value }) {
@@ -34,17 +30,31 @@ function Change({ label, value }) {
   );
 }
 
-/** Первая строка дашборда: 7 карточек, выбранная управляет графиком и рейтингом городов/кафе. */
-export default function DashboardKpiCards({ cards, selected, onSelect, loading }) {
+/**
+ * Строка карточек: выбранная управляет графиком и рейтингом городов/кафе.
+ * count и columns — число карточек и сетка; firstCardSx — место первой карточки в сетке.
+ */
+export default function DashboardKpiCards({
+  cards,
+  selected,
+  onSelect,
+  loading,
+  count = 7,
+  columns = DASHBOARD_COLUMNS,
+  firstCardSx,
+}) {
+  const gridSx = { display: "grid", gridTemplateColumns: columns, gap: 1.5 };
+
   if (!cards?.length) {
     return (
       <Box sx={gridSx}>
-        {Array.from({ length: 7 }, (_, index) => (
+        {Array.from({ length: count }, (_, index) => (
           <Skeleton
             key={index}
             variant="rounded"
             height={178}
             animation={loading ? "pulse" : false}
+            sx={index === 0 ? firstCardSx : undefined}
           />
         ))}
       </Box>
@@ -57,7 +67,7 @@ export default function DashboardKpiCards({ cards, selected, onSelect, loading }
       role="group"
       aria-label="Ключевые показатели"
     >
-      {cards.map((card) => {
+      {cards.map((card, index) => {
         const isSelected = card.key === selected;
         const isEfficiency = card.key === "efficiency";
         const hasTarget = card.target !== null && card.target !== undefined;
@@ -87,6 +97,7 @@ export default function DashboardKpiCards({ cards, selected, onSelect, loading }
                 outline: `3px solid ${uiColors.primarySoft}`,
                 outlineOffset: 2,
               },
+              ...(index === 0 ? firstCardSx : null),
             }}
           >
             <Typography component="div" sx={{ fontSize: 15, fontWeight: 600, color: uiColors.textStrong }}>

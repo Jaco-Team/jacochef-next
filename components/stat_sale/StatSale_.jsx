@@ -16,11 +16,11 @@ import handleUserAccess from "@/src/helpers/access/handleUserAccess";
 import { am5locales_ru_RU } from "./utils";
 import StatSaleTabs from "./StatSaleTabs";
 import StatSale_Modal_Graph from "./StatSaleModalGraph";
-import StatSale_Tab_Sale from "./StatSaleTabSale";
 import StatSale_Tab_Clients from "./StatSaleTabClients";
 import StatSale_Tab_DynamicSale from "./StatSaleTabDynamicSale";
 import StatSale_Tab_Sett from "./settings/StatSaleSettingsTab";
 import StatSaleTabDashboard from "./dashboard/StatSaleTabDashboard";
+import StatSaleTabSales from "./sales/StatSaleTabSales";
 
 dayjs.locale("ru");
 
@@ -167,30 +167,6 @@ class StatSale_ extends React.Component {
     });
   };
 
-  get_graph_data_sale = (rawData) => {
-    return rawData.map((item) => {
-      let seriesData = [];
-
-      Object.keys(item.data).forEach((key) => {
-        const datum = item.data[key];
-
-        if (datum?.month) {
-          seriesData.push({
-            date: dayjs(datum.month, "YYYY-MM").valueOf(),
-            value: datum.percent_fact,
-          });
-        }
-      });
-
-      seriesData.sort((a, b) => a.date - b.date);
-
-      return {
-        parameter: item.parameter,
-        data: seriesData,
-      };
-    });
-  };
-
   get_graph_data_clients = (data, key) => {
     const flatData = data.flat();
     const grouped = {};
@@ -225,10 +201,7 @@ class StatSale_ extends React.Component {
     let myData;
     let graphTitle = "";
 
-    if (id === "stat_effect") {
-      myData = this.get_graph_data_sale(data);
-      graphTitle = "Эффективность за период";
-    } else if (id === "stat_clients") {
+    if (id === "stat_clients") {
       myData = this.get_graph_data_clients(data, "percentClients");
       graphTitle = "Клиенты за период";
     } else if (id === "stat_active") {
@@ -441,14 +414,9 @@ class StatSale_ extends React.Component {
           )}
           {/* Продажи */}
           {this.state.activeTab === 0 && (
-            <StatSale_Tab_Sale
-              activeTab={this.state.activeTab}
-              fullScreen={this.state.fullScreen}
+            <StatSaleTabSales
               points={this.state.points}
               openAlert={this.openAlert}
-              getData={this.getData}
-              openGraphModal={this.openGraphModal}
-              canExport={this.canAccess("export")}
             />
           )}
           {/* Клиенты */}
