@@ -60,6 +60,7 @@ function courierSourceReason(warnings) {
     users: "справочника сотрудников",
     roles: "справочника должностей",
     managers: "назначения ответственного",
+    participation_hours: "часов участия",
   };
   const sources = [
     ...new Set(

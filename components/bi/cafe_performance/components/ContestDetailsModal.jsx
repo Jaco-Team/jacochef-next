@@ -1689,9 +1689,10 @@ function CourierSummary({ summary, warnings, timeRating }) {
           ["Отработано дней", summary.metrics?.worked_days],
           ["Подтверждённые ошибки", summary.metrics?.confirmed_errors],
           ["Замечания об ожидании", summary.metrics?.waiting_remarks],
-          ...(timeRating
-            ? [["Отработано курьером с 01.09", summary.metrics?.participation_seconds, "duration"]]
-            : times),
+          ...(summary.metrics?.participation_seconds !== undefined
+            ? [["Отработано курьером с 01.09", summary.metrics.participation_seconds, "duration"]]
+            : []),
+          ...(timeRating ? [] : times),
           ...traineeDays(summary.metrics),
         ]}
       />

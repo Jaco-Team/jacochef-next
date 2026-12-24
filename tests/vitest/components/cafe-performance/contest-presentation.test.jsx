@@ -178,14 +178,14 @@ test.each([
   expect(section).toHaveTextContent("При равном результате место общее.");
 });
 
-test("CON-R04 courier conditions describe three ratings and limit only the time ratings by hours", () => {
+test("CON-R04 courier conditions describe three ratings with one hours threshold for all of them", () => {
   renderPresentation({
     draft: { nomination: "courier", employee_id: null },
     applied: { ...uiContest().applied, nomination: "courier" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Условия" }));
   const section = screen.getByRole("region", { name: "Условия номинации «Мастер логистики»" });
-  expect(section).toHaveTextContent(/Вкладка «По доставкам».*Порога по часам нет.*Вкладка «Среднее время».*отработал курьером больше 168 часов.*берём все доставки.*Вкладка «Среднее время в радиусе».*отработал курьером больше 168 часов.*меньше среднее время в радиусе/);
+  expect(section).toHaveTextContent(/отработал курьером больше 168 часов.*общий для всех трёх вкладок.*Вкладка «По доставкам».*больше доставок.*Вкладка «Среднее время».*берём все доставки.*Вкладка «Среднее время в радиусе».*меньше среднее время в радиусе/);
 });
 
 test("CON-R02 quality explains included remarks only for the corresponding calculation", () => {

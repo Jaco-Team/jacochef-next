@@ -247,8 +247,8 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
     // С начала конкурса эта колонка повторяет «Отработано поваром».
     if (key === "participation_seconds" && nomination === "kitchen_load" && applied?.date_start === CONTEST_PERIOD.date_start)
       return false;
-    if (key === "participation_seconds" && nomination === "courier" && !timeRating) return false;
-    if (timeRating && COURIER_TIME_RATINGS.some(({ id, average }) => average === key && id !== timeRating.id)) return false;
+    // Время в радиусе показываем только на его вкладке, иначе таблица не помещается по ширине.
+    if (COURIER_TIME_RATINGS.some(({ id, average }) => average === key && id !== (timeRating?.id ?? "by_avg_time"))) return false;
     return !optional || rows.some((row) => row.metrics?.[key] !== undefined);
   });
   if (timeRating) metrics.sort((a, b) => (b.key === timeRating.average) - (a.key === timeRating.average));
