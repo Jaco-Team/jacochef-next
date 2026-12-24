@@ -105,21 +105,14 @@ function formatPercentOrDash(value) {
   return value === null || value === undefined ? "—" : formatPercent(value);
 }
 
-function formatDecimalChange(value) {
-  if (value === null || value === undefined) return "—";
-  const num = Number(value) || 0;
-  const abs = formatDecimalTrimmed(Math.abs(num), 1);
-  return num < 0 && abs !== "0" ? `−${abs}` : abs;
-}
-
 function formatUnitValue(value, unit, share) {
   if (value === null || value === undefined) return "—";
   if (unit === "currency") return `${formatInt(value)} ₽`;
-  if (unit === "percent") return `${formatDecimalTrimmed(value, 1)}%`;
+  if (unit === "percent") return `${formatPercent(value)}%`;
   if (unit === "count_share") {
     return share === null || share === undefined
       ? formatInt(value)
-      : `${formatInt(value)} (${formatDecimalTrimmed(share, 1)}%)`;
+      : `${formatInt(value)} (${formatPercent(share)}%)`;
   }
   return formatInt(value);
 }
@@ -129,7 +122,7 @@ function formatLastOrderValue(key, value) {
   if (key === "avg_check" || key === "delivery_time") {
     return formatInt(value);
   }
-  return formatDecimalTrimmed(value, 1);
+  return formatPercent(value);
 }
 
 function formatAsOfDate(value) {
@@ -626,13 +619,13 @@ function ActiveClientsDetailPanel({ detailData }) {
                       align="right"
                       sx={bodyCellSx}
                     >
-                      {formatDecimalTrimmed(row.from_prev_pct, 1)}
+                      {formatPercentOrDash(row.from_prev_pct)}
                     </TableCell>
                     <TableCell
                       align="right"
                       sx={bodyCellSx}
                     >
-                      {formatDecimalTrimmed(row.from_new_pct, 1)}
+                      {formatPercentOrDash(row.from_new_pct)}
                     </TableCell>
                     <TableCell
                       align="right"
@@ -650,13 +643,13 @@ function ActiveClientsDetailPanel({ detailData }) {
                       align="right"
                       sx={{ ...bodyCellSx, color: changeColor(row.mom), fontWeight: 600 }}
                     >
-                      {formatDecimalChange(row.mom)}
+                      {formatChange(row.mom)}
                     </TableCell>
                     <TableCell
                       align="right"
                       sx={{ ...bodyCellSx, color: changeColor(row.yoy), fontWeight: 600 }}
                     >
-                      {formatDecimalChange(row.yoy)}
+                      {formatChange(row.yoy)}
                     </TableCell>
                   </TableRow>
                 ))
@@ -733,7 +726,7 @@ function ActiveClientsDetailPanel({ detailData }) {
                                   component="span"
                                   sx={{ fontWeight: 400, color: uiColors.text }}
                                 >
-                                  {` (${formatDecimalTrimmed(cell.share, 1)}%)`}
+                                  {` (${formatPercent(cell.share)}%)`}
                                 </Box>
                               ) : null}
                             </>
@@ -1184,7 +1177,7 @@ function AccountsDetailPanel({ detailData }) {
                             align="right"
                             sx={{ ...bodyCellSx, color: changeColor(city.yoy), fontWeight: 700 }}
                           >
-                            {formatDecimalChange(city.yoy)}
+                            {formatChange(city.yoy)}
                           </TableCell>
                         </TableRow>
 
@@ -1232,7 +1225,7 @@ function AccountsDetailPanel({ detailData }) {
                                       fontWeight: 600,
                                     }}
                                   >
-                                    {formatDecimalChange(cafe.yoy)}
+                                    {formatChange(cafe.yoy)}
                                   </TableCell>
                                 </TableRow>
                               );
@@ -1572,7 +1565,7 @@ function ChurnedClientsDetailPanel({ detailData }) {
                         align="right"
                         sx={bodyCellSx}
                       >
-                        {formatDecimalTrimmed(row.share, 1)}
+                        {formatPercentOrDash(row.share)}
                       </TableCell>
                       <InvertedChangeCell value={row.mom} />
                       <InvertedChangeCell value={row.yoy} />
@@ -1673,7 +1666,7 @@ function ChurnedClientsDetailPanel({ detailData }) {
                             ...(isMax ? { color: uiColors.danger, fontWeight: 700 } : null),
                           }}
                         >
-                          {formatDecimalTrimmed(row.churn_pct, 1)}
+                          {formatPercentOrDash(row.churn_pct)}
                         </TableCell>
                       </TableRow>
                     );
@@ -1782,7 +1775,7 @@ function ChurnedClientsDetailPanel({ detailData }) {
                             align="right"
                             sx={bodyCellSx}
                           >
-                            {formatDecimalTrimmed(city.share, 1)}
+                            {formatPercentOrDash(city.share)}
                           </TableCell>
                           <InvertedChangeCell
                             value={city.mom}
@@ -1813,7 +1806,7 @@ function ChurnedClientsDetailPanel({ detailData }) {
                                   align="right"
                                   sx={bodyCellSx}
                                 >
-                                  {formatDecimalTrimmed(cafe.share, 1)}
+                                  {formatPercentOrDash(cafe.share)}
                                 </TableCell>
                                 <InvertedChangeCell value={cafe.mom} />
                                 <InvertedChangeCell value={cafe.yoy} />
@@ -1964,7 +1957,7 @@ function ChurnedClientsDetailPanel({ detailData }) {
                             ...(isMax ? { color: uiColors.danger, fontWeight: 700 } : null),
                           }}
                         >
-                          {formatDecimalTrimmed(row.churn_pct, 1)}
+                          {formatPercentOrDash(row.churn_pct)}
                         </TableCell>
                       </TableRow>
                     );

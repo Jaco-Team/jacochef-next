@@ -13,7 +13,7 @@ import Typography from "@mui/material/Typography";
 import { uiColors } from "@/design-system/shared/ui";
 
 import DashboardBlock from "./DashboardBlock";
-import { changeColor, formatChange, formatDecimalTrimmed, formatInt } from "./dashboardFormat";
+import { changeColor, formatChange, formatInt, formatPercent } from "./dashboardFormat";
 
 const headCellSx = {
   py: 1.25,
@@ -54,10 +54,10 @@ const isEmpty = (value) => value === null || value === undefined;
 
 function formatConversion(conversion, numerator, denominator) {
   if (!isEmpty(conversion)) {
-    return formatDecimalTrimmed(conversion, 1);
+    return formatPercent(conversion);
   }
   return !isEmpty(numerator) && denominator > 0
-    ? formatDecimalTrimmed((numerator / denominator) * 100, 1)
+    ? formatPercent((numerator / denominator) * 100)
     : "—";
 }
 
