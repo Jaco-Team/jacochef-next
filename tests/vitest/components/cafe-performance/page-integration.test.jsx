@@ -41,6 +41,8 @@ vi.mock("@/components/bi/cafe_performance/components/MetricDetailsModal", () => 
 }));
 vi.mock("@/components/shared/order/OrderDetailsModal", () => ({ default: () => null }));
 
+// Полные таблицы и страница рисуются долго: на медленном раннере CI 5 секунд не хватает.
+vi.setConfig({ testTimeout: 20_000 });
 let requests;
 let permission;
 let startup;

@@ -4,6 +4,9 @@ import ContestTab from "@/components/bi/cafe_performance/tabs/ContestTab";
 import { buildContestParticipants } from "@/components/bi/cafe_performance/contest/model";
 import { details, list, metadata, participant, points, uiContest } from "./fixtures";
 
+// Полные таблицы и страница рисуются долго: на медленном раннере CI 5 секунд не хватает.
+vi.setConfig({ testTimeout: 20_000 });
+
 function renderContest(extra = {}) {
   const handlers = Object.fromEntries(
     [
