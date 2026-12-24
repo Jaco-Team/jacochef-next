@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import {
   Box,
@@ -8,7 +7,6 @@ import {
   CircularProgress,
   DialogActions,
   DialogContent,
-  IconButton,
   MenuItem,
   Select,
   Stack,
@@ -20,6 +18,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { JacoIconButton } from "@/design-system/shared/ui";
 
 import MyModal from "@/ui/MyModal";
 import CompetitorRunComparison from "./CompetitorRunComparison";
@@ -195,15 +194,15 @@ export default function CompetitorParserItemsModal({ modal, onClose, onSelectDat
                       <TableCell sx={{ minWidth: 260 }}>{formatValue(item.composition)}</TableCell>
                       <TableCell>
                         {item.product_url ? (
-                          <IconButton
-                            component={Link}
+                          <JacoIconButton
+                            component="a"
                             href={item.product_url}
                             target="_blank"
-                            color="primary"
-                            size="small"
+                            rel="noopener noreferrer"
+                            aria-label={`Открыть товар: ${item.dish_name}`}
                           >
                             <OpenInNewIcon fontSize="small" />
-                          </IconButton>
+                          </JacoIconButton>
                         ) : (
                           "—"
                         )}

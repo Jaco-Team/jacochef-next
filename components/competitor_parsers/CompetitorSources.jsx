@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
@@ -319,7 +318,7 @@ export default function CompetitorSources({
                       </Tooltip>
                       {source.base_url && (
                         <JacoIconButton
-                          component={Link}
+                          component="a"
                           href={source.base_url}
                           target="_blank"
                           rel="noopener noreferrer"
