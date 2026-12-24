@@ -1,11 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
+import {
+  JacoAlert,
+  JacoAutocomplete,
+  JacoButton,
+  JacoDatePicker,
+  JacoTextInput,
+} from "@/design-system/shared/ui";
 import Grid from "@mui/material/Grid";
 import Table from "@mui/material/Table";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import TableCell from "@mui/material/TableCell";
 import TableBody from "@mui/material/TableBody";
-import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Backdrop from "@mui/material/Backdrop";
 import IconButton from "@mui/material/IconButton";
@@ -22,17 +28,13 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
-import Autocomplete from "@mui/material/Autocomplete";
-import TextField from "@mui/material/TextField";
+import { createFilterOptions } from "@mui/material/Autocomplete";
 import { styled } from "@mui/material/styles";
 import { api_laravel_local, api_laravel } from "@/src/api_new";
-import CityCafeAutocomplete2 from "@/ui/CityCafeAutocomplete2";
 import dayjs from "dayjs";
-import { MyAutocomplite, MyDatePickerNew, MyTextInput } from "@/ui/Forms";
 import DeleteIcon from "@mui/icons-material/Delete";
 import SearchIcon from "@mui/icons-material/Search";
 import ViewColumnIcon from "@mui/icons-material/ViewColumn";
-import MyAlert from "@/ui/MyAlert";
 import handleUserAccess from "@/src/helpers/access/handleUserAccess";
 import EndAnalyticsColumnsDialog from "@/components/end_analytics/EndAnalyticsColumnsDialog";
 import AiAnalystTab, {
@@ -95,24 +97,21 @@ const displayCustomCost = (value) => {
   return Number.isFinite(amount) ? costFormatter.format(amount) : "—";
 };
 
+const filterUtmOptions = createFilterOptions();
+
 function UtmFreeSoloAutocomplete({ label, value, options, onChange }) {
   return (
-    <Autocomplete
+    <JacoAutocomplete
       freeSolo
       size="small"
+      label={label}
       options={options || []}
+      filterOptions={filterUtmOptions}
       value={value || null}
       onChange={(_, nextValue) => onChange(nextValue || "")}
       onInputChange={(_, nextValue, reason) => {
         if (reason !== "reset") onChange(nextValue);
       }}
-      renderInput={(params) => (
-        <TextField
-          {...params}
-          label={label}
-          fullWidth
-        />
-      )}
     />
   );
 }
@@ -122,28 +121,6 @@ const StyledPaper = styled(Paper)(({ theme }) => ({
   marginBottom: theme.spacing(3),
   borderRadius: "8px",
   boxShadow: "0 2px 4px rgba(0,0,0,0.05)",
-}));
-
-const StyledButton = styled(Button)(({ theme, variant }) => ({
-  borderRadius: "6px",
-  textTransform: "none",
-  fontWeight: 500,
-  padding: "8px 16px",
-  ...(variant === "primary" && {
-    backgroundColor: PRIMARY_COLOR,
-    color: "white",
-    "&:hover": {
-      backgroundColor: "#a00028",
-    },
-  }),
-  ...(variant === "outlined" && {
-    border: "1px solid #e0e0e0",
-    color: "#333",
-    "&:hover": {
-      borderColor: PRIMARY_COLOR,
-      color: PRIMARY_COLOR,
-    },
-  }),
 }));
 
 const StyledToggleButton = styled(ToggleButton)(({ theme, selected }) => ({
@@ -2542,11 +2519,11 @@ function EndPage() {
       >
         <CircularProgress color="inherit" />
       </Backdrop>
-      <MyAlert
+      <JacoAlert
         isOpen={openAlert}
         onClose={() => setOpenAlert(false)}
         status={errStatus}
-        text={errText}
+        text={errText || (errStatus ? undefined : errText)}
       />
       <EndAnalyticsColumnsDialog
         open={columnsDialogOpen}
@@ -2593,7 +2570,7 @@ function EndPage() {
             sx={{ mb: 3 }}
           >
             <Grid size={{ xs: 12, sm: 3 }}>
-              <MyDatePickerNew
+              <JacoDatePicker
                 label="Дата расхода"
                 customActions={true}
                 value={dayjs(customCostForm.date)}
@@ -2603,7 +2580,7 @@ function EndPage() {
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 3 }}>
-              <MyTextInput
+              <JacoTextInput
                 isDecimalMask
                 decimalScale={2}
                 slotProps={{ htmlInput: { inputMode: "decimal" } }}
@@ -2653,7 +2630,7 @@ function EndPage() {
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 3 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Комментарий"
                 value={customCostForm.comment}
                 func={({ target }) => setCustomCostField("comment", target?.value)}
@@ -2695,14 +2672,14 @@ function EndPage() {
                     <TableCell>{item.src_content}</TableCell>
                     <TableCell>{item.comment}</TableCell>
                     <TableCell align="right">
-                      <StyledButton
-                        variant="outlined"
+                      <JacoButton
+                        tone="secondary"
                         disabled={isLoad}
                         onClick={() => editCustomCost(item)}
                         sx={{ mr: 1 }}
                       >
                         Изменить
-                      </StyledButton>
+                      </JacoButton>
                       <IconButton
                         size="small"
                         disabled={isLoad}
@@ -2732,25 +2709,25 @@ function EndPage() {
           </Box>
         </DialogContent>
         <DialogActions>
-          <StyledButton
-            variant="outlined"
+          <JacoButton
+            tone="secondary"
             onClick={() => setCustomCostScope(null)}
           >
             Закрыть
-          </StyledButton>
-          <StyledButton
-            variant="outlined"
+          </JacoButton>
+          <JacoButton
+            tone="secondary"
             onClick={() => setCustomCostForm(createEmptyCustomCostForm(customCostScope))}
           >
             Очистить
-          </StyledButton>
-          <StyledButton
-            variant="primary"
+          </JacoButton>
+          <JacoButton
+            tone="primary"
             disabled={isLoad}
             onClick={saveCustomCost}
           >
             Сохранить расход
-          </StyledButton>
+          </JacoButton>
         </DialogActions>
       </Dialog>
       <Grid size={{ xs: 12 }}>
@@ -2924,7 +2901,9 @@ function EndPage() {
                 spacing={3}
               >
                 <Grid size={{ xs: 12, sm: 4 }}>
-                  <MyAutocomplite
+                  <JacoAutocomplete
+                    filterSelectedOptions
+                    isOptionEqualToValue={(option, selected) => option === selected}
                     label="Города"
                     data={cities}
                     multiple={false}
@@ -2934,7 +2913,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyDatePickerNew
+                  <JacoDatePicker
                     label="Дата от"
                     customActions={true}
                     value={dayjs(form.dateStart)}
@@ -2945,7 +2924,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyDatePickerNew
+                  <JacoDatePicker
                     label="Дата до"
                     customActions={true}
                     value={dayjs(form.dateEnd)}
@@ -2956,7 +2935,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="UTM Source"
                     value={form.src_source}
                     func={({ target }) => setField("src_source", target?.value)}
@@ -2966,7 +2945,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="UTM Medium"
                     value={form.src_medium}
                     func={({ target }) => setField("src_medium", target?.value)}
@@ -2976,7 +2955,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="UTM Campaign"
                     value={form.src_campaign}
                     func={({ target }) => setField("src_campaign", target?.value)}
@@ -2986,7 +2965,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="UTM Content"
                     value={form.src_content}
                     func={({ target }) => setField("src_content", target?.value)}
@@ -2996,7 +2975,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2.66 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="UTM Term"
                     value={form.src_term}
                     func={({ target }) => setField("src_term", target?.value)}
@@ -3006,7 +2985,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     type="number"
                     label="Заказов от"
                     value={form.orderStart}
@@ -3016,7 +2995,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     type="number"
                     label="Заказов до"
                     value={form.orderEnd}
@@ -3026,7 +3005,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     type="number"
                     label="Стоимость заказа от"
                     value={form.payOrderStart}
@@ -3036,7 +3015,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     type="number"
                     label="Стоимость заказа до"
                     value={form.payOrderEnd}
@@ -3046,7 +3025,7 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     type="number"
                     label="ROI"
                     value={form.roi}
@@ -3056,7 +3035,9 @@ function EndPage() {
                 </Grid>
 
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <MyAutocomplite
+                  <JacoAutocomplete
+                    filterSelectedOptions
+                    isOptionEqualToValue={(option, selected) => option === selected}
                     label="Тип клиентов"
                     data={[
                       { id: 1, name: "Все" },
@@ -3107,27 +3088,27 @@ function EndPage() {
                   size={{ xs: 12 }}
                   sx={{ display: "flex", justifyContent: "flex-end", gap: 1, mt: 1 }}
                 >
-                  <StyledButton
-                    variant="outlined"
+                  <JacoButton
+                    tone="secondary"
                     onClick={openCustomCostsDialog}
                   >
                     Ручные расходы
-                  </StyledButton>
-                  <StyledButton
-                    variant="outlined"
+                  </JacoButton>
+                  <JacoButton
+                    tone="secondary"
                     onClick={resetFilters}
                     startIcon={<DeleteIcon />}
                   >
                     Сбросить
-                  </StyledButton>
-                  <StyledButton
-                    variant="primary"
+                  </JacoButton>
+                  <JacoButton
+                    tone="primary"
                     onClick={() => applyRequest()}
                     disabled={isLoad}
                     startIcon={<SearchIcon />}
                   >
                     Применить
-                  </StyledButton>
+                  </JacoButton>
                 </Grid>
               </Grid>
             </StyledPaper>
@@ -3148,13 +3129,13 @@ function EndPage() {
               }}
             >
               <Box sx={{ display: "flex", justifyContent: "flex-end", px: 2, py: 1.5 }}>
-                <StyledButton
-                  variant="outlined"
+                <JacoButton
+                  tone="secondary"
                   startIcon={<ViewColumnIcon />}
                   onClick={() => setColumnsDialogOpen(true)}
                 >
                   Колонки
-                </StyledButton>
+                </JacoButton>
               </Box>
               <StickyTableContainer tableMinWidth={tableMinWidth}>
                 <Table>

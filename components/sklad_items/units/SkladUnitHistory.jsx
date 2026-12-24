@@ -1,8 +1,8 @@
 "use client";
 
-import { Alert, Box, CircularProgress, Stack, Typography } from "@mui/material";
+import { Box, CircularProgress, Stack, Typography } from "@mui/material";
 import dayjs from "dayjs";
-import { JacoButton } from "@/design-system/shared/ui";
+import { JacoAlert, JacoButton } from "@/design-system/shared/ui";
 import { uiRadii } from "@/design-system/shared/tokens";
 
 const fieldLabels = {
@@ -50,7 +50,7 @@ export default function SkladUnitHistory({ history, loading, error, onRetry }) {
         </Stack>
       ) : error ? (
         <Stack spacing={1}>
-          <Alert severity="error">{error}</Alert>
+          <JacoAlert severity="error">{error}</JacoAlert>
           <JacoButton
             tone="secondary"
             onClick={onRetry}

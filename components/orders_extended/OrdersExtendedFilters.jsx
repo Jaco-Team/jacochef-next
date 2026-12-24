@@ -2,16 +2,27 @@
 
 import dayjs from "dayjs";
 import { Close } from "@mui/icons-material";
-import { Button, CircularProgress, Grid, IconButton, Paper, Stack, Tooltip } from "@mui/material";
+import { CircularProgress, Grid, IconButton, Paper, Stack, Tooltip } from "@mui/material";
 
-import CityCafeAutocomplete2 from "@/ui/CityCafeAutocomplete2";
 import ExcelIcon from "@/ui/ExcelIcon";
-import { MyAutocomplite, MyCheckBox, MyDatePickerNew, MyTextInput } from "@/ui/Forms";
+import {
+  JacoAutocomplete,
+  JacoButton,
+  JacoCheckboxField,
+  JacoCityCafe,
+  JacoDatePicker,
+  JacoIconButton,
+  JacoTextInput,
+} from "@/design-system/shared/ui";
 import {
   DELIVERY_STATUS_OPTIONS,
   ERROR_STATUS_OPTIONS,
   PARAM_OPTIONS,
 } from "./useOrdersExtendedStore";
+
+function isSameFilterOption(option, value) {
+  return option?.id != null && value?.id != null && String(option.id) === String(value.id);
+}
 
 export default function OrdersExtendedFilters({
   filters,
@@ -57,7 +68,7 @@ export default function OrdersExtendedFilters({
           size={12}
         >
           <Grid size={{ xs: 12, md: 6 }}>
-            <CityCafeAutocomplete2
+            <JacoCityCafe
               points={points}
               value={filters.point}
               onChange={(value) => onUpdateFilter("point", value)}
@@ -69,7 +80,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyDatePickerNew
+            <JacoDatePicker
               label="Дата от"
               value={filters.date_start_true}
               maxDate={filters.date_end_true ? dayjs(filters.date_end_true) : dayjs()}
@@ -77,7 +88,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyDatePickerNew
+            <JacoDatePicker
               label="Дата до"
               value={filters.date_end_true}
               minDate={filters.date_start_true ? dayjs(filters.date_start_true) : undefined}
@@ -86,7 +97,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Заказов за период от"
               type="number"
               min={0}
@@ -95,7 +106,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Заказов за период до"
               type="number"
               min={0}
@@ -104,7 +115,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Ср. чек от"
               type="number"
               min={0}
@@ -113,7 +124,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Ср. чек до"
               type="number"
               min={0}
@@ -122,7 +133,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Сумма заказа от"
               type="number"
               min={0}
@@ -131,7 +142,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Сумма заказа до"
               type="number"
               min={0}
@@ -140,7 +151,11 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyAutocomplite
+            <JacoAutocomplete
+              filterSelectedOptions
+              disableCloseOnSelect
+              getOptionLabel={(option) => option?.name || ""}
+              isOptionEqualToValue={isSameFilterOption}
               label="Тип клиента"
               disableClearable
               data={PARAM_OPTIONS}
@@ -149,7 +164,11 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyAutocomplite
+            <JacoAutocomplete
+              filterSelectedOptions
+              disableCloseOnSelect
+              getOptionLabel={(option) => option?.name || ""}
+              isOptionEqualToValue={isSameFilterOption}
               label="Ошибка в заказе"
               disableClearable
               data={ERROR_STATUS_OPTIONS}
@@ -158,7 +177,11 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyAutocomplite
+            <JacoAutocomplete
+              filterSelectedOptions
+              disableCloseOnSelect
+              getOptionLabel={(option) => option?.name || ""}
+              isOptionEqualToValue={isSameFilterOption}
               label="Срок доставки"
               disableClearable
               data={DELIVERY_STATUS_OPTIONS}
@@ -167,7 +190,11 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyAutocomplite
+            <JacoAutocomplete
+              filterSelectedOptions
+              disableCloseOnSelect
+              getOptionLabel={(option) => option?.name || ""}
+              isOptionEqualToValue={isSameFilterOption}
               label="Категории в заказе"
               multiple
               data={categories}
@@ -176,7 +203,11 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyAutocomplite
+            <JacoAutocomplete
+              filterSelectedOptions
+              disableCloseOnSelect
+              getOptionLabel={(option) => option?.name || ""}
+              isOptionEqualToValue={isSameFilterOption}
               label="Позиции в заказе"
               multiple
               data={allItems}
@@ -185,7 +216,11 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyAutocomplite
+            <JacoAutocomplete
+              filterSelectedOptions
+              disableCloseOnSelect
+              getOptionLabel={(option) => option?.name || ""}
+              isOptionEqualToValue={isSameFilterOption}
               label="Способ заказа"
               multiple
               data={sources}
@@ -194,14 +229,18 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Источник трафика"
               value={filters.traffic_source}
               func={(event) => onUpdateFilter("traffic_source", event)}
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyAutocomplite
+            <JacoAutocomplete
+              filterSelectedOptions
+              disableCloseOnSelect
+              getOptionLabel={(option) => option?.name || ""}
+              isOptionEqualToValue={isSameFilterOption}
               label="Тип заказа"
               multiple
               data={orderTypes}
@@ -210,7 +249,11 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyAutocomplite
+            <JacoAutocomplete
+              filterSelectedOptions
+              disableCloseOnSelect
+              getOptionLabel={(option) => option?.name || ""}
+              isOptionEqualToValue={isSameFilterOption}
               label="Способ оплаты"
               multiple
               data={paymentTypes}
@@ -219,7 +262,7 @@ export default function OrdersExtendedFilters({
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <MyTextInput
+            <JacoTextInput
               label="Промокод"
               value={filters.promo}
               disabled={Boolean(filters.no_promo)}
@@ -228,6 +271,7 @@ export default function OrdersExtendedFilters({
                   endAdornment: filters.promo ? (
                     <IconButton
                       type="button"
+                      aria-label="Очистить промокод"
                       onClick={() => onUpdateFilter("promo", { target: { value: "" } })}
                     >
                       <Close />
@@ -249,12 +293,12 @@ export default function OrdersExtendedFilters({
                 alignItems: "center",
               }}
             >
-              <MyCheckBox
+              <JacoCheckboxField
                 label="Заказ без промокода"
                 value={filters.no_promo}
                 func={(event) => onUpdateFilter("no_promo", event)}
               />
-              <MyCheckBox
+              <JacoCheckboxField
                 label="Заказ с промокодом"
                 value={filters.with_promo}
                 func={(event) => onUpdateFilter("with_promo", event)}
@@ -271,46 +315,37 @@ export default function OrdersExtendedFilters({
               justifyContent: "flex-end",
             }}
           >
-            <Button
+            <JacoButton
               type="button"
-              size="small"
-              variant="outlined"
+              tone="secondary"
               onClick={onReset}
               disabled={loading.search || loading.bootstrap || loading.export}
-              sx={{ minHeight: 36, px: 2 }}
             >
               Сбросить
-            </Button>
+            </JacoButton>
             <Stack
               direction="row"
               spacing={1}
             >
-              <Button
+              <JacoButton
                 type="submit"
-                size="small"
-                variant="contained"
+                tone="primary"
                 disabled={loading.search || loading.bootstrap}
-                sx={{ minHeight: 36, px: 2, flexGrow: isDesktop ? 0 : 1 }}
+                sx={{ flexGrow: isDesktop ? 0 : 1 }}
               >
                 Применить
-              </Button>
+              </JacoButton>
               {canExport && rows.length > 0 ? (
                 <Tooltip title="Скачать Excel">
                   <span>
-                    <IconButton
+                    <JacoIconButton
                       type="button"
                       onClick={onExport}
                       disabled={loading.export || loading.search}
                       aria-label="Скачать Excel"
-                      sx={{
-                        flexShrink: 0,
-                        width: 36,
-                        height: 36,
-                        borderRadius: 1,
-                      }}
                     >
                       {loading.export ? <CircularProgress size={18} /> : <ExcelIcon />}
-                    </IconButton>
+                    </JacoIconButton>
                   </span>
                 </Tooltip>
               ) : null}

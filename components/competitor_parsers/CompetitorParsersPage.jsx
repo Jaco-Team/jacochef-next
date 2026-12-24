@@ -1,5 +1,6 @@
 "use client";
 
+import { JacoAlert, JacoTextInput } from "@/design-system/shared/ui";
 import { useCallback, useEffect } from "react";
 import Link from "next/link";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
@@ -28,8 +29,6 @@ import Grid from "@mui/material/Grid";
 import useApi from "@/src/hooks/useApi";
 import useMyAlert from "@/src/hooks/useMyAlert";
 import handleUserAccess from "@/src/helpers/access/handleUserAccess";
-import MyAlert from "@/ui/MyAlert";
-import { MyTextInput } from "@/ui/Forms";
 
 import CompetitorParserItemsModal from "./CompetitorParserItemsModal";
 import { competitorStatusColorMap, useCompetitorParsersStore } from "./useCompetitorParsersStore";
@@ -235,11 +234,11 @@ export default function CompetitorParsersPage() {
         <CircularProgress />
       </Backdrop>
       <ConfirmDialog />
-      <MyAlert
+      <JacoAlert
         isOpen={isAlert}
         onClose={closeAlert}
         status={alertStatus}
-        text={alertMessage}
+        text={alertStatus ? alertMessage || undefined : alertMessage}
       />
       <CompetitorParserItemsModal
         modal={itemsModal}
@@ -336,7 +335,7 @@ export default function CompetitorParsersPage() {
               </Grid>
 
               <Grid size={{ xs: 12, md: 9 }}>
-                <MyTextInput
+                <JacoTextInput
                   type="search"
                   label="Поиск"
                   placeholder="Поиск по названию"

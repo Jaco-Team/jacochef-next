@@ -1,13 +1,11 @@
 "use client";
 
-import { Button, Grid, Paper, Tabs, Tab, Typography, Box } from "@mui/material";
+import { Grid, Paper, Tabs, Tab, Typography, Box } from "@mui/material";
 import { UploadFile, Download } from "@mui/icons-material";
-import CityCafeAutocomplete2 from "@/ui/CityCafeAutocomplete2";
-import { MyDatePickerNew } from "@/ui/Forms";
+import { JacoButton, JacoCityCafe, JacoDatePicker, JacoTabPanel } from "@/design-system/shared/ui";
 import { formatDate, formatYMD } from "@/src/helpers/ui/formatDate";
 import useDDSStore from "../useDDSStore";
 import useDDSParserStore from "../useDDSParserStore";
-import TabPanel from "@/ui/TabPanel/TabPanel";
 import TransactionsTable from "./TransactionsTable";
 import { useEffect, useState } from "react";
 import ArticlesTable from "./ArticlesTable";
@@ -154,7 +152,7 @@ export default function TabList({ showAlert }) {
               spacing={2}
             >
               <Grid size={12}>
-                <CityCafeAutocomplete2
+                <JacoCityCafe
                   label="Кафе"
                   points={points}
                   value={point}
@@ -165,7 +163,7 @@ export default function TabList({ showAlert }) {
               </Grid>
 
               <Grid size={{ xs: 12, sm: 6 }}>
-                <MyDatePickerNew
+                <JacoDatePicker
                   func={(v) => setState({ date_start: formatDate(v) })}
                   value={date_start}
                   label="Начало периода"
@@ -173,20 +171,20 @@ export default function TabList({ showAlert }) {
               </Grid>
 
               <Grid size={{ xs: 12, sm: 6 }}>
-                <MyDatePickerNew
+                <JacoDatePicker
                   func={(v) => setState({ date_end: formatDate(v) })}
                   value={date_end}
                   label="Конец периода"
                 />
               </Grid>
               <Grid size={12}>
-                <Button
+                <JacoButton
                   fullWidth
                   variant="contained"
                   onClick={getPeriodData}
                 >
                   Показать
-                </Button>
+                </JacoButton>
               </Grid>
             </Grid>
           </Grid>
@@ -209,8 +207,8 @@ export default function TabList({ showAlert }) {
                 Загрузка банка
               </Typography>
               <Box sx={{ display: "flex", gap: 1 }}>
-                <Button
-                  variant="outlined"
+                <JacoButton
+                  tone="secondary"
                   component="label"
                   startIcon={<UploadFile />}
                   sx={{ height: 40 }}
@@ -223,29 +221,29 @@ export default function TabList({ showAlert }) {
                     hidden
                     onInput={(e) => uploadBankStatement(e)}
                   />
-                </Button>
+                </JacoButton>
                 {parsedData?.length > 0 && (
-                  <Button
+                  <JacoButton
+                    tone="secondary"
                     variant="text"
                     component="label"
-                    color={"theme.success"}
                     sx={{ height: 40 }}
                     onClick={() => setPrepareTransactionsModalOpen(true)}
                   >
                     Продолжить
-                  </Button>
+                  </JacoButton>
                 )}
               </Box>
 
-              <Button
-                variant="contained"
+              <JacoButton
+                tone="secondary"
                 startIcon={<Download />}
                 fullWidth
                 sx={{ height: 40 }}
                 onClick={downloadExportFile}
               >
                 Скачать отчёт
-              </Button>
+              </JacoButton>
             </Paper>
           </Grid>
         </Grid>
@@ -261,34 +259,36 @@ export default function TabList({ showAlert }) {
             <Tab
               key={"key"}
               value={0}
+              id="jaco-tab-0"
+              aria-controls="jaco-tabpanel-0"
               label="Статьи"
             />
             <Tab
               key={"list"}
               value={1}
+              id="jaco-tab-1"
+              aria-controls="jaco-tabpanel-1"
               disabled={!stats}
               label="Весь список"
             />
           </Tabs>
         </Paper>
 
-        <TabPanel
+        <JacoTabPanel
           key={"key"}
           value={currentTab}
           index={0}
-          id={0}
         >
           <ArticlesTable showAlert={showAlert} />
-        </TabPanel>
+        </JacoTabPanel>
 
-        <TabPanel
+        <JacoTabPanel
           key={"list"}
           value={currentTab}
           index={1}
-          id={1}
         >
           <TransactionsTable showAlert={showAlert} />
-        </TabPanel>
+        </JacoTabPanel>
         <ModalArticleTransactions showAlert={showAlert} />
         <ModalEditTransaction showAlert={showAlert} />
       </Paper>

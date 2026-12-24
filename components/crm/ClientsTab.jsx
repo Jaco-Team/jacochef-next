@@ -1,3 +1,4 @@
+import { JacoDatePicker, JacoTextInput } from "@/design-system/shared/ui";
 import {
   Button,
   Checkbox,
@@ -13,13 +14,7 @@ import {
   Typography,
 } from "@mui/material";
 import CityCafeAutocomplete2 from "@/ui/CityCafeAutocomplete2";
-import {
-  MyAutoCompleteWithAll,
-  MyAutocomplite,
-  MyCheckBox,
-  MyDatePickerNew,
-  MyTextInput,
-} from "@/ui/Forms";
+import { MyAutoCompleteWithAll, MyAutocomplite, MyCheckBox } from "@/ui/Forms";
 import dayjs from "dayjs";
 import { Clear, Download, Settings } from "@mui/icons-material";
 import { delivery_types, order_types_all } from "@/components/site_clients/config";
@@ -109,7 +104,7 @@ export const ClientsTab = ({
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <MyDatePickerNew
+          <JacoDatePicker
             label="Дата от"
             customActions={true}
             value={dayjs(form.date_start)}
@@ -119,7 +114,7 @@ export const ClientsTab = ({
         </Grid>
 
         <Grid size={{ xs: 12, sm: 4 }}>
-          <MyDatePickerNew
+          <JacoDatePicker
             label="Дата до"
             customActions={true}
             value={dayjs(form.date_end)}
@@ -130,7 +125,7 @@ export const ClientsTab = ({
         </Grid>
 
         <Grid size={{ xs: 12, sm: 3 }}>
-          <MyTextInput
+          <JacoTextInput
             type="number"
             label="Заказов за период, от"
             value={form.orders_count}
@@ -139,7 +134,7 @@ export const ClientsTab = ({
         </Grid>
 
         <Grid size={{ xs: 12, sm: 3 }}>
-          <MyTextInput
+          <JacoTextInput
             label="Номер телефона"
             value={form.phone}
             func={({ target }) => setField("phone", target?.value)}
@@ -147,7 +142,7 @@ export const ClientsTab = ({
         </Grid>
 
         <Grid size={{ xs: 12, sm: 3 }}>
-          <MyTextInput
+          <JacoTextInput
             label="E-mail"
             value={form.mail}
             func={({ target }) => setField("mail", target?.value)}
@@ -162,7 +157,7 @@ export const ClientsTab = ({
             gap: 1,
           }}
         >
-          <MyTextInput
+          <JacoTextInput
             type="text"
             className="input_promo"
             label="Промокод содержит"
@@ -190,7 +185,7 @@ export const ClientsTab = ({
         </Grid>
 
         <Grid size={{ xs: 12, sm: 3 }}>
-          <MyTextInput
+          <JacoTextInput
             type="text"
             label="UTM содержит"
             value={form.order_utm}
@@ -261,7 +256,7 @@ export const ClientsTab = ({
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 3 }}>
-          <MyTextInput
+          <JacoTextInput
             type="number"
             label="Дней с последнего заказа"
             value={form.day_last}
@@ -269,7 +264,7 @@ export const ClientsTab = ({
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 3 }}>
-          <MyTextInput
+          <JacoTextInput
             type="number"
             label="Дней с первого заказа"
             value={form.day_first}
@@ -277,7 +272,7 @@ export const ClientsTab = ({
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 3 }}>
-          <MyTextInput
+          <JacoTextInput
             type="number"
             label="Сумма заказа от"
             value={form.sum_from}
@@ -285,7 +280,7 @@ export const ClientsTab = ({
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 3 }}>
-          <MyTextInput
+          <JacoTextInput
             type="number"
             label="Сумма заказа до"
             value={form.sum_to}

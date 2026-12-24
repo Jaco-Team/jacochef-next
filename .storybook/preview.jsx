@@ -10,6 +10,7 @@ import "../styles/global.scss";
 import "../styles/tender.scss";
 
 const preview = {
+  tags: ["autodocs"],
   decorators: [
     (Story) => (
       <StyledEngineProvider injectFirst>

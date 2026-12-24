@@ -1,5 +1,4 @@
 import {
-  Button,
   IconButton,
   Paper,
   Table,
@@ -14,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import useApi from "@/src/hooks/useApi";
 import { formatRUR } from "@/src/helpers/utils/i18n";
 import { EditOutlined } from "@mui/icons-material";
+import { JacoButton } from "@/design-system/shared/ui";
 import { formatYMD } from "@/src/helpers/ui/formatDate";
 
 // globals
@@ -183,8 +183,9 @@ export default function ArticleTxTable({ articleId, type }) {
                 {is_load && "Загрузка..."}
               </Box> */}
               {!!hasMore && (
-                <Button
+                <JacoButton
                   ref={loaderRefBtn}
+                  tone="secondary"
                   variant="text"
                   sx={{
                     textAlign: "center",
@@ -193,7 +194,7 @@ export default function ArticleTxTable({ articleId, type }) {
                   onClick={loadArticleTx}
                 >
                   Показать больше
-                </Button>
+                </JacoButton>
               )}
             </TableCell>
           </TableRow>

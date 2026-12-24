@@ -7,13 +7,13 @@ import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
-  Alert,
   Box,
   Button,
   CircularProgress,
   Stack,
   Typography,
 } from "@mui/material";
+import { JacoAlert } from "@/design-system/shared/ui";
 import useSkladApi from "../useSkladApi";
 import { previousEffectiveRevision, snapshotFieldRows } from "../history/SkladEmbeddedHistoryTable";
 import { collectVisibleChanges } from "../history/historyChangeSummary.mjs";
@@ -164,17 +164,17 @@ function HistoryDay({ title, rows, allRows, entityId, entityType, access, loader
       <AccordionDetails>
         {state.loading && <CircularProgress size={24} />}
         {state.error && (
-          <Alert
+          <JacoAlert
             severity="error"
             action={<Button onClick={() => setAttempt((value) => value + 1)}>Повторить</Button>}
           >
             {state.error}
-          </Alert>
+          </JacoAlert>
         )}
         {!state.loading && !state.error && rows.some((row) => row.revision_status === "legacy") && (
-          <Alert severity="info">
+          <JacoAlert severity="info">
             В старых версиях названия справочников могут отображаться в текущем состоянии.
-          </Alert>
+          </JacoAlert>
         )}
         {!state.loading &&
           !state.error &&
@@ -283,7 +283,8 @@ export default function SkladProductionHistorySimple({ history, access }) {
   }, [rows]);
   if (!rows.length)
     return <Typography color="text.secondary">История изменений отсутствует.</Typography>;
-  if (!entityId || !entityType) return <Alert severity="error">Данные истории недоступны.</Alert>;
+  if (!entityId || !entityType)
+    return <JacoAlert severity="error">Данные истории недоступны.</JacoAlert>;
   return groups.map((group) => (
     <HistoryDay
       key={group.title}

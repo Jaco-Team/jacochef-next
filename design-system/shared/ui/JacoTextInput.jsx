@@ -97,42 +97,44 @@ export default function JacoTextInput({
       onChange={
         isTimeMask ? handleSimpleTimeMask : isDecimalMask ? handleDecimalMask : handleChange
       }
-      sx={{
-        "& .MuiOutlinedInput-root": {
-          minHeight: 44,
-          alignItems: "center",
-          borderRadius: uiRadii.md,
-          backgroundColor: props.disabled ? uiStateColors.disabledSurface : uiColors.surface,
-          color: uiColors.text,
-          "& fieldset": {
-            borderColor: uiColors.border,
+      sx={[
+        {
+          "& .MuiOutlinedInput-root": {
+            minHeight: 44,
+            alignItems: "center",
+            borderRadius: uiRadii.md,
+            backgroundColor: props.disabled ? uiStateColors.disabledSurface : uiColors.surface,
+            color: uiColors.text,
+            "& fieldset": {
+              borderColor: uiColors.border,
+            },
+            "&:hover fieldset": {
+              borderColor: uiColors.border,
+            },
+            "&.Mui-focused fieldset": {
+              borderColor: uiColors.primary,
+              borderWidth: 1,
+            },
           },
-          "&:hover fieldset": {
-            borderColor: uiColors.border,
+          "& input.MuiInputBase-input": {
+            ...uiTypography.body,
+            py: 0,
+            alignSelf: "center",
           },
-          "&.Mui-focused fieldset": {
-            borderColor: uiColors.primary,
-            borderWidth: 1,
+          "& .MuiInputLabel-root": {
+            ...uiTypography.label,
+            color: uiColors.textMuted,
+            transform: "translate(16px, 13px) scale(1)",
+            "&.MuiInputLabel-shrink": {
+              transform: "translate(16px, -9px) scale(0.75)",
+            },
+            "&.Mui-focused": {
+              color: uiColors.primary,
+            },
           },
         },
-        "& input.MuiInputBase-input": {
-          ...uiTypography.body,
-          py: 0,
-          alignSelf: "center",
-        },
-        "& .MuiInputLabel-root": {
-          ...uiTypography.label,
-          color: uiColors.textMuted,
-          transform: "translate(16px, 13px) scale(1)",
-          "&.MuiInputLabel-shrink": {
-            transform: "translate(16px, -9px) scale(0.75)",
-          },
-          "&.Mui-focused": {
-            color: uiColors.primary,
-          },
-        },
-        ...sx,
-      }}
+        ...(Array.isArray(sx) ? sx : [sx]),
+      ]}
       slotProps={{
         htmlInput: isNumber
           ? { min, max, step, ...(inputProps || {}) }

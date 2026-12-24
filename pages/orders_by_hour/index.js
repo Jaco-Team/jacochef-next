@@ -4,7 +4,8 @@ import CityCafeAutocomplete2 from "@/ui/CityCafeAutocomplete2";
 import CircularProgress from "@mui/material/CircularProgress";
 import Backdrop from "@mui/material/Backdrop";
 import { api_laravel, api_laravel_local, credentialsConfig, getAuthHeaders } from "@/src/api_new";
-import { MyAutocomplite, MyDatePickerNew } from "@/ui/Forms";
+import { MyAutocomplite } from "@/ui/Forms";
+import { JacoDatePicker } from "@/design-system/shared/ui";
 import { formatDate } from "@/src/helpers/ui/formatDate";
 import dayjs from "dayjs";
 import { Button, Paper, Tabs, Tab, Box, Typography } from "@mui/material";
@@ -872,7 +873,11 @@ function OrdersPage() {
 
   const exportExcel = async () => {
     try {
-      const url = (process.env.NEXT_PUBLIC_API_URL || "https://apichef2.jacochef.ru/api").replace(/\/+$/, "") + "/orders_by_hour/exportExcel";
+      const url =
+        (process.env.NEXT_PUBLIC_API_URL || "https://apichef2.jacochef.ru/api").replace(
+          /\/+$/,
+          "",
+        ) + "/orders_by_hour/exportExcel";
       const response = await axios.post(
         url,
         JSON.stringify({
@@ -1037,14 +1042,14 @@ function OrdersPage() {
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 2 }}>
-                <MyDatePickerNew
+                <JacoDatePicker
                   label="Дата от"
                   value={dateStart}
                   func={(e) => setDateStart(e && dayjs(e).isValid() ? formatDate(e) : null)}
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 2 }}>
-                <MyDatePickerNew
+                <JacoDatePicker
                   label="Дата до"
                   value={dateEnd}
                   func={(e) => setDateEnd(e && dayjs(e).isValid() ? formatDate(e) : null)}

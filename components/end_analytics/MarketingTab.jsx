@@ -3,8 +3,6 @@ import Grid from "@mui/material/Grid";
 import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
-import Alert from "@mui/material/Alert";
-import Button from "@mui/material/Button";
 import LinearProgress from "@mui/material/LinearProgress";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
@@ -16,7 +14,7 @@ import TableSortLabel from "@mui/material/TableSortLabel";
 import Tooltip from "@mui/material/Tooltip";
 import dayjs from "dayjs";
 import { api_laravel } from "@/src/api_new";
-import { MyAutocomplite, MyDatePickerNew } from "@/ui/Forms";
+import { JacoAlert, JacoAutocomplete, JacoButton, JacoDatePicker } from "@/design-system/shared/ui";
 
 const PRIMARY_COLOR = "#cc0033";
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
@@ -344,7 +342,9 @@ export default function MarketingTab({ cities, onError }) {
             sx={{ alignItems: "center" }}
           >
             <Grid size={{ xs: 12, sm: 4 }}>
-              <MyAutocomplite
+              <JacoAutocomplete
+                filterSelectedOptions
+                isOptionEqualToValue={(option, selected) => option === selected}
                 label="Город"
                 data={cities}
                 multiple={false}
@@ -353,7 +353,7 @@ export default function MarketingTab({ cities, onError }) {
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 3 }}>
-              <MyDatePickerNew
+              <JacoDatePicker
                 label="Дата от"
                 customActions={true}
                 value={dayjs(dateStart)}
@@ -362,7 +362,7 @@ export default function MarketingTab({ cities, onError }) {
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 3 }}>
-              <MyDatePickerNew
+              <JacoDatePicker
                 label="Дата до"
                 customActions={true}
                 value={dayjs(dateEnd)}
@@ -371,15 +371,13 @@ export default function MarketingTab({ cities, onError }) {
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 2 }}>
-              <Button
+              <JacoButton
                 fullWidth
-                variant="contained"
                 disabled={loading}
                 onClick={load}
-                sx={{ backgroundColor: PRIMARY_COLOR, "&:hover": { backgroundColor: "#a3002a" } }}
               >
                 Показать
-              </Button>
+              </JacoButton>
             </Grid>
           </Grid>
           {loading && <LinearProgress sx={{ mt: 2 }} />}
@@ -389,7 +387,7 @@ export default function MarketingTab({ cities, onError }) {
       {report && (
         <>
           <Grid size={{ xs: 12 }}>
-            <Alert
+            <JacoAlert
               severity={
                 coverage.linked_share !== null && coverage.linked_share < 0.5 ? "warning" : "info"
               }
@@ -399,7 +397,7 @@ export default function MarketingTab({ cities, onError }) {
               связанным заказам; связь пишется с момента выкладки сайта с vid/sid.
               {!coverage.umami_available &&
                 " Umami не подключён — воронка, товары, устройства и визиты не показаны."}
-            </Alert>
+            </JacoAlert>
           </Grid>
 
           {[

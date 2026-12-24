@@ -1,20 +1,24 @@
 "use client";
+import JacoPopup from "../JacoPopup";
 
+import {
+  JacoAlert,
+  JacoTextInput,
+  JacoAutocomplete,
+  JacoButton,
+  JacoSelect,
+  useJacoConfirm,
+} from "@/design-system/shared/ui";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import dayjs from "dayjs";
 import {
   Backdrop,
   Box,
-  Button,
   Card,
   CardContent,
   Chip,
   CircularProgress,
   Collapse,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Grid,
   IconButton,
   Stack,
@@ -30,7 +34,6 @@ import {
   useTheme,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import CloseIcon from "@mui/icons-material/Close";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
@@ -38,10 +41,8 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import AddLinkIconOutlined from "@mui/icons-material/AddLinkOutlined";
 import EditIcon from "@mui/icons-material/Edit";
 import InfoIcon from "@mui/icons-material/Info";
-import { useConfirm } from "@/src/hooks/useConfirm";
 import useApi from "@/src/hooks/useApi";
-import MyAlert from "@/ui/MyAlert";
-import { MyAutocomplite, MySelect, MyTextInput } from "@/ui/Forms";
+
 import FileTypeIcon from "@/ui/FileTypeIcon";
 import {
   getDeclarationDisplayFilename,
@@ -145,7 +146,7 @@ export default function TabProducts({
   openDocModal,
   vendorId,
 }) {
-  const { ConfirmDialog, withConfirm } = useConfirm();
+  const { ConfirmDialog, withConfirm } = useJacoConfirm();
   const { api_laravel } = useApi("vendors");
   const apiLaravelRef = useRef(api_laravel);
   const { productCategoryOptions, sortedVendorItems, vendorItemIds } = useVendorProductsView();
@@ -333,11 +334,11 @@ export default function TabProducts({
         <CircularProgress />
       </Backdrop>
       <ConfirmDialog />
-      <MyAlert
+      <JacoAlert
         isOpen={isAlert}
         onClose={closeAlert}
         status={alertStatus}
-        text={alertMessage}
+        text={alertStatus ? alertMessage || undefined : alertMessage}
       />
       <VendorPriceEditDialog
         open={Boolean(editingItemId)}
@@ -350,42 +351,41 @@ export default function TabProducts({
         onSave={handleSaveEdit}
         onDraftChange={handleDraftChange}
       />
-      <Dialog
+      <JacoPopup
+        title="Где применить"
         open={isCityModalOpen}
         onClose={handleCloseCityModal}
-        fullWidth
+
         maxWidth="xs"
+        actions={
+          <>
+            <JacoButton
+              tone="primary"
+              onClick={handleConfirmCityScopeSave}
+              variant="contained"
+              disabled={isPriceLoading}
+            >
+              Сохранить
+            </JacoButton>
+          </>
+        }
       >
-        <DialogTitle className="button">
-          <Typography>Где применить</Typography>
-          <IconButton
-            onClick={handleCloseCityModal}
-            style={{ cursor: "pointer" }}
-          >
-            <CloseIcon />
-          </IconButton>
-        </DialogTitle>
-        <DialogContent style={{ paddingBottom: 10, paddingTop: 10 }}>
-          <Grid size={{ xs: 12 }}>
-            <MyAutocomplite
-              label="Города"
-              multiple
-              data={vendorCities}
-              value={selectedVendorCities}
-              func={handleSelectedVendorCitiesChange}
-            />
-          </Grid>
-        </DialogContent>
-        <DialogActions>
-          <Button
-            onClick={handleConfirmCityScopeSave}
-            variant="contained"
-            disabled={isPriceLoading}
-          >
-            Сохранить
-          </Button>
-        </DialogActions>
-      </Dialog>
+        <Grid size={{ xs: 12 }}>
+          <JacoAutocomplete
+            filterSelectedOptions
+            disableCloseOnSelect={true}
+            getOptionLabel={(option) => option?.name || ""}
+            isOptionEqualToValue={(option, selected) =>
+              parseInt(option?.id) === parseInt(selected?.id)
+            }
+            label="Города"
+            multiple
+            data={vendorCities}
+            value={selectedVendorCities}
+            func={handleSelectedVendorCitiesChange}
+          />
+        </Grid>
+      </JacoPopup>
       <DeclarationEditDialog
         open={Boolean(editableDeclaration)}
         declaration={editableDeclaration}
@@ -420,14 +420,15 @@ export default function TabProducts({
                 </Tooltip>
               </Typography>
               {canEdit ? (
-                <Button
+                <JacoButton
+                  tone="primary"
                   variant="contained"
                   startIcon={<AddIcon />}
                   onClick={() => setIsAddProductModalOpen(true)}
                   disabled={isLoading}
                 >
                   Добавить
-                </Button>
+                </JacoButton>
               ) : null}
             </Stack>
 
@@ -436,7 +437,7 @@ export default function TabProducts({
               spacing={2}
             >
               <Grid size={{ xs: 12, sm: 5 }}>
-                <MyTextInput
+                <JacoTextInput
                   type="search"
                   label="Поиск по названию"
                   value={productSearch}
@@ -444,7 +445,13 @@ export default function TabProducts({
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 4 }}>
-                <MyAutocomplite
+                <JacoAutocomplete
+                  filterSelectedOptions
+                  disableCloseOnSelect={true}
+                  getOptionLabel={(option) => option?.name || ""}
+                  isOptionEqualToValue={(option, selected) =>
+                    parseInt(option?.id) === parseInt(selected?.id)
+                  }
                   multiple
                   label="Категории"
                   data={productCategoryOptions}
@@ -453,7 +460,7 @@ export default function TabProducts({
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 3 }}>
-                <MySelect
+                <JacoSelect
                   data={citySelectOptions}
                   value={city}
                   func={handleCityChange}
@@ -659,7 +666,15 @@ export default function TabProducts({
                                           size="small"
                                           onClick={withConfirm(
                                             () => handleRemoveVendorItem(item.item_id),
-                                            "Удалить товар у поставщика без возможности восстановления?",
+                                            {
+                                              title: "Требуется подтверждение",
+                                              message:
+                                                "Удалить товар у поставщика без возможности восстановления?",
+                                              cancelLabel: "Отмена",
+                                              confirmLabel: "ОК",
+                                              tone: "danger",
+                                              confirmTone: "danger",
+                                            },
                                           )}
                                           disabled={isLoading}
                                           sx={{ color: "primary.main" }}
@@ -714,14 +729,15 @@ export default function TabProducts({
                                         py: 0.5,
                                       }}
                                     >
-                                      <Button
+                                      <JacoButton
+                                        tone="secondary"
                                         variant="outlined"
                                         fullWidth
                                         onClick={() => handleOpenEditModal(item)}
                                         disabled={isPriceLoading}
                                       >
                                         Редактировать цену
-                                      </Button>
+                                      </JacoButton>
                                     </Box>
                                   ) : null}
 

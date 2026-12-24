@@ -9,7 +9,6 @@ import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import CloseIcon from "@mui/icons-material/Close";
 import {
-  Alert,
   Grid,
   Paper,
   Stack,
@@ -28,6 +27,7 @@ import TabList from "@mui/lab/TabList";
 import TabPanel from "@mui/lab/TabPanel";
 
 import {
+  JacoAlert,
   JacoButton,
   JacoCheckboxField,
   JacoDatePicker,
@@ -357,26 +357,26 @@ export default function SkladProductionEditorDialog({
           ) : null}
         </Stack>
         {missingCreateFields.length ? (
-          <Alert severity="warning">
+          <JacoAlert severity="warning">
             Для создания недостаточно прав на обязательные поля: {missingCreateFields.join(", ")}.
-          </Alert>
+          </JacoAlert>
         ) : null}
         {!isEditable ? (
-          <Alert
+          <JacoAlert
             severity="warning"
             sx={{ borderRadius: 2 }}
           >
             Недостаточно прав для сохранения этой карточки. Поля доступны только для просмотра.
-          </Alert>
+          </JacoAlert>
         ) : null}
 
         {loading ? (
-          <Alert
+          <JacoAlert
             severity="info"
             sx={{ borderRadius: 2 }}
           >
             Загружаем данные карточки...
-          </Alert>
+          </JacoAlert>
         ) : (
           <TabContext value={activeTab}>
             <TabList
@@ -580,12 +580,12 @@ export default function SkladProductionEditorDialog({
                   ) : null}
                   {dateRangeError ? (
                     <Grid size={12}>
-                      <Alert
+                      <JacoAlert
                         severity="error"
                         sx={{ borderRadius: 2 }}
                       >
                         {dateRangeError}
-                      </Alert>
+                      </JacoAlert>
                     </Grid>
                   ) : null}
                 </Grid>

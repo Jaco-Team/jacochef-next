@@ -18,7 +18,7 @@ import {
 import useApi from "@/src/hooks/useApi";
 import useMyAlert from "@/src/hooks/useMyAlert";
 import handleUserAccess from "@/src/helpers/access/handleUserAccess";
-import MyAlert from "@/ui/MyAlert";
+import { JacoAlert } from "@/design-system/shared/ui";
 import OrdersExtendedFilters from "./OrdersExtendedFilters";
 import OrdersExtendedOrderModal from "./OrdersExtendedOrderModal";
 import OrdersExtendedTable from "./OrdersExtendedTable";
@@ -396,11 +396,11 @@ export default function OrdersExtendedPage() {
       >
         <CircularProgress color="inherit" />
       </Backdrop>
-      <MyAlert
+      <JacoAlert
         isOpen={isAlert}
         onClose={closeAlert}
         status={alertStatus}
-        text={alertMessage}
+        text={alertMessage || undefined}
       />
       <OrdersExtendedOrderModal
         orderModal={orderModal}

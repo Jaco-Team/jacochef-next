@@ -1,6 +1,7 @@
 "use client";
+import { JacoButton } from "@/design-system/shared/ui";
 
-import { Button, Stack } from "@mui/material";
+import { Stack } from "@mui/material";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import {
   VendorMainSection,
@@ -58,15 +59,23 @@ function VendorEditorForm({
           justifyContent: "flex-end",
         }}
       >
-        {onCancel ? <Button onClick={onCancel}>Отмена</Button> : null}
-        <Button
+        {onCancel ? (
+          <JacoButton
+            tone="secondary"
+            onClick={onCancel}
+          >
+            Отмена
+          </JacoButton>
+        ) : null}
+        <JacoButton
+          tone="primary"
           variant="contained"
           startIcon={<SaveOutlinedIcon />}
           onClick={onSubmit}
           disabled={isSubmitting || !vendor.name?.trim()}
         >
           {mode === "update" ? "Сохранить" : "Создать поставщика"}
-        </Button>
+        </JacoButton>
       </Stack>
     </Stack>
   );

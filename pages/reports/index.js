@@ -11,12 +11,12 @@ import Tabs from "@mui/material/Tabs";
 import Tab from "@mui/material/Tab";
 import TabPanel from "@mui/lab/TabPanel";
 import CityCafeAutocomplete2 from "@/ui/CityCafeAutocomplete2";
-import { MyAutocomplite, MyDatePickerNew } from "@/ui/Forms";
+import { MyAutocomplite } from "@/ui/Forms";
 import ReportSalesResult from "@/components/reports/ReportSalesResult";
 import ReportDishesResult from "@/components/reports/ReportDishesResult";
 import { downloadBlobFile } from "@/components/reports/reportExport";
 import dayjs from "dayjs";
-import MyAlert from "@/ui/MyAlert";
+import { JacoAlert, JacoDatePicker } from "@/design-system/shared/ui";
 
 function getItemCategoryId(item) {
   return item?.cat_id ?? item?.category_id ?? null;
@@ -325,7 +325,7 @@ function FeedbackPage() {
         mb: 3,
       }}
     >
-      <MyAlert
+      <JacoAlert
         isOpen={openAlert}
         onClose={() => setOpenAlert(false)}
         status={false}
@@ -449,14 +449,14 @@ function FeedbackPage() {
                   />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-                  <MyDatePickerNew
+                  <JacoDatePicker
                     label="Дата с"
                     value={forms.dateStart}
                     func={(e) => handleChangeForms("dateStart", normalizeReportDate(e))}
                   />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-                  <MyDatePickerNew
+                  <JacoDatePicker
                     label="Дата до"
                     value={forms.dateEnd}
                     func={(e) => handleChangeForms("dateEnd", normalizeReportDate(e))}
@@ -545,14 +545,14 @@ function FeedbackPage() {
                   />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-                  <MyDatePickerNew
+                  <JacoDatePicker
                     label="Дата с"
                     value={dishesForms.dateStart}
                     func={(e) => handleChangeDishesForms("dateStart", normalizeReportDate(e))}
                   />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-                  <MyDatePickerNew
+                  <JacoDatePicker
                     label="Дата до"
                     value={dishesForms.dateEnd}
                     func={(e) => handleChangeDishesForms("dateEnd", normalizeReportDate(e))}
