@@ -47,7 +47,7 @@ export function isCartProgress(progress) {
 
 const shortDate = value => value?.replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}):\d{2}$/, "$3.$2.$1 $4");
 
-export function CartProgress({ progress, title = "Ход A/B-теста корзины", stoppedNote = "Вместо него идёт A/B/C/D-тест порядка ленты." }) {
+export function CartProgress({ progress, title = "Ход A/B-теста корзины", stoppedNote = "Вместо него запущен тест порядка ленты." }) {
   const start = shortDate(progress.started_at);
   const stop = typeof progress.stopped_at === "string" && dateTime.test(progress.stopped_at) ? shortDate(progress.stopped_at) : null;
   return (

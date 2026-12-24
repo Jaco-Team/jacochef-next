@@ -41,14 +41,16 @@ test("opens the four-group test from the page and compares every order with the 
   });
   renderWithProviders(<SiteStepConversion />);
   fireEvent.click(screen.getByRole("button", { name: "Рекомендации" }));
-  fireEvent.click(screen.getByRole("tab", { name: "A/B/C/D корзины" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Тест ленты" }));
   expect(await screen.findByText("Сравнение с группой A")).toBeInTheDocument();
   expect(api).toHaveBeenCalledWith("get_cart_ranking_experiment", {});
   expect(screen.queryByRole("button", { name: "Сегодня" })).not.toBeInTheDocument();
   expect(screen.getAllByText("B · По ожидаемой выручке")).toHaveLength(2);
   expect(screen.getAllByText("A · Текущий порядок")).toHaveLength(1);
   expect(screen.getAllByText("D · Дорогие выше")).toHaveLength(2);
-  expect(screen.queryByRole("button", { name: "Открыть предыдущий тест" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tablist", { name: "Раунды теста ленты" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Победителя выбираем/)).not.toBeInTheDocument();
+  expect(screen.getAllByText("Конверсия в покупателя")).toHaveLength(1);
 
   const listRow = screen.getAllByText("Выручка из ленты на посетителя")[0].closest("tr");
   expect(listRow).toHaveTextContent(/\+15,00\s₽ \(\+150,00\s%\)/);
@@ -95,7 +97,7 @@ test("rejects a two-group answer and shows the empty state on retry", async () =
   renderWithProviders(<CartRankingTab />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Сервер вернул неполный отчёт.");
   fireEvent.click(screen.getByRole("button", { name: "Повторить загрузку" }));
-  expect(await screen.findByText("Пока нет участников A/B/C/D-теста порядка ленты.")).toBeInTheDocument();
+  expect(await screen.findByText("Пока нет участников теста порядка ленты.")).toBeInTheDocument();
 });
 
 test("requests the AI comment for this test and shows a verdict for each group", async () => {
@@ -122,8 +124,12 @@ test("requests the AI comment for this test and shows a verdict for each group",
 
 test("keeps the active and archived D labels and AI requests separate", async () => {
   api.mockReset();
-  const current = { ...report, experiment: "cart_ranking_v3" };
-  const archived = { ...report, progress: { ...report.progress, stopped_at: "2026-12-14 17:00:00" } };
+  const rounds = [
+    { experiment: "cart_ranking_v3", started_at: "2026-12-14 17:00:00", stopped_at: null },
+    { experiment: "cart_ranking_v2", started_at: "2026-12-11 12:00:00", stopped_at: "2026-12-14 17:00:00" },
+  ];
+  const current = { ...report, experiment: "cart_ranking_v3", rounds };
+  const archived = { ...report, rounds, progress: { ...report.progress, stopped_at: "2026-12-14 17:00:00" } };
   api.mockImplementation(async (method, params) => {
     if (method === "get_cart_ranking_experiment") return { st: true, report: params.experiment ? archived : current };
     return { st: false, text: "Комментарий недоступен" };
@@ -136,7 +142,7 @@ test("keeps the active and archived D labels and AI requests separate", async ()
   expect(await screen.findByText("Комментарий недоступен")).toBeInTheDocument();
   expect(api).toHaveBeenCalledWith("get_cart_recommendation_comment", { experiment: "cart_ranking_v3" });
 
-  fireEvent.click(screen.getByRole("button", { name: "Открыть предыдущий тест" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Раунд 1" }));
   expect(await screen.findAllByText("D · Дорогие выше")).toHaveLength(2);
   expect(api).toHaveBeenCalledWith("get_cart_ranking_experiment", { experiment: "cart_ranking_v2" });
   expect(screen.getByText(/Тест остановлен 14\.12\.2026 17:00/)).toHaveTextContent("изменился алгоритм группы D");
@@ -145,7 +151,7 @@ test("keeps the active and archived D labels and AI requests separate", async ()
   expect(await screen.findByText("Комментарий недоступен")).toBeInTheDocument();
   expect(api).toHaveBeenCalledWith("get_cart_recommendation_comment", { experiment: "cart_ranking_v2" });
 
-  fireEvent.click(screen.getByRole("button", { name: "Вернуться к текущему тесту" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Раунд 2, текущий" }));
   expect(await screen.findAllByText("D · По покупкам из ленты")).toHaveLength(2);
   expect(api).toHaveBeenLastCalledWith("get_cart_ranking_experiment", {});
 });
@@ -156,10 +162,56 @@ test("warns when the groups fill unevenly and waits for enough participants", as
     ...report.sample_ratio, shares: { control: 0.4, revenue: 0.2, complements: 0.2, premium: 0.2 }, chi_square: 60, p_value: 1e-12, mismatch: true,
   } } }).mockResolvedValueOnce({ st: true, report: { ...report, sample_ratio: { ...report.sample_ratio, chi_square: null, p_value: null } } });
   const { unmount } = renderWithProviders(<CartRankingTab />);
-  expect(await screen.findByText("Группы неравные")).toBeInTheDocument();
+  expect(await screen.findByText("Доли не сходятся")).toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent(/A — 40,0%.*сравнениям групп пока доверять нельзя/);
   unmount();
   renderWithProviders(<CartRankingTab />);
   expect(await screen.findByText("Пока не проверить")).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("shows the five-group round with its own shares, main groups and conversion", async () => {
+  api.mockReset();
+  const arms = ["control", "revenue", "premium", "repeat", "addition"];
+  const shares = { control: 0.3, revenue: 0.1, premium: 0.1, repeat: 0.25, addition: 0.25 };
+  const withConversion = (list, interval, conversion) => ({
+    ...comparison(list, interval),
+    list_net_revenue_per_visitor: effect(list / 2, interval),
+    cart_growth_per_order: effect(7, [-20, 34]),
+    buyer_conversion: { treatment_minus_control: conversion, absolute_ci: [conversion - 0.03, conversion + 0.03], relative_lift_percent: 1.5 },
+  });
+  api.mockResolvedValue({ st: true, report: {
+    ...report,
+    experiment: "cart_ranking_v4",
+    arms,
+    primary_arms: ["repeat", "addition"],
+    primary_metric: "list_net_revenue_per_visitor",
+    cart_growth_limit: 1500,
+    rounds: ["cart_ranking_v4", "cart_ranking_v3", "cart_ranking_v2"].map(experiment => ({ experiment })),
+    sample_ratio: { ...report.sample_ratio, expected_share: null, expected_shares: shares, shares },
+    groups: Object.fromEntries(arms.map((arm, index) => [arm, {
+      ...group(100, index * 100), list_net_revenue: index * 50, list_net_revenue_per_visitor: index / 2, cart_growth_per_order: 40 + index,
+    }])),
+    comparisons: {
+      revenue: withConversion(1, [-8, 10], 0), premium: withConversion(2, [-7, 11], 0),
+      repeat: withConversion(5, [1, 9], 0.01), addition: withConversion(4, [-1, 9], -0.05),
+    },
+  }, ai_comment: null });
+  renderWithProviders(<CartRankingTab />);
+  expect(await screen.findAllByText("E · Вы уже брали")).toHaveLength(2);
+  expect(screen.getAllByText("F · По ожидаемой прибавке")).toHaveLength(2);
+  expect(screen.queryByText("C · Сначала дополнения")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["Раунд 3, текущий", "Раунд 2", "Раунд 1"]);
+  expect(screen.getByText("Ожидается: A — 30,0%, B — 10,0%, D — 10,0%, E — 25,0%, F — 25,0%")).toBeInTheDocument();
+  expect(screen.getByText(/Победителя выбираем между E и F\. B и D оставлены/)).toBeInTheDocument();
+  const labels = screen.getAllByRole("row").map(item => item.cells[0].textContent);
+  expect(labels.slice(labels.indexOf("Разница с A") + 1, labels.indexOf("Корзина при назначении группы"))).toEqual([
+    "Прибавка от ленты на посетителя", "Выручка из ленты на посетителя", "Рост корзины до заказа", "Средний чек",
+    "Выручка на посетителя", "Конверсия в покупателя",
+  ]);
+  expect(screen.getByText(/Главный показатель — прибавка от ленты на посетителя/)).toHaveTextContent(/изменение больше 1\s500,00\s₽ считается/);
+  const row = screen.getAllByText("Конверсия в покупателя")[0].closest("tr");
+  expect(row).toHaveTextContent(/\+1,00\sп\.п\. \(\+1,50\s%\)/);
+  expect(row).toHaveTextContent(/от -8,00\sп\.п\. до -2,00\sп\.п\./);
+  expect(within(row).getByText("Снижение")).toBeInTheDocument();
 });

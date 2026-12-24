@@ -163,7 +163,7 @@ export default function SiteStepConversion() {
             tabSx={{ px: { xs: 0.5, sm: 2 } }}
             items={[
               { id: "report", label: "Отчёт" },
-              { id: "ranking", label: "A/B/C/D корзины" },
+              { id: "ranking", label: "Тест ленты" },
               { id: "cart", label: "A/B корзины" },
               { id: "funnel", label: "Воронка" },
               { id: "settings", label: "Настройки выдачи" },
