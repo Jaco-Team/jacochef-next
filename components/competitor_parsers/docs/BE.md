@@ -36,10 +36,10 @@
 
 Все вызовы выполняются через авторизованный API модуля:
 
-| Метод | Параметры |
-| --- | --- |
-| `get_ads_challenge`, `resume_ads_challenge`, `cancel_ads_challenge` | `{session_id}` |
-| `act_ads_challenge` | `{session_id, action}` и поля действия: `click {x,y}`, `drag {x,y,to_x,to_y}`, `type {text}`, `key {key}` (Enter/Tab/Backspace), `scroll {delta_y}`. |
+| Метод                                                               | Параметры                                                                                                                                            |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_ads_challenge`, `resume_ads_challenge`, `cancel_ads_challenge` | `{session_id}`                                                                                                                                       |
+| `act_ads_challenge`                                                 | `{session_id, action}` и поля действия: `click {x,y}`, `drag {x,y,to_x,to_y}`, `type {text}`, `key {key}` (Enter/Tab/Backspace), `scroll {delta_y}`. |
 
 Успешный ответ: `{st:true,session:{id,status,expires_at,query,region_id,device,image,viewport:{width,height},error_code?},imported?:{run_ids,imported,duplicates,observation_count,imported_observation_count,collected_at_from,collected_at_to}}`. Изображение — JPEG в base64 либо `null`. Статусы: `starting`, `awaiting_human`, `ready`, `completed`, `error`. Диалог закрывается и отчёт обновляется лишь после подтверждённого сервером `completed`.
 
@@ -89,4 +89,4 @@
 
 ## Навигация
 
-Текущий порядок: «Сравнение цен», «Конкуренты», «Парсинг», «Каталог JACO», «Реклама». У содержимого вкладок общий внешний отступ 16 px на мобильных и 24 px от `sm`. В мобильном режиме полоса вкладок прокручивается по горизонтали.
+Текущий порядок: «Сравнение цен», «Конкуренты», «Реклама», «Парсинг», «Каталог JACO». У содержимого вкладок общий внешний отступ 16 px на мобильных и 24 px от `sm`. В мобильном режиме полоса вкладок прокручивается по горизонтали.

@@ -1,8 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Box, Stack, Typography } from "@mui/material";
-import { JacoAlert, JacoAutocomplete, JacoButton, JacoModal, JacoSelect, JacoTextInput } from "@/design-system/shared/ui";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import { Box, IconButton, Stack, Tooltip, Typography } from "@mui/material";
+import {
+  JacoAlert,
+  JacoAutocomplete,
+  JacoButton,
+  JacoModal,
+  JacoSelect,
+  JacoTextInput,
+} from "@/design-system/shared/ui";
 import { DEVICES, PROVIDERS, REGIONS } from "./competitorAdsReportOptions";
 
 const normalizeQueries = (value) => [
@@ -14,8 +22,32 @@ const normalizeQueries = (value) => [
   ),
 ];
 
+function LimitHelp({ label, children }) {
+  return (
+    <Tooltip
+      describeChild
+      title={children}
+    >
+      <IconButton
+        size="small"
+        edge="end"
+        aria-label={label}
+      >
+        <InfoOutlinedIcon fontSize="small" />
+      </IconButton>
+    </Tooltip>
+  );
+}
+
 export default function CompetitorAdsSettingsDialog({
-  initialReport, report, api, canEdit, busy, setBusy, onClose, onReload,
+  initialReport,
+  report,
+  api,
+  canEdit,
+  busy,
+  setBusy,
+  onClose,
+  onReload,
 }) {
   const capabilities = report?.capabilities;
   const [draft, setDraft] = useState(() => ({
@@ -143,6 +175,7 @@ export default function CompetitorAdsSettingsDialog({
             label="Запросы — по одному на строку"
             multiline
             minRows={3}
+            maxRows={5}
             value={draft.queries}
             disabled={busy}
             onChange={(event) => setDraft({ ...draft, queries: event.target.value })}
@@ -179,15 +212,14 @@ export default function CompetitorAdsSettingsDialog({
             variant="body2"
             color="text.secondary"
           >
-            {queries.length} запроса × {draft.regions.length} города × {draft.devices.length} устройства ={" "}
-            {combinations} поисковых выдач.
+            {queries.length} запроса × {draft.regions.length} города × {draft.devices.length}{" "}
+            устройства = {combinations} поисковых выдач.
           </Typography>
           {draft.provider === "yandex_search_api" &&
             combinations > Number(draft.max_requests_per_run) && (
               <JacoAlert severity="warning">
-                Лимит за запуск охватывает только {draft.max_requests_per_run} из{" "}
-                {combinations} выдач.
-                Увеличьте его для полного сбора.
+                Лимит за запуск охватывает только {draft.max_requests_per_run} из {combinations}{" "}
+                выдач. Увеличьте его для полного сбора.
               </JacoAlert>
             )}
           {report?.settings?.provider === "browser_import" &&
@@ -216,6 +248,19 @@ export default function CompetitorAdsSettingsDialog({
             min={1}
             max={100}
             step={1}
+            inputAdornment={{
+              endAdornment: (
+                <LimitHelp label="О лимите на запуск">
+                  Один запрос Search API — одна комбинация фразы, города и устройства.
+                  {combinations > 100
+                    ? ` Сейчас комбинаций ${combinations}, а максимум — 100. Для полного сбора сократите набор.`
+                    : combinations > 0
+                      ? ` Для полного сбора поставьте не меньше ${combinations} и оставьте столько же в суточном лимите.`
+                      : " Для полного сбора поставьте лимит по числу комбинаций."}
+                  {" При меньшем лимите часть комбинаций пропускается."}
+                </LimitHelp>
+              ),
+            }}
             value={draft.max_requests_per_run}
             disabled={busy}
             onChange={(event) => setDraft({ ...draft, max_requests_per_run: event.target.value })}
@@ -225,17 +270,20 @@ export default function CompetitorAdsSettingsDialog({
             type="number"
             min={1}
             step={1}
+            max={100}
+            inputAdornment={{
+              endAdornment: (
+                <LimitHelp label="О суточном лимите">
+                  Общий лимит заданий Search API за день по Самаре. Учитываются и задания с ошибкой.
+                  Для одного полного сбора в день поставьте число комбинаций, для двух — удвойте
+                  его, если позволяет бюджет. После исчерпания сбор доступен с полуночи по Самаре.
+                </LimitHelp>
+              ),
+            }}
             value={draft.daily_request_limit}
             disabled={busy}
             onChange={(event) => setDraft({ ...draft, daily_request_limit: event.target.value })}
           />
-          <Typography
-            variant="body2"
-            color="text.secondary"
-          >
-            Расписание отключено. Расходы, показы и клики конкурентов публично недоступны. Отчёт
-            использует сохранённые наблюдения; его открытие не запускает сбор или AI.
-          </Typography>
         </Stack>
       )}
     </JacoModal>

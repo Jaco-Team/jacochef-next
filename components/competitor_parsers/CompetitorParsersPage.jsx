@@ -297,9 +297,9 @@ export default function CompetitorParsersPage() {
             items={[
               { id: "comparison", label: "Сравнение цен" },
               { id: "competitors", label: "Конкуренты" },
+              { id: "ads", label: "Реклама" },
               { id: "sources", label: "Парсинг" },
               { id: "summary", label: "Каталог JACO" },
-              { id: "ads", label: "Реклама" },
             ]}
           />
         </Grid>
