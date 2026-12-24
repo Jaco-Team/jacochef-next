@@ -23,8 +23,11 @@ import MetricLabel from "../components/MetricLabel";
 import { uiTableColors, uiTypography } from "@/design-system/shared/tokens";
 import {
   contestBaseKey,
+  CONTEST_PERIOD,
   contestCalculatedPeriod,
   contestEmployeeName,
+  contestHoursShortfall,
+  courierTimeContest,
   formatContestDuration,
   formatContestNumber,
   formatContestWorkload,
@@ -41,7 +44,7 @@ import ContestMeta, {
   contestResultStatus,
 } from "../contest/ContestMeta";
 import ContestDetailsModal from "../components/ContestDetailsModal";
-import ContestToolbar, { ContestNavigation } from "../contest/ContestToolbar";
+import ContestToolbar, { ContestNavigation, ContestSwitcher } from "../contest/ContestToolbar";
 import ContestPodium from "../contest/ContestPodium";
 import styles from "../contest/ContestPodium.module.css";
 import ContestVersions from "../contest/ContestVersions";
@@ -165,7 +168,14 @@ function hasNoAdmittedParticipants(point, rows, contest) {
   );
 }
 
-export default function ContestTab({ contest, onOrderOpen }) {
+export default function ContestTab({ contest: source, onOrderOpen }) {
+  const [courierByTime, setCourierByTime] = useState(false);
+  const hasTimeRating =
+    source?.applied?.nomination === "courier" &&
+    Array.isArray(source.data?.rows) &&
+    source.data.rows.some((row) => row.by_time);
+  const byTime = hasTimeRating && courierByTime;
+  const contest = byTime ? courierTimeContest(source) : source;
   const retainedEmployee = useRef(null);
   const [activePointId, setActivePointId] = useState(null);
   const [podium, setPodium] = useState(true);
@@ -226,13 +236,18 @@ export default function ContestTab({ contest, onOrderOpen }) {
     nomination === "manager_speed" ||
     nomination === "courier";
   const qualityRemarksIncluded = data?.meta?.quality_remarks_included !== false;
-  const metrics = getContestMetrics(nomination).filter(
-    (metric) =>
-      nomination !== "quality" || qualityRemarksIncluded || metric.key !== "confirmed_remarks",
-  );
   const showRole = isPolishedRating && nomination !== "courier";
   const showAdmission = nomination === "quality" || nomination === "courier";
   const rows = Array.isArray(data?.rows) ? data.rows : [];
+  const metrics = getContestMetrics(nomination).filter(({ key, optional }) => {
+    if (key === "confirmed_remarks") return qualityRemarksIncluded;
+    // С начала конкурса эта колонка повторяет «Отработано поваром».
+    if (key === "participation_seconds" && nomination === "kitchen_load" && applied?.date_start === CONTEST_PERIOD.date_start)
+      return false;
+    if (key === "participation_seconds" && nomination === "courier" && !byTime) return false;
+    return !optional || rows.some((row) => row.metrics?.[key] !== undefined);
+  });
+  if (byTime) metrics.sort((a, b) => (b.key === "radius_avg_seconds") - (a.key === "radius_avg_seconds"));
   const displayMeta =
     nomination === "quality" && data?.meta
       ? { ...data.meta, warnings: qualityHumanWarnings(data.meta.warnings) }
@@ -473,6 +488,23 @@ export default function ContestTab({ contest, onOrderOpen }) {
       ) : null}
       {showingResult ? (
         <>
+          {hasTimeRating ? (
+            <Box sx={{ display: "flex" }}>
+              <ContestSwitcher
+                label="Рейтинг курьеров"
+                options={[
+                  { value: false, label: "По доставкам" },
+                  { value: true, label: "По времени" },
+                ]}
+                value={byTime}
+                onChange={(value) => {
+                  if (value === byTime) return;
+                  setCourierByTime(value);
+                  contest.changeSort("rank", "asc");
+                }}
+              />
+            </Box>
+          ) : null}
           {points.length > 1 ? (
             <Tabs
               value={String(activePoint.point_id)}
@@ -544,9 +576,11 @@ export default function ContestTab({ contest, onOrderOpen }) {
               <>
                 {noAdmitted && nomination === "quality" ? (
                   <Typography variant="body2">
-                    {qualityRemarksIncluded
-                      ? "Нет участников без подтверждённых ошибок и замечаний."
-                      : "Нет участников без подтверждённых ошибок."}
+                    {pointRows.some((row) => contestHoursShortfall(row.reason))
+                      ? "Нет допущенных участников."
+                      : qualityRemarksIncluded
+                        ? "Нет участников без подтверждённых ошибок и замечаний."
+                        : "Нет участников без подтверждённых ошибок."}
                   </Typography>
                 ) : null}
                 {noAdmitted && nomination === "courier" ? (
@@ -569,6 +603,7 @@ export default function ContestTab({ contest, onOrderOpen }) {
                   <ContestPodium
                     key={nomination}
                     nomination={nomination}
+                    byTime={byTime}
                     rows={pointRows}
                     status={status}
                     reasons={reasons}
@@ -783,12 +818,18 @@ export default function ContestTab({ contest, onOrderOpen }) {
                                     <TableCell
                                       key={metric.key}
                                       align={isPolishedRating ? "left" : "right"}
+                                      sx={metric.optional ? { whiteSpace: "nowrap" } : undefined}
                                     >
                                       <ContestMetric
                                         value={row.metrics?.[metric.key]}
                                         format={metric.format}
                                         metricKey={metric.key}
                                       />
+                                      {metric.key === "radius_avg_seconds" && row.metrics?.radius_orders > 0 && (
+                                        <Typography component="div" color="text.secondary" variant="caption">
+                                          Доставок — {formatContestNumber(row.metrics.radius_orders, 0)}
+                                        </Typography>
+                                      )}
                                       {metric.key === "measured_orders" && row.metrics?.no_kitchen_orders > 0 && (
                                         <Typography component="div" color="text.secondary" variant="caption">
                                           Без приготовления — {formatContestNumber(row.metrics.no_kitchen_orders, 0)}
@@ -986,6 +1027,7 @@ export default function ContestTab({ contest, onOrderOpen }) {
       {detail.open ? (
         <ContestDetailsModal
           podium={podium}
+          byTime={byTime}
           contest={contest}
           onOrderOpen={onOrderOpen}
         />

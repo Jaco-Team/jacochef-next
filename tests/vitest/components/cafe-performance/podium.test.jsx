@@ -120,6 +120,82 @@ test("one courier coverage banner separates unknown remarks, unknown errors and 
   expect(screen.getAllByText(warning.message)).toHaveLength(1);
 });
 
+const hoursReason = "Отработано 120 ч 20 мин, для участия нужно больше 168 ч.";
+
+test.each([
+  ["kitchen_load", { workload_min_per_hour: 45, worked_seconds: 433200, participation_seconds: 433200 }, "Без места · 120 из 168 ч"],
+  ["quality", { worked_days: 11, confirmed_errors: 0, participation_seconds: 433200 }, "Без места · 120 из 168 ч"],
+  ["quality", { worked_days: 11, confirmed_errors: 2, participation_seconds: 433200 }, "Без места · 2 ошибки · 120 из 168 ч"],
+])("%s keeps people below the hours threshold in the list with their progress", (nomination, metrics, caption) => {
+  const leader = participant({ rank: 1 });
+  const row = participant({
+    employee_id: 8, employee_name: "Петров Пётр", rank: null, eligibility: "ineligible", reason: hoursReason, metrics,
+  });
+  const { showDetail } = showRating(nomination, [leader, row]);
+  expect(employeeButton(row)).toHaveTextContent(caption);
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  const table = within(screen.getByRole("table", { name: `Участники: ${points[0].name}` }));
+  expect(table.getByText(new RegExp(hoursReason))).toBeVisible();
+  expect(table.queryByRole("columnheader", { name: /с 01\.09/ }) !== null).toBe(nomination === "quality");
+  fireEvent.click(screen.getByRole("button", { name: "Пьедестал" }));
+  const card = showDetail({ ...row, metrics: { ...metrics, trainee_days: 3 } }, details({ summary: { ...row, metrics: { ...metrics, trainee_days: 3 } } }));
+  expect(card.getByRole("group", { name: "Дней стажёром, не учтены" })).toHaveTextContent("3");
+  expect(card.getByText(new RegExp(hoursReason))).toBeVisible();
+});
+
+test("the courier switch swaps places, admission and reasons without mixing the two ratings", () => {
+  const courier = (id, name, rank, byTime, metrics) => participant({
+    employee_id: id, employee_name: name, role: "Курьер", rank, eligibility: "eligible",
+    by_time: { eligibility: "eligible", reason: "", ...byTime },
+    metrics: { confirmed_errors: 0, waiting_remarks: 0, worked_days: 20, participation_seconds: 720000, ...metrics },
+  });
+  const rows = [
+    courier(1, "Быстрый Борис", 2, { rank: 1 }, { delivered_orders: 900, radius_avg_seconds: 1130.6, radius_orders: 420 }),
+    courier(2, "Частый Чеслав", 1, { rank: 2 }, { delivered_orders: 1900, radius_avg_seconds: 2046, radius_orders: 1175 }),
+    courier(3, "Новый Никита", 3, { rank: null, eligibility: "ineligible", reason: hoursReason },
+      { delivered_orders: 80, radius_avg_seconds: 600, radius_orders: 1, participation_seconds: 433200 }),
+  ];
+  const { contest, showDetail } = showRating("courier", rows, { point: { ranked_count: 3, by_time_ranked_count: 2 } });
+  const names = () => screen.getAllByRole("button", { name: /^Подробнее:/ }).map((item) => item.getAttribute("aria-label").match(/: (\S+)/)[1]);
+  expect(screen.getByRole("button", { name: "По доставкам", pressed: true })).toBeVisible();
+  // На пьедестале второе место стоит слева от первого.
+  expect(names()).toEqual(["Быстрый", "Частый", "Новый"]);
+  expect(employeeButton(rows[1])).toHaveTextContent("1 место");
+  expect(employeeButton(rows[2])).toHaveTextContent("3 место");
+  expect(employeeButton(rows[1])).toHaveTextContent("0 ошибок · в радиусе 34:06 мин");
+  expect(employeeButton(rows[2])).not.toHaveTextContent("из 168 ч");
+
+  fireEvent.click(screen.getByRole("button", { name: "По времени", pressed: false }));
+  expect(contest.changeSort).toHaveBeenCalledWith("rank", "asc");
+  expect(names()).toEqual(["Быстрый", "Частый", "Новый"]);
+  expect(employeeButton(rows[0])).toHaveTextContent("1 место");
+  expect(employeeButton(rows[0])).toHaveTextContent("18:51");
+  expect(employeeButton(rows[0])).toHaveTextContent("420 доставок в радиусе");
+  expect(employeeButton(rows[2])).toHaveTextContent("Без места · 120 из 168 ч");
+
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  const table = within(screen.getByRole("table", { name: `Участники: ${points[0].name}` }));
+  expect(table.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+    "Место", "Сотрудник", "Среднее время в радиусе", "Выполненные доставки", "Подтверждённые ошибки",
+    "Замечания об ожидании", "Отработано курьером с 01.09", "Допуск и причина",
+  ]);
+  expect(table.getByText("Доставок — 420")).toBeVisible();
+  expect(table.getByText(hoursReason)).toBeVisible();
+
+  const card = showDetail(rows[2], details({ summary: rows[2] }));
+  expect(card.getByRole("group", { name: "Место за весь период" })).toHaveTextContent("—");
+  expect(card.getByRole("group", { name: "Среднее время в радиусе" })).toHaveTextContent("10 мин");
+  expect(card.getByRole("group", { name: "Отработано курьером с 01.09" })).toHaveTextContent("120 ч 20 мин");
+  expect(card.getByText(hoursReason)).toBeVisible();
+});
+
+test("saved courier results without the time rating keep a single list", () => {
+  const row = participant({ rank: 1, role: "Курьер", metrics: { delivered_orders: 5, confirmed_errors: 0, waiting_remarks: 0 } });
+  showRating("courier", [row]);
+  expect(screen.queryByRole("group", { name: "Рейтинг курьеров" })).not.toBeInTheDocument();
+  expect(employeeButton(row)).toHaveTextContent("0 ошибок");
+});
+
 test("a draft nomination shows its own rules but keeps the applied metrics read-only in either view", () => {
   const row = participant({ rank: 1 });
   showRating("kitchen_load", [row], {

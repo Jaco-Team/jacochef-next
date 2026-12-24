@@ -13,6 +13,8 @@ import {
   formatContestWorkload,
   getContestMetrics,
   validateContestFilters,
+  contestHoursShortfall,
+  formatContestClock,
   sortContestRows,
 } from "@/components/bi/cafe_performance/contest/model";
 
@@ -280,6 +282,22 @@ test.each([
     2, 1, 4, 3,
   ]);
   expect(rows).toEqual(before);
+});
+
+test("CON-U15 the courier time order puts the shortest average first and missing values last", () => {
+  const row = (id, rank, radius) => ({ point_id: 1, employee_id: id, employee_name: `К${id}`, rank, metrics: { radius_avg_seconds: radius } });
+  const rows = [row(1, null, null), row(2, null, 900), row(3, null, 300), row(4, 1, 1200)];
+  expect(sortContestRows(rows, "rank", "asc", "courier_time").map((item) => item.employee_id)).toEqual([4, 3, 2, 1]);
+});
+
+test("CON-U16 the hours shortfall is read only from its own sentence and clock values never show 60 seconds", () => {
+  expect(contestHoursShortfall("Есть подтверждённые ошибки. Отработано 45 ч, для участия нужно больше 168 ч.")).toEqual({
+    text: "Отработано 45 ч, для участия нужно больше 168 ч.",
+    caption: "45 из 168 ч",
+  });
+  expect(contestHoursShortfall("Есть подтверждённые ошибки.")).toBeNull();
+  expect(contestHoursShortfall(null)).toBeNull();
+  expect([1130.6, 1199.7, 3725, 0, null, -1].map(formatContestClock)).toEqual(["18:51", "20:00", "62:05", "0:00", "—", "—"]);
 });
 
 test("CON-U14 kitchen sort preserves cafe groups, ranks, long durations and precision beyond displayed decimals", () => {

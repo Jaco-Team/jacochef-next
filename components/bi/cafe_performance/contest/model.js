@@ -11,11 +11,13 @@ export const CONTEST_METRICS = {
     { key: "worked_seconds", label: "Отработано поваром", format: "duration" },
     { key: "workload_min_per_hour", label: "Нагрузка, мин/ч", format: "number" },
     { key: "worked_days", label: "Отработано дней", format: "integer" },
+    { key: "participation_seconds", label: "Отработано поваром с 01.09", format: "duration", optional: true },
   ],
   quality: [
     { key: "confirmed_errors", label: "Подтверждённые ошибки", format: "integer" },
     { key: "confirmed_remarks", label: "Подтверждённые замечания", format: "integer" },
     { key: "worked_days", label: "Отработано дней", format: "integer" },
+    { key: "participation_seconds", label: "Отработано часов с 01.09", format: "duration", optional: true },
   ],
   manager_speed: [
     { key: "responsible_days", label: "Дней ответственным", format: "integer" },
@@ -27,6 +29,8 @@ export const CONTEST_METRICS = {
     { key: "delivered_orders", label: "Выполненные доставки", format: "integer" },
     { key: "confirmed_errors", label: "Подтверждённые ошибки", format: "integer" },
     { key: "waiting_remarks", label: "Замечания об ожидании", format: "integer" },
+    { key: "radius_avg_seconds", label: "Среднее время в радиусе", format: "duration", optional: true },
+    { key: "participation_seconds", label: "Отработано курьером с 01.09", format: "duration", optional: true },
   ],
 };
 
@@ -51,6 +55,7 @@ const NOMINATION_ORDER = {
   quality: [[metricValue("confirmed_errors"), 1], [metricValue("worked_days"), -1]],
   manager_speed: [[managerRatio, 1]],
   courier: [[metricValue("delivered_orders"), -1]],
+  courier_time: [[metricValue("radius_avg_seconds"), 1]],
 };
 
 export function sortContestRows(rows, field, direction, nomination = null) {
@@ -94,6 +99,46 @@ export function formatContestDuration(value) {
   if (hours > 0) return `${hours} ч ${minutes} мин${rest ? ` ${rest} сек` : ""}`;
   if (minutes > 0) return `${minutes} мин${rest ? ` ${rest} сек` : ""}`;
   return `${rest} сек`;
+}
+
+export function formatContestClock(value) {
+  if (!finiteNumber(value) || Number(value) < 0) return "—";
+  const seconds = Math.round(Number(value));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+export function contestHoursShortfall(reason) {
+  const match =
+    typeof reason === "string"
+      ? reason.match(/Отработано (\d+) ч(?: \d+ мин)?, для участия нужно больше (\d+) ч\./)
+      : null;
+  return match ? { text: match[0], caption: `${match[1]} из ${match[2]} ч` } : null;
+}
+
+// Рейтинг курьеров по времени приходит в by_time и на своей вкладке заменяет место, допуск и причину.
+const courierTimeRow = (row) => (row?.by_time ? { ...row, ...row.by_time } : row);
+
+export function courierTimeContest(contest) {
+  const { data, detail, sortBy, sortDir } = contest;
+  return {
+    ...contest,
+    data: {
+      ...data,
+      rows: sortContestRows(data.rows.map(courierTimeRow), sortBy, sortDir, "courier_time"),
+      meta: {
+        ...data.meta,
+        points: data.meta.points?.map((point) => ({
+          ...point,
+          ranked_count: point.by_time_ranked_count,
+        })),
+      },
+    },
+    detail: {
+      ...detail,
+      employee: courierTimeRow(detail?.employee),
+      data: detail?.data ? { ...detail.data, summary: courierTimeRow(detail.data.summary) } : detail?.data,
+    },
+  };
 }
 
 export function formatContestNumber(value, digits = 2) {

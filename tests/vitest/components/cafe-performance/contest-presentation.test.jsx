@@ -157,9 +157,9 @@ test("CON-P02 calculated time identifies the result rather than the older source
 });
 
 test.each([
-  ["kitchen_load", "Король кухни", "временем работы поваром", "Чем больше минут на час", "50% нагрузки каждого стажёра"],
-  ["quality", "Безупречность в работе", "отсутствие личных ошибок", "отработал больше дней", "замечания не учитываем"],
-  ["manager_speed", "Скорость и точность", "менеджеры", "меньше нарушений на день ответственности", "свыше 40 минут и выдаче позже назначенного времени"],
+  ["kitchen_load", "Король кухни", "отработал поваром больше 168 часов", "Чем больше минут на час", "50% нагрузки каждого стажёра"],
+  ["quality", "Безупречность в работе", "отработали в кафе больше 168 часов по графику", "отработал больше дней", "замечания не учитываем"],
+  ["manager_speed", "Скорость и точность", "Порога по часам нет", "меньше нарушений на день ответственности", "свыше 40 минут и выдаче позже назначенного времени"],
   ["courier", "Мастер логистики", "хотя бы одна выполненная доставка", "выполнил больше доставок", "отсутствие личных ошибок и замечаний о долгом ожидании"],
 ])("CON-R01 %s displays one set of requirements and ranking rules across cafes", (nomination, title, admission, ranking, condition) => {
   renderPresentation({
@@ -170,11 +170,22 @@ test.each([
   fireEvent.click(screen.getByRole("button", { name: "Условия" }));
   const section = screen.getByRole("region", { name: `Условия номинации «${title}»` });
   expect(screen.getAllByRole("region", { name: /^Условия номинации/ })).toHaveLength(1);
-  expect(section).toHaveTextContent("Условия по ТЗ");
+  expect(section).toHaveTextContent("Кто участвует");
+  expect(section).toHaveTextContent("Стажёры не участвуют");
   expect(section).toHaveTextContent(admission);
   expect(section).toHaveTextContent(ranking);
   expect(section).toHaveTextContent(condition);
   expect(section).toHaveTextContent("При равном результате место общее.");
+});
+
+test("CON-R04 courier conditions describe both ratings and limit only the time rating by hours", () => {
+  renderPresentation({
+    draft: { nomination: "courier", employee_id: null },
+    applied: { ...uiContest().applied, nomination: "courier" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Условия" }));
+  const section = screen.getByRole("region", { name: "Условия номинации «Мастер логистики»" });
+  expect(section).toHaveTextContent(/Вкладка «По доставкам».*Порога по часам нет.*Вкладка «По времени».*отработал курьером больше 168 часов.*меньше среднее время в радиусе/);
 });
 
 test("CON-R02 quality explains included remarks only for the corresponding calculation", () => {

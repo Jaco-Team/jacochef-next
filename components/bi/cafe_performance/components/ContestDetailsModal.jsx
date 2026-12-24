@@ -141,6 +141,9 @@ function ExcludedHourNote({ row }) {
   );
 }
 
+const RADIUS_TIME_HELP =
+  "От выдачи заказа до его закрытия. Берём только доставки, закрытые в радиусе адреса, как в модуле «Время доставок».";
+
 function KitchenDailyTotals({ days, onDay, selectedDay, cookRows }) {
   if (!days.length) {
     return (
@@ -1140,6 +1143,7 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
         </Table>
       </TableContainer>
     );
+  const showTime = rows.some((row) => row.delivery_seconds !== undefined);
   return (
     <TableContainer>
       <Table
@@ -1150,12 +1154,13 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
           minWidth: { xs: 0, sm: 450 },
           tableLayout: { xs: "fixed", sm: "auto" },
           "& th, & td": { px: { xs: 0.5, sm: 2 }, overflowWrap: "anywhere" },
-          "& th:first-of-type, & td:first-of-type": { width: "50%" },
+          "& th:first-of-type, & td:first-of-type": { width: showTime ? "36%" : "50%" },
         }}
       >
         <TableHead>
           <TableRow>
             <TableCell>Заказ</TableCell>
+            {showTime ? <TableCell>Время доставки</TableCell> : null}
             <TableCell>Метка выдачи</TableCell>
           </TableRow>
         </TableHead>
@@ -1170,6 +1175,14 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
                   courierEvidence={row}
                 />
               </TableCell>
+              {showTime ? (
+                <TableCell>
+                  {formatContestDuration(row.delivery_seconds)}
+                  <Typography component="div" variant="caption" color="text.secondary">
+                    {row.in_radius && row.delivery_seconds != null ? "в радиусе" : "не входит в среднее"}
+                  </Typography>
+                </TableCell>
+              ) : null}
               <TableCell>
                 {row.given_time_present === true
                   ? "Есть"
@@ -1328,14 +1341,17 @@ function kitchenWarningText(value) {
   );
 }
 
-function ParticipantTitle({ employeeName, pointId, contest, podium }) {
+function ParticipantTitle({ employeeName, pointId, contest, podium, byTime }) {
   const { applied, data, detail, loading, dirty, openDetails } = contest;
   const label = `Детализация: ${employeeName}`;
-  const name = CONTEST_NOMINATIONS.find((item) => item.id === applied.nomination)?.name;
+  const title = CONTEST_NOMINATIONS.find((item) => item.id === applied.nomination)?.name;
+  const name = title && byTime ? `${title} · по времени` : title;
   const participants = rowsOf(data?.rows).filter(
     (row) => row.employee_id != null && pointId != null && String(row.point_id) === String(pointId),
   );
-  const peers = podium ? sortContestRows(participants, "rank", "asc") : participants;
+  const peers = podium
+    ? sortContestRows(participants, "rank", "asc", byTime ? "courier_time" : applied.nomination)
+    : participants;
   const index = peers.findIndex(
     (row) => String(row.employee_id) === String(detail.employee?.employee_id),
   );
@@ -1424,14 +1440,18 @@ function ParticipantHeading({ summary, employeeName, status, calculatedPeriod })
   );
 }
 
+const traineeDays = (metrics) =>
+  metrics?.trainee_days > 0 ? [["Дней стажёром, не учтены", metrics.trainee_days]] : [];
+
 function SummaryMetrics({ items }) {
+  const columns = items.length > 5 ? Math.ceil(items.length / 2) : items.length;
   return (
     <Box
       sx={{
         display: "grid",
         gridTemplateColumns: {
           xs: "repeat(2, minmax(0, 1fr))",
-          sm: `repeat(${items.length}, minmax(0, 1fr))`,
+          sm: `repeat(${columns}, minmax(0, 1fr))`,
         },
         rowGap: CP_SPACE.compact,
         py: CP_SPACE.compact,
@@ -1450,7 +1470,7 @@ function SummaryMetrics({ items }) {
             px: CP_SPACE.compact,
             borderLeft: {
               xs: index % 2 ? `1px solid ${uiColors.border}` : "none",
-              sm: index ? `1px solid ${uiColors.border}` : "none",
+              sm: index % columns ? `1px solid ${uiColors.border}` : "none",
             },
             overflowWrap: "anywhere",
           }}
@@ -1504,6 +1524,11 @@ function KitchenSummary({ summary, details }) {
           ...(excludedSeconds(summary.metrics?.no_shift_cook_seconds)
             ? [["Нагрузка без смены, не учтена", summary.metrics.no_shift_cook_seconds, "duration"]]
             : []),
+          ...(summary.metrics?.participation_seconds !== undefined &&
+          summary.metrics.participation_seconds !== summary.metrics.worked_seconds
+            ? [["Отработано поваром с 01.09", summary.metrics.participation_seconds, "duration"]]
+            : []),
+          ...traineeDays(summary.metrics),
         ]}
       />
       {details.reason || details.issues.length || missingPlace ? (
@@ -1549,6 +1574,10 @@ function QualitySummary({ summary, details, warnings, remarksIncluded = true }) 
           ...(remarksIncluded
             ? [["Подтверждённые замечания", summary.metrics?.confirmed_remarks]]
             : []),
+          ...(summary.metrics?.participation_seconds !== undefined
+            ? [["Отработано часов с 01.09", summary.metrics.participation_seconds, "duration"]]
+            : []),
+          ...traineeDays(summary.metrics),
         ]}
       />
       {!reason && !issues.length ? (
@@ -1605,6 +1634,7 @@ function ManagerSummary({ summary, warnings, meta }) {
             "duration",
             managerAverageHelp(summary, meta),
           ],
+          ...traineeDays(summary.metrics),
         ]}
       />
       {summary.metrics?.no_kitchen_orders != null && (
@@ -1626,21 +1656,33 @@ function ManagerSummary({ summary, warnings, meta }) {
   );
 }
 
-function CourierSummary({ summary, warnings }) {
+function CourierSummary({ summary, warnings, byTime }) {
   const personal = employeePersonalDetails(summary, warnings, summary.point_id);
   const reason =
     summary.eligibility === "pending"
       ? courierPendingReason(summary, warnings, personal.issues)
       : courierReason(personal.reason, summary);
   const issues = courierPersonalIssues(personal.issues, summary, reason);
+  const radius =
+    summary.metrics?.radius_orders !== undefined
+      ? [
+          ["Среднее время в радиусе", summary.metrics.radius_avg_seconds, "duration", RADIUS_TIME_HELP],
+          ["Доставок в радиусе", summary.metrics.radius_orders],
+        ]
+      : [];
   return (
     <>
       <SummaryMetrics
         items={[
+          ...(byTime ? radius : []),
           ["Выполненные доставки", summary.metrics?.delivered_orders],
           ["Отработано дней", summary.metrics?.worked_days],
           ["Подтверждённые ошибки", summary.metrics?.confirmed_errors],
           ["Замечания об ожидании", summary.metrics?.waiting_remarks],
+          ...(byTime
+            ? [["Отработано курьером с 01.09", summary.metrics?.participation_seconds, "duration"]]
+            : radius),
+          ...traineeDays(summary.metrics),
         ]}
       />
       <Stack
@@ -1686,7 +1728,12 @@ function CourierSummary({ summary, warnings }) {
   );
 }
 
-export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrder, podium = false }) {
+export default function ContestDetailsModal({
+  contest,
+  onOrderOpen: openLiveOrder,
+  podium = false,
+  byTime = false,
+}) {
   const [section, setSection] = useState("days");
   const [matrixOpen, setMatrixOpen] = useState(false);
   const [archivedOrder, setArchivedOrder] = useState(null);
@@ -1940,6 +1987,7 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
           pointId={pointId}
           employeeName={employeeName}
           podium={podium}
+          byTime={byTime}
         />
       }
       maxWidth={podium ? "md" : "xl"}
@@ -2032,7 +2080,7 @@ export default function ContestDetailsModal({ contest, onOrderOpen: openLiveOrde
               meta={detailMeta}
             />
           ) : nomination === "courier" ? (
-            <CourierSummary summary={summary} warnings={warnings} />
+            <CourierSummary summary={summary} warnings={warnings} byTime={byTime} />
           ) : nomination === "kitchen_load" ? (
             <KitchenSummary summary={summary} details={kitchenDetails} />
           ) : nomination === "quality" ? (

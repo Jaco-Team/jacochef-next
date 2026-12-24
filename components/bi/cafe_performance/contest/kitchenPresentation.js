@@ -1,3 +1,5 @@
+import { contestHoursShortfall } from "./model";
+
 export const KITCHEN_METRIC_HELP = {
   cook_seconds:
     "Суммарное время за период. Повар — этап 1, этап 2, этап 3 для пиццы. Наставник — этап 1, этап 2, этап 3 для пиццы. Нагрузку по предзаказу учитываем на назначенную дату и час. Учитываем только операции во время работы поваром: нагрузка в часы другой роли и в дни без смены показана отдельно и в итог не входит. Если роль сменилась внутри часа, нагрузку часа делим пропорционально времени в каждой роли.",
@@ -99,6 +101,8 @@ export function kitchenCommonWarnings(warnings = []) {
 
 export function kitchenRowReason(row, personalIssues = []) {
   const current = typeof row.reason === "string" ? row.reason : "";
+  const shortfall = row.rank == null ? contestHoursShortfall(current) : null;
+  if (shortfall) return shortfall.text;
   const worked = row.metrics?.worked_seconds;
   const hasConfirmedTime =
     (typeof worked === "number" || (typeof worked === "string" && worked.trim() !== "")) &&

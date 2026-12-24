@@ -21,6 +21,7 @@ const columns = {
   quality: "Дни работы",
   manager_speed: "Нарушений в день",
   courier: "Доставки",
+  courier_time: "Среднее время в радиусе",
 };
 
 function Participant({ row, podium, score, onOpen, disabled }) {
@@ -82,12 +83,13 @@ function summaryFor(nomination, items) {
 }
 
 export default function ContestPodium({
-  nomination, rows, status, reasons, warnings, employeeIssues, onOpen, includeRemarks,
+  nomination, byTime = false, rows, status, reasons, warnings, employeeIssues, onOpen, includeRemarks,
   period, calculatedPeriod, calculatedAt, disabled, children,
 }) {
+  const rating = byTime ? "courier_time" : nomination;
   const winners = [];
   const rest = [];
-  for (const row of sortContestRows(rows, "rank", "asc", nomination)) {
+  for (const row of sortContestRows(rows, "rank", "asc", rating)) {
     if (positiveId(row.rank) && Number(row.rank) <= 3) winners.push(row);
     else rest.push(row);
   }
@@ -98,7 +100,7 @@ export default function ContestPodium({
       key={`${row.point_id}-${row.employee_id}`}
       row={row}
       podium={podium}
-      score={displayScore(nomination, row, {
+      score={displayScore(rating, row, {
         issues: employeeIssues.get(String(row.employee_id)),
         warnings,
         includeRemarks,
@@ -149,7 +151,7 @@ export default function ContestPodium({
         >
           <div className={styles.listHeading}>
             <h3>{cards.length ? "Остальные участники" : "Участники"}</h3>
-            <span>{columns[nomination]}</span>
+            <span>{columns[rating]}</span>
           </div>
           {rest.map((row) => renderParticipant(row, false))}
         </div>

@@ -3,6 +3,8 @@ import { managerReason } from "./managerPresentation";
 import { qualityReason } from "./qualityPresentation";
 import { kitchenRowReason } from "./kitchenPresentation";
 import {
+  contestHoursShortfall,
+  formatContestClock,
   formatContestDuration,
   formatContestNumber,
   formatContestWorkload,
@@ -46,6 +48,8 @@ function withoutPlace(nomination, row, issues, warnings, includeRemarks) {
 
 export function displayScore(nomination, row, { issues = [], warnings, includeRemarks }) {
   const metrics = row.metrics || {};
+  const ranked = positiveId(row.rank);
+  const shortfall = ranked ? null : contestHoursShortfall(row.reason)?.caption;
   if (nomination === "kitchen_load") {
     const reason = kitchenRowReason(row, issues);
     const time = formatContestDuration(metrics.worked_seconds).replace(/ ч 0 мин$/, " ч");
@@ -53,13 +57,12 @@ export function displayScore(nomination, row, { issues = [], warnings, includeRe
     return {
       value: formatContestWorkload(metrics.workload_min_per_hour),
       unit: "мин/ч",
-      caption: reason !== "—" ? reason : [
+      caption: shortfall || (reason !== "—" ? reason : [
         time !== "—" ? time : "Часы не подтверждены",
         days != null ? `${formatContestNumber(days, 0)} ${unit(days, "день", "дня", "дней")}` : null,
-      ].filter(Boolean).join(" · "),
+      ].filter(Boolean).join(" · ")),
     };
   }
-  const ranked = positiveId(row.rank);
   if (nomination === "manager_speed") {
     const days = metrics.responsible_days;
     const count = metrics.orders_over_40;
@@ -75,7 +78,15 @@ export function displayScore(nomination, row, { issues = [], warnings, includeRe
     };
   }
 
-  const courier = nomination === "courier";
+  const byTime = nomination === "courier_time";
+  const courier = byTime || nomination === "courier";
+  const radius = metrics.radius_orders;
+  if (byTime && ranked)
+    return {
+      value: formatContestClock(metrics.radius_avg_seconds),
+      unit: "мин",
+      caption: `${formatContestNumber(radius, 0)} ${unit(radius, "доставка", "доставки", "доставок")} в радиусе`,
+    };
   const result = courier ? metrics.delivered_orders : metrics.worked_days;
   const errors = metrics.confirmed_errors;
   const remarks = courier ? metrics.waiting_remarks : includeRemarks ? metrics.confirmed_remarks : null;
@@ -84,13 +95,16 @@ export function displayScore(nomination, row, { issues = [], warnings, includeRe
     facts.push(`${formatContestNumber(errors, 0)} ${unit(errors, "ошибка", "ошибки", "ошибок")}`);
   if (remarks > 0)
     facts.push(`${formatContestNumber(remarks, 0)} ${unit(remarks, "замечание", "замечания", "замечаний")}${courier ? " об ожидании" : ""}`);
+  if (shortfall) facts.push(shortfall);
+  if (!byTime && ranked && facts.length && radius > 0)
+    facts.push(`в радиусе ${formatContestClock(metrics.radius_avg_seconds)} мин`);
   return {
-    value: formatContestNumber(result, 0),
-    unit: courier ? unit(result, "доставка", "доставки", "доставок") : unit(result, "день", "дня", "дней"),
+    value: byTime ? formatContestClock(metrics.radius_avg_seconds) : formatContestNumber(result, 0),
+    unit: byTime ? "мин" : courier ? unit(result, "доставка", "доставки", "доставок") : unit(result, "день", "дня", "дней"),
     caption: facts.length
       ? facts.join(" · ")
       : ranked
         ? "Ошибки требуют проверки"
-        : withoutPlace(nomination, row, issues, warnings, includeRemarks),
+        : withoutPlace(courier ? "courier" : nomination, row, issues, warnings, includeRemarks),
   };
 }

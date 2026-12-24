@@ -55,6 +55,32 @@ const compactButton = {
   "@media (pointer: coarse)": { minHeight: 44 },
 };
 
+export function ContestSwitcher({ label, options, value, onChange }) {
+  return (
+    <div role="group" aria-label={label} className={styles.switcher}>
+      {options.map((option) => (
+        <JacoButton
+          key={option.label}
+          aria-label={option.label}
+          variant="text"
+          tone="secondary"
+          compact
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+          sx={{
+            ...compactButton,
+            minHeight: 32,
+            "&[aria-pressed=false]": { bgcolor: "transparent" },
+            "&[aria-pressed=true]": { color: "primary.main", boxShadow: "0 1px 5px #0001" },
+          }}
+        >
+          {option.label}
+        </JacoButton>
+      ))}
+    </div>
+  );
+}
+
 export default function ContestToolbar({
   podium, onViewChange, nomination, qualityRemarksIncluded, period, point, calculatedAt,
 }) {
@@ -88,27 +114,15 @@ export default function ContestToolbar({
       >
         Условия
       </JacoButton>
-      <div role="group" aria-label="Вид рейтинга" className={styles.switcher}>
-        {["Пьедестал", "Таблица"].map((label, index) => (
-          <JacoButton
-            key={label}
-            aria-label={label}
-            variant="text"
-            tone="secondary"
-            compact
-            aria-pressed={podium === (index === 0)}
-            onClick={() => onViewChange(index === 0)}
-            sx={{
-              ...compactButton,
-              minHeight: 32,
-              "&[aria-pressed=false]": { bgcolor: "transparent" },
-              "&[aria-pressed=true]": { color: "primary.main", boxShadow: "0 1px 5px #0001" },
-            }}
-          >
-            {label}
-          </JacoButton>
-        ))}
-      </div>
+      <ContestSwitcher
+        label="Вид рейтинга"
+        options={[
+          { value: true, label: "Пьедестал" },
+          { value: false, label: "Таблица" },
+        ]}
+        value={podium}
+        onChange={onViewChange}
+      />
       {dialog ? (
         <JacoModal
           open
