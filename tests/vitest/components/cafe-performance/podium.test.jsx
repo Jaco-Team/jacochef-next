@@ -143,29 +143,38 @@ test.each([
   expect(card.getByText(new RegExp(hoursReason))).toBeVisible();
 });
 
-test("the courier switch swaps places, admission and reasons without mixing the two ratings", () => {
-  const courier = (id, name, rank, byTime, metrics) => participant({
+test("the courier switch swaps places, admission and reasons without mixing the three ratings", () => {
+  const courier = (id, name, rank, average, byTime, metrics) => participant({
     employee_id: id, employee_name: name, role: "Курьер", rank, eligibility: "eligible",
+    by_avg_time: { eligibility: "eligible", reason: "", ...average },
     by_time: { eligibility: "eligible", reason: "", ...byTime },
     metrics: { confirmed_errors: 0, waiting_remarks: 0, worked_days: 20, participation_seconds: 720000, ...metrics },
   });
   const rows = [
-    courier(1, "Быстрый Борис", 2, { rank: 1 }, { delivered_orders: 900, radius_avg_seconds: 1130.6, radius_orders: 420 }),
-    courier(2, "Частый Чеслав", 1, { rank: 2 }, { delivered_orders: 1900, radius_avg_seconds: 2046, radius_orders: 1175 }),
+    courier(1, "Быстрый Борис", 2, { rank: 2 }, { rank: 1 }, { delivered_orders: 900, delivery_avg_seconds: 2300, timed_orders: 899, radius_avg_seconds: 1130.6, radius_orders: 420 }),
+    courier(2, "Частый Чеслав", 1, { rank: 1 }, { rank: 2 }, { delivered_orders: 1900, delivery_avg_seconds: 2210, timed_orders: 1900, radius_avg_seconds: 2046, radius_orders: 1175 }),
     courier(3, "Новый Никита", 3, { rank: null, eligibility: "ineligible", reason: hoursReason },
-      { delivered_orders: 80, radius_avg_seconds: 600, radius_orders: 1, participation_seconds: 433200 }),
+      { rank: null, eligibility: "ineligible", reason: hoursReason },
+      { delivered_orders: 80, delivery_avg_seconds: 700, timed_orders: 80, radius_avg_seconds: 600, radius_orders: 1, participation_seconds: 433200 }),
   ];
-  const { contest, showDetail } = showRating("courier", rows, { point: { ranked_count: 3, by_time_ranked_count: 2 } });
+  const { contest, showDetail } = showRating("courier", rows, { point: { ranked_count: 3, by_avg_time_ranked_count: 2, by_time_ranked_count: 2 } });
   const names = () => screen.getAllByRole("button", { name: /^Подробнее:/ }).map((item) => item.getAttribute("aria-label").match(/: (\S+)/)[1]);
   expect(screen.getByRole("button", { name: "По доставкам", pressed: true })).toBeVisible();
   // На пьедестале второе место стоит слева от первого.
   expect(names()).toEqual(["Быстрый", "Частый", "Новый"]);
   expect(employeeButton(rows[1])).toHaveTextContent("1 место");
   expect(employeeButton(rows[2])).toHaveTextContent("3 место");
-  expect(employeeButton(rows[1])).toHaveTextContent("0 ошибок · в радиусе 34:06 мин");
+  expect(employeeButton(rows[1])).toHaveTextContent("0 ошибок · в среднем 36:50 мин");
   expect(employeeButton(rows[2])).not.toHaveTextContent("из 168 ч");
 
-  fireEvent.click(screen.getByRole("button", { name: "По времени", pressed: false }));
+  fireEvent.click(screen.getByRole("button", { name: "Среднее время", pressed: false }));
+  expect(employeeButton(rows[1])).toHaveTextContent("1 место");
+  expect(employeeButton(rows[1])).toHaveTextContent("36:50");
+  expect(employeeButton(rows[1])).toHaveTextContent("1 900 доставок");
+  expect(employeeButton(rows[1])).not.toHaveTextContent("в радиусе");
+  expect(employeeButton(rows[2])).toHaveTextContent("Без места · 120 из 168 ч");
+
+  fireEvent.click(screen.getByRole("button", { name: "Среднее время в радиусе", pressed: false }));
   expect(contest.changeSort).toHaveBeenCalledWith("rank", "asc");
   expect(names()).toEqual(["Быстрый", "Частый", "Новый"]);
   expect(employeeButton(rows[0])).toHaveTextContent("1 место");
@@ -182,11 +191,25 @@ test("the courier switch swaps places, admission and reasons without mixing the 
   expect(table.getByText("Доставок — 420")).toBeVisible();
   expect(table.getByText(hoursReason)).toBeVisible();
 
+  fireEvent.click(screen.getByRole("button", { name: "Среднее время" }));
+  expect(table.getByRole("columnheader", { name: "Среднее время" })).toBeVisible();
+  expect(table.queryByRole("columnheader", { name: "Среднее время в радиусе" })).not.toBeInTheDocument();
+  expect(table.getByText("Доставок — 899")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Среднее время в радиусе" }));
+
   const card = showDetail(rows[2], details({ summary: rows[2] }));
   expect(card.getByRole("group", { name: "Место за весь период" })).toHaveTextContent("—");
   expect(card.getByRole("group", { name: "Среднее время в радиусе" })).toHaveTextContent("10 мин");
   expect(card.getByRole("group", { name: "Отработано курьером с 01.09" })).toHaveTextContent("120 ч 20 мин");
   expect(card.getByText(hoursReason)).toBeVisible();
+});
+
+test("the courier switch offers only the ratings present in the data", () => {
+  const row = participant({ rank: 1, role: "Курьер", by_time: { rank: 1, eligibility: "eligible", reason: "" },
+    metrics: { delivered_orders: 5, confirmed_errors: 0, waiting_remarks: 0, radius_avg_seconds: 600, radius_orders: 2 } });
+  showRating("courier", [row]);
+  const switcher = within(screen.getByRole("group", { name: "Рейтинг курьеров" }));
+  expect(switcher.getAllByRole("button").map((item) => item.textContent)).toEqual(["По доставкам", "Среднее время в радиусе"]);
 });
 
 test("saved courier results without the time rating keep a single list", () => {

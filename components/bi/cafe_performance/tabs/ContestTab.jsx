@@ -27,6 +27,7 @@ import {
   contestCalculatedPeriod,
   contestEmployeeName,
   contestHoursShortfall,
+  COURIER_TIME_RATINGS,
   courierTimeContest,
   formatContestDuration,
   formatContestNumber,
@@ -168,14 +169,16 @@ function hasNoAdmittedParticipants(point, rows, contest) {
   );
 }
 
+const ordersOf = Object.fromEntries(COURIER_TIME_RATINGS.map(({ average, orders }) => [average, orders]));
+
 export default function ContestTab({ contest: source, onOrderOpen }) {
-  const [courierByTime, setCourierByTime] = useState(false);
-  const hasTimeRating =
-    source?.applied?.nomination === "courier" &&
-    Array.isArray(source.data?.rows) &&
-    source.data.rows.some((row) => row.by_time);
-  const byTime = hasTimeRating && courierByTime;
-  const contest = byTime ? courierTimeContest(source) : source;
+  const [courierRating, setCourierRating] = useState(null);
+  const timeRatings =
+    source?.applied?.nomination === "courier" && Array.isArray(source.data?.rows)
+      ? COURIER_TIME_RATINGS.filter(({ id }) => source.data.rows.some((row) => row[id]))
+      : [];
+  const timeRating = timeRatings.find(({ id }) => id === courierRating) ?? null;
+  const contest = timeRating ? courierTimeContest(source, timeRating) : source;
   const retainedEmployee = useRef(null);
   const [activePointId, setActivePointId] = useState(null);
   const [podium, setPodium] = useState(true);
@@ -244,10 +247,11 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
     // С начала конкурса эта колонка повторяет «Отработано поваром».
     if (key === "participation_seconds" && nomination === "kitchen_load" && applied?.date_start === CONTEST_PERIOD.date_start)
       return false;
-    if (key === "participation_seconds" && nomination === "courier" && !byTime) return false;
+    if (key === "participation_seconds" && nomination === "courier" && !timeRating) return false;
+    if (timeRating && COURIER_TIME_RATINGS.some(({ id, average }) => average === key && id !== timeRating.id)) return false;
     return !optional || rows.some((row) => row.metrics?.[key] !== undefined);
   });
-  if (byTime) metrics.sort((a, b) => (b.key === "radius_avg_seconds") - (a.key === "radius_avg_seconds"));
+  if (timeRating) metrics.sort((a, b) => (b.key === timeRating.average) - (a.key === timeRating.average));
   const displayMeta =
     nomination === "quality" && data?.meta
       ? { ...data.meta, warnings: qualityHumanWarnings(data.meta.warnings) }
@@ -488,18 +492,18 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
       ) : null}
       {showingResult ? (
         <>
-          {hasTimeRating ? (
+          {timeRatings.length ? (
             <Box sx={{ display: "flex" }}>
               <ContestSwitcher
                 label="Рейтинг курьеров"
                 options={[
-                  { value: false, label: "По доставкам" },
-                  { value: true, label: "По времени" },
+                  { value: null, label: "По доставкам" },
+                  ...timeRatings.map(({ id, label }) => ({ value: id, label })),
                 ]}
-                value={byTime}
+                value={timeRating?.id ?? null}
                 onChange={(value) => {
-                  if (value === byTime) return;
-                  setCourierByTime(value);
+                  if (value === (timeRating?.id ?? null)) return;
+                  setCourierRating(value);
                   contest.changeSort("rank", "asc");
                 }}
               />
@@ -603,7 +607,7 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
                   <ContestPodium
                     key={nomination}
                     nomination={nomination}
-                    byTime={byTime}
+                    timeRating={timeRating}
                     rows={pointRows}
                     status={status}
                     reasons={reasons}
@@ -825,9 +829,9 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
                                         format={metric.format}
                                         metricKey={metric.key}
                                       />
-                                      {metric.key === "radius_avg_seconds" && row.metrics?.radius_orders > 0 && (
+                                      {row.metrics?.[ordersOf[metric.key]] > 0 && (
                                         <Typography component="div" color="text.secondary" variant="caption">
-                                          Доставок — {formatContestNumber(row.metrics.radius_orders, 0)}
+                                          Доставок — {formatContestNumber(row.metrics[ordersOf[metric.key]], 0)}
                                         </Typography>
                                       )}
                                       {metric.key === "measured_orders" && row.metrics?.no_kitchen_orders > 0 && (
@@ -1027,7 +1031,7 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
       {detail.open ? (
         <ContestDetailsModal
           podium={podium}
-          byTime={byTime}
+          timeRating={timeRating}
           contest={contest}
           onOrderOpen={onOrderOpen}
         />

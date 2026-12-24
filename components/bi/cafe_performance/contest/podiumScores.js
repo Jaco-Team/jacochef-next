@@ -4,6 +4,7 @@ import { qualityReason } from "./qualityPresentation";
 import { kitchenRowReason } from "./kitchenPresentation";
 import {
   contestHoursShortfall,
+  COURIER_TIME_RATINGS,
   formatContestClock,
   formatContestDuration,
   formatContestNumber,
@@ -78,15 +79,16 @@ export function displayScore(nomination, row, { issues = [], warnings, includeRe
     };
   }
 
-  const byTime = nomination === "courier_time";
-  const courier = byTime || nomination === "courier";
-  const radius = metrics.radius_orders;
-  if (byTime && ranked)
+  const timeRating = COURIER_TIME_RATINGS.find((item) => item.id === nomination);
+  const courier = Boolean(timeRating) || nomination === "courier";
+  if (timeRating && ranked) {
+    const orders = metrics[timeRating.orders];
     return {
-      value: formatContestClock(metrics.radius_avg_seconds),
+      value: formatContestClock(metrics[timeRating.average]),
       unit: "мин",
-      caption: `${formatContestNumber(radius, 0)} ${unit(radius, "доставка", "доставки", "доставок")} в радиусе`,
+      caption: `${formatContestNumber(orders, 0)} ${unit(orders, "доставка", "доставки", "доставок")}${timeRating.id === "by_time" ? " в радиусе" : ""}`,
     };
+  }
   const result = courier ? metrics.delivered_orders : metrics.worked_days;
   const errors = metrics.confirmed_errors;
   const remarks = courier ? metrics.waiting_remarks : includeRemarks ? metrics.confirmed_remarks : null;
@@ -96,11 +98,11 @@ export function displayScore(nomination, row, { issues = [], warnings, includeRe
   if (remarks > 0)
     facts.push(`${formatContestNumber(remarks, 0)} ${unit(remarks, "замечание", "замечания", "замечаний")}${courier ? " об ожидании" : ""}`);
   if (shortfall) facts.push(shortfall);
-  if (!byTime && ranked && facts.length && radius > 0)
-    facts.push(`в радиусе ${formatContestClock(metrics.radius_avg_seconds)} мин`);
+  if (nomination === "courier" && ranked && facts.length && metrics.timed_orders > 0)
+    facts.push(`в среднем ${formatContestClock(metrics.delivery_avg_seconds)} мин`);
   return {
-    value: byTime ? formatContestClock(metrics.radius_avg_seconds) : formatContestNumber(result, 0),
-    unit: byTime ? "мин" : courier ? unit(result, "доставка", "доставки", "доставок") : unit(result, "день", "дня", "дней"),
+    value: timeRating ? formatContestClock(metrics[timeRating.average]) : formatContestNumber(result, 0),
+    unit: timeRating ? "мин" : courier ? unit(result, "доставка", "доставки", "доставок") : unit(result, "день", "дня", "дней"),
     caption: facts.length
       ? facts.join(" · ")
       : ranked

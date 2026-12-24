@@ -576,7 +576,9 @@
     width: 100%;
   }
   .switcher button {
-    flex: 1;
+    flex: 1 1 auto;
+    white-space: normal;
+    line-height: 1.25;
   }
   .tools button {
     padding-inline: 7px;

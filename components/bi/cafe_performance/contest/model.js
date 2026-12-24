@@ -29,10 +29,17 @@ export const CONTEST_METRICS = {
     { key: "delivered_orders", label: "Выполненные доставки", format: "integer" },
     { key: "confirmed_errors", label: "Подтверждённые ошибки", format: "integer" },
     { key: "waiting_remarks", label: "Замечания об ожидании", format: "integer" },
+    { key: "delivery_avg_seconds", label: "Среднее время", format: "duration", optional: true },
     { key: "radius_avg_seconds", label: "Среднее время в радиусе", format: "duration", optional: true },
     { key: "participation_seconds", label: "Отработано курьером с 01.09", format: "duration", optional: true },
   ],
 };
+
+// Рейтинги курьеров по времени: id — поле строки с местом, допуском и причиной.
+export const COURIER_TIME_RATINGS = [
+  { id: "by_avg_time", label: "Среднее время", average: "delivery_avg_seconds", orders: "timed_orders" },
+  { id: "by_time", label: "Среднее время в радиусе", average: "radius_avg_seconds", orders: "radius_orders" },
+];
 
 export const getContestMetrics = (nomination) => CONTEST_METRICS[nomination] || [];
 
@@ -55,7 +62,8 @@ const NOMINATION_ORDER = {
   quality: [[metricValue("confirmed_errors"), 1], [metricValue("worked_days"), -1]],
   manager_speed: [[managerRatio, 1]],
   courier: [[metricValue("delivered_orders"), -1]],
-  courier_time: [[metricValue("radius_avg_seconds"), 1]],
+  by_avg_time: [[metricValue("delivery_avg_seconds"), 1]],
+  by_time: [[metricValue("radius_avg_seconds"), 1]],
 };
 
 export function sortContestRows(rows, field, direction, nomination = null) {
@@ -115,28 +123,28 @@ export function contestHoursShortfall(reason) {
   return match ? { text: match[0], caption: `${match[1]} из ${match[2]} ч` } : null;
 }
 
-// Рейтинг курьеров по времени приходит в by_time и на своей вкладке заменяет место, допуск и причину.
-const courierTimeRow = (row) => (row?.by_time ? { ...row, ...row.by_time } : row);
+// На своей вкладке рейтинг по времени заменяет в строке место, допуск и причину.
+const courierTimeRow = (row, id) => (row?.[id] ? { ...row, ...row[id] } : row);
 
-export function courierTimeContest(contest) {
+export function courierTimeContest(contest, { id }) {
   const { data, detail, sortBy, sortDir } = contest;
   return {
     ...contest,
     data: {
       ...data,
-      rows: sortContestRows(data.rows.map(courierTimeRow), sortBy, sortDir, "courier_time"),
+      rows: sortContestRows(data.rows.map((row) => courierTimeRow(row, id)), sortBy, sortDir, id),
       meta: {
         ...data.meta,
         points: data.meta.points?.map((point) => ({
           ...point,
-          ranked_count: point.by_time_ranked_count,
+          ranked_count: point[`${id}_ranked_count`],
         })),
       },
     },
     detail: {
       ...detail,
-      employee: courierTimeRow(detail?.employee),
-      data: detail?.data ? { ...detail.data, summary: courierTimeRow(detail.data.summary) } : detail?.data,
+      employee: courierTimeRow(detail?.employee, id),
+      data: detail?.data ? { ...detail.data, summary: courierTimeRow(detail.data.summary, id) } : detail?.data,
     },
   };
 }

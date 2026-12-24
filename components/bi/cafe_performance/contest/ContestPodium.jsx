@@ -12,7 +12,7 @@ import {
   contestUpdatedAt,
 } from "./ContestMeta";
 import ContestMedal from "./ContestMedal";
-import { contestEmployeeName, positiveId, sortContestRows } from "./model";
+import { contestEmployeeName, COURIER_TIME_RATINGS, positiveId, sortContestRows } from "./model";
 import { displayScore } from "./podiumScores";
 import styles from "./ContestPodium.module.css";
 
@@ -21,7 +21,7 @@ const columns = {
   quality: "Дни работы",
   manager_speed: "Нарушений в день",
   courier: "Доставки",
-  courier_time: "Среднее время в радиусе",
+  ...Object.fromEntries(COURIER_TIME_RATINGS.map(({ id, label }) => [id, label])),
 };
 
 function Participant({ row, podium, score, onOpen, disabled }) {
@@ -83,10 +83,10 @@ function summaryFor(nomination, items) {
 }
 
 export default function ContestPodium({
-  nomination, byTime = false, rows, status, reasons, warnings, employeeIssues, onOpen, includeRemarks,
+  nomination, timeRating, rows, status, reasons, warnings, employeeIssues, onOpen, includeRemarks,
   period, calculatedPeriod, calculatedAt, disabled, children,
 }) {
-  const rating = byTime ? "courier_time" : nomination;
+  const rating = timeRating?.id ?? nomination;
   const winners = [];
   const rest = [];
   for (const row of sortContestRows(rows, "rank", "asc", rating)) {

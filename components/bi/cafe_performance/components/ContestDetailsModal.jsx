@@ -34,6 +34,7 @@ import ManagerOrderEvidence from "./ManagerOrderEvidence";
 import MetricLabel from "./MetricLabel";
 import {
   CONTEST_NOMINATIONS,
+  COURIER_TIME_RATINGS,
   contestCalculatedPeriod,
   contestEmployeeName,
   formatContestDate,
@@ -141,8 +142,16 @@ function ExcludedHourNote({ row }) {
   );
 }
 
-const RADIUS_TIME_HELP =
-  "От выдачи заказа до его закрытия. Берём только доставки, закрытые в радиусе адреса, как в модуле «Время доставок».";
+const COURIER_TIME_TILES = {
+  by_avg_time: {
+    orders: "Доставок с измеренным временем",
+    help: "От выдачи заказа до его закрытия. Берём все доставки, где время измерено.",
+  },
+  by_time: {
+    orders: "Доставок в радиусе",
+    help: "От выдачи заказа до его закрытия. Берём только доставки, закрытые в радиусе адреса, как в модуле «Время доставок».",
+  },
+};
 
 function KitchenDailyTotals({ days, onDay, selectedDay, cookRows }) {
   if (!days.length) {
@@ -920,7 +929,7 @@ function CookDuration({ value, responsive = false }) {
   );
 }
 
-function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
+function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay, timeRating }) {
   if (!rows.length)
     return (
       <Typography color="text.secondary">
@@ -1179,7 +1188,9 @@ function BasisRows({ rows, nomination, pointId, onOrderOpen, selectedDay }) {
                 <TableCell>
                   {formatContestDuration(row.delivery_seconds)}
                   <Typography component="div" variant="caption" color="text.secondary">
-                    {row.in_radius && row.delivery_seconds != null ? "в радиусе" : "не входит в среднее"}
+                    {row.delivery_seconds == null || (timeRating?.id === "by_time" ? !row.in_radius : row.delivery_seconds < 0)
+                      ? "не входит в среднее"
+                      : row.in_radius ? "в радиусе" : null}
                   </Typography>
                 </TableCell>
               ) : null}
@@ -1341,16 +1352,16 @@ function kitchenWarningText(value) {
   );
 }
 
-function ParticipantTitle({ employeeName, pointId, contest, podium, byTime }) {
+function ParticipantTitle({ employeeName, pointId, contest, podium, timeRating }) {
   const { applied, data, detail, loading, dirty, openDetails } = contest;
   const label = `Детализация: ${employeeName}`;
   const title = CONTEST_NOMINATIONS.find((item) => item.id === applied.nomination)?.name;
-  const name = title && byTime ? `${title} · по времени` : title;
+  const name = title && timeRating ? `${title} · ${timeRating.label.toLowerCase()}` : title;
   const participants = rowsOf(data?.rows).filter(
     (row) => row.employee_id != null && pointId != null && String(row.point_id) === String(pointId),
   );
   const peers = podium
-    ? sortContestRows(participants, "rank", "asc", byTime ? "courier_time" : applied.nomination)
+    ? sortContestRows(participants, "rank", "asc", timeRating?.id ?? applied.nomination)
     : participants;
   const index = peers.findIndex(
     (row) => String(row.employee_id) === String(detail.employee?.employee_id),
@@ -1656,32 +1667,31 @@ function ManagerSummary({ summary, warnings, meta }) {
   );
 }
 
-function CourierSummary({ summary, warnings, byTime }) {
+function CourierSummary({ summary, warnings, timeRating }) {
   const personal = employeePersonalDetails(summary, warnings, summary.point_id);
   const reason =
     summary.eligibility === "pending"
       ? courierPendingReason(summary, warnings, personal.issues)
       : courierReason(personal.reason, summary);
   const issues = courierPersonalIssues(personal.issues, summary, reason);
-  const radius =
-    summary.metrics?.radius_orders !== undefined
-      ? [
-          ["Среднее время в радиусе", summary.metrics.radius_avg_seconds, "duration", RADIUS_TIME_HELP],
-          ["Доставок в радиусе", summary.metrics.radius_orders],
-        ]
-      : [];
+  const times = (timeRating ? [timeRating] : COURIER_TIME_RATINGS)
+    .filter(({ orders }) => summary.metrics?.[orders] !== undefined)
+    .flatMap(({ id, label, average, orders }) => [
+      [label, summary.metrics[average], "duration", COURIER_TIME_TILES[id].help],
+      [COURIER_TIME_TILES[id].orders, summary.metrics[orders]],
+    ]);
   return (
     <>
       <SummaryMetrics
         items={[
-          ...(byTime ? radius : []),
+          ...(timeRating ? times : []),
           ["Выполненные доставки", summary.metrics?.delivered_orders],
           ["Отработано дней", summary.metrics?.worked_days],
           ["Подтверждённые ошибки", summary.metrics?.confirmed_errors],
           ["Замечания об ожидании", summary.metrics?.waiting_remarks],
-          ...(byTime
+          ...(timeRating
             ? [["Отработано курьером с 01.09", summary.metrics?.participation_seconds, "duration"]]
-            : radius),
+            : times),
           ...traineeDays(summary.metrics),
         ]}
       />
@@ -1732,7 +1742,7 @@ export default function ContestDetailsModal({
   contest,
   onOrderOpen: openLiveOrder,
   podium = false,
-  byTime = false,
+  timeRating,
 }) {
   const [section, setSection] = useState("days");
   const [matrixOpen, setMatrixOpen] = useState(false);
@@ -1987,7 +1997,7 @@ export default function ContestDetailsModal({
           pointId={pointId}
           employeeName={employeeName}
           podium={podium}
-          byTime={byTime}
+          timeRating={timeRating}
         />
       }
       maxWidth={podium ? "md" : "xl"}
@@ -2080,7 +2090,7 @@ export default function ContestDetailsModal({
               meta={detailMeta}
             />
           ) : nomination === "courier" ? (
-            <CourierSummary summary={summary} warnings={warnings} byTime={byTime} />
+            <CourierSummary summary={summary} warnings={warnings} timeRating={timeRating} />
           ) : nomination === "kitchen_load" ? (
             <KitchenSummary summary={summary} details={kitchenDetails} />
           ) : nomination === "quality" ? (
@@ -2372,6 +2382,7 @@ export default function ContestDetailsModal({
                     </Typography>
                     <BasisRows
                       rows={rows}
+                      timeRating={timeRating}
                       nomination={nomination}
                       pointId={pointId}
                       onOrderOpen={onOrderOpen}
@@ -2654,6 +2665,7 @@ export default function ContestDetailsModal({
                 ) : null}
                 <BasisRows
                   rows={rows}
+                  timeRating={timeRating}
                   nomination={nomination}
                   pointId={pointId}
                   onOrderOpen={onOrderOpen}

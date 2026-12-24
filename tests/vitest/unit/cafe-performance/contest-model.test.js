@@ -2,6 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 beforeEach(() => vi.setSystemTime(new Date("2026-12-07T10:00:00+04:00")));
 import {
+  COURIER_TIME_RATINGS,
   CONTEST_NOMINATIONS,
   buildContestDetailsPayload,
   buildContestParticipants,
@@ -284,10 +285,10 @@ test.each([
   expect(rows).toEqual(before);
 });
 
-test("CON-U15 the courier time order puts the shortest average first and missing values last", () => {
-  const row = (id, rank, radius) => ({ point_id: 1, employee_id: id, employee_name: `К${id}`, rank, metrics: { radius_avg_seconds: radius } });
+test.each(COURIER_TIME_RATINGS)("CON-U15 $id puts the shortest average first and missing values last", ({ id, average }) => {
+  const row = (id, rank, seconds) => ({ point_id: 1, employee_id: id, employee_name: `К${id}`, rank, metrics: { [average]: seconds } });
   const rows = [row(1, null, null), row(2, null, 900), row(3, null, 300), row(4, 1, 1200)];
-  expect(sortContestRows(rows, "rank", "asc", "courier_time").map((item) => item.employee_id)).toEqual([4, 3, 2, 1]);
+  expect(sortContestRows(rows, "rank", "asc", id).map((item) => item.employee_id)).toEqual([4, 3, 2, 1]);
 });
 
 test("CON-U16 the hours shortfall is read only from its own sentence and clock values never show 60 seconds", () => {
