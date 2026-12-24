@@ -34,15 +34,15 @@ const SBP_EXPERIMENTS = [
     title: "Тест: СБП выбрана заранее",
     variants: { control: "Без выбора (контроль)", treatment: "СБП заранее (тест)" },
     about:
-      "В группы входят клиенты с почтой, которые оформляют доставку и ещё не выбрали способ оплаты. В тестовой группе СБП уже выбрана, клиент может её сменить. Главное — оплаты СБП на 100 участников. «Заказали с любой оплатой» показывает, не теряем ли мы клиентов, которые платят при получении.",
-    always: true,
+      "В группы входили клиенты с почтой, которые оформляли доставку и ещё не выбрали способ оплаты. В тестовой группе СБП была уже выбрана, клиент мог её сменить. Главное — оплаты СБП на 100 участников. «Заказали с любой оплатой» показывает, не теряем ли мы клиентов, которые платят при получении. Показы и заказы после остановки теста не учитываются.",
+    outcome: "СБП выбрана заранее у всех",
   },
   {
     key: "sbp_experiment",
     title: "Тест: СБП выше карты",
     variants: { control: "Карта выше (контроль)", treatment: "СБП выше (тест)" },
     about: "В группы входили покупатели, увидевшие в корзине и карту, и СБП. В тестовой группе СБП стояла выше карты.",
-    always: false,
+    outcome: "СБП выше карты у всех",
   },
 ];
 const ARMS = ["control", "treatment"];
@@ -131,52 +131,46 @@ function SbpExperimentCard({ report, experiment }) {
   const comparisons = report.comparisons && typeof report.comparisons === "object" ? report.comparisons : null;
   const stopped =
     typeof report.stopped_at === "string"
-      ? `Завершён ${report.stopped_at.slice(0, 10).split("-").reverse().join(".")}: СБП выше карты у всех`
+      ? `Завершён ${report.stopped_at.slice(0, 10).split("-").reverse().join(".")}: ${experiment.outcome}`
       : null;
   return (
     <SectionCard title={experiment.title} note={stopped}>
       <Stack spacing={1.5}>
         <Box sx={{ fontSize: 14, color: "text.secondary" }}>
-          {experiment.about} Итоги считаются за 7 дней после первого показа варианта, до конца этого срока они
-          предварительные. В онлайн-оплаты не входит оплата при получении.
+          {experiment.about} Итоги считаются за 7 дней после первого показа варианта. В онлайн-оплаты не входит оплата при
+          получении.
         </Box>
-        {hasParticipants(report) ? (
-          <>
-            <MetricTable
-              compact
-              rows={SBP_ROWS}
-              getRowKey={(row) => row.key}
-              columns={[
-                { key: "label", label: "Показатель" },
-                ...ARMS.map((arm) => ({
-                  key: arm,
-                  label: experiment.variants[arm],
-                  align: "right",
-                  render: (row) => (groups[arm] ? row.render(groups[arm]) : "—"),
-                })),
-                ...(comparisons
-                  ? [
-                      {
-                        key: "difference",
-                        label: "Разница",
-                        align: "right",
-                        render: (row) =>
-                          row.unit === undefined ? "" : <DifferenceCell effect={comparisons[row.key]} unit={row.unit} />,
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-            {report.sample_ratio && <SbpSampleRatio ratio={report.sample_ratio} variants={experiment.variants} />}
-            {comparisons && (
-              <Box sx={{ fontSize: 14, color: "text.secondary" }}>
-                Под разницей — возможный разброс: с вероятностью 95% настоящая разница внутри него. «Рост» или «Снижение»
-                ставится, когда разброс не заходит за ноль.
-              </Box>
-            )}
-          </>
-        ) : (
-          <Box sx={{ fontSize: 14 }}>За этот период участников нет.</Box>
+        <MetricTable
+          compact
+          rows={SBP_ROWS}
+          getRowKey={(row) => row.key}
+          columns={[
+            { key: "label", label: "Показатель" },
+            ...ARMS.map((arm) => ({
+              key: arm,
+              label: experiment.variants[arm],
+              align: "right",
+              render: (row) => (groups[arm] ? row.render(groups[arm]) : "—"),
+            })),
+            ...(comparisons
+              ? [
+                  {
+                    key: "difference",
+                    label: "Разница",
+                    align: "right",
+                    render: (row) =>
+                      row.unit === undefined ? "" : <DifferenceCell effect={comparisons[row.key]} unit={row.unit} />,
+                  },
+                ]
+              : []),
+          ]}
+        />
+        {report.sample_ratio && <SbpSampleRatio ratio={report.sample_ratio} variants={experiment.variants} />}
+        {comparisons && (
+          <Box sx={{ fontSize: 14, color: "text.secondary" }}>
+            Под разницей — возможный разброс: с вероятностью 95% настоящая разница внутри него. «Рост» или «Снижение»
+            ставится, когда разброс не заходит за ноль.
+          </Box>
         )}
       </Stack>
     </SectionCard>
@@ -193,7 +187,7 @@ export default function PaymentsTab({ data, onRowClick, showSbpExperiment }) {
       {showSbpExperiment &&
         SBP_EXPERIMENTS.map((experiment) => {
           const report = data?.[experiment.key];
-          if (!Array.isArray(report?.groups) || (!experiment.always && !hasParticipants(report))) return null;
+          if (!Array.isArray(report?.groups) || !hasParticipants(report)) return null;
           return <SbpExperimentCard key={experiment.key} report={report} experiment={experiment} />;
         })}
       <StackedDayChart

@@ -27,12 +27,12 @@ const cardOf = (title) => {
   return element;
 };
 
-test("shows the preselected SBP test with differences and the finished order test", () => {
+test("shows both finished SBP tests with differences and their outcomes", () => {
   renderWithProviders(
     <PaymentsTab
       showSbpExperiment
       data={{
-        sbp_default_experiment: report("sbp_default_v1"),
+        sbp_default_experiment: report("sbp_default_v1", { stopped_at: "2026-12-24 17:00:00" }),
         sbp_experiment: report("sbp_priority_v1", { stopped_at: "2026-12-12 09:14:00" }),
       }}
     />,
@@ -53,18 +53,18 @@ test("shows the preselected SBP test with differences and the finished order tes
   expect(rowOf(current, "Средний чек")).toHaveTextContent(/2\s102\s₽/);
   expect(within(current).getByText("Доли в норме")).toBeInTheDocument();
   expect(screen.getByText("Завершён 12.12.2026: СБП выше карты у всех")).toBeInTheDocument();
+  expect(screen.getByText("Завершён 24.12.2026: СБП выбрана заранее у всех")).toBeInTheDocument();
   expect(within(current).getByText(/В онлайн-оплаты не входит оплата при получении/)).toBeInTheDocument();
 });
 
-test("hides the finished test without participants and keeps an empty current test", () => {
+test("hides finished tests without participants", () => {
   const empty = (experiment) => report(experiment, {
     groups: [group("control", { exposed_buyers: 0 }), group("treatment", { exposed_buyers: 0 })],
   });
   renderWithProviders(
     <PaymentsTab showSbpExperiment data={{ sbp_default_experiment: empty("sbp_default_v1"), sbp_experiment: empty("sbp_priority_v1") }} />,
   );
-  expect(screen.getByText("Тест: СБП выбрана заранее")).toBeInTheDocument();
-  expect(screen.getByText("За этот период участников нет.")).toBeInTheDocument();
+  expect(screen.queryByText("Тест: СБП выбрана заранее")).not.toBeInTheDocument();
   expect(screen.queryByText("Тест: СБП выше карты")).not.toBeInTheDocument();
 });
 
