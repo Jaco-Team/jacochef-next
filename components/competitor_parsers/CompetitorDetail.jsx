@@ -18,6 +18,53 @@ import CompetitorSourceHistory from "./CompetitorSourceHistory";
 import useCatalogExport from "./useCatalogExport";
 import { getStatusLabel } from "./utils";
 
+function ChangeRunSelect({ api, sourceCode, runId, onSelect }) {
+  const [history, setHistory] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const abort = new AbortController();
+    api("get_runs", { source_code: sourceCode, limit: 100 }, { signal: abort.signal })
+      .then((response) => {
+        if (!response?.st || !Array.isArray(response.runs))
+          throw new Error(response?.text || response?.message || "Не удалось загрузить запуски");
+        if (!abort.signal.aborted) {
+          setHistory(
+            response.runs.filter(
+              (run) =>
+                run.id && run.status === "completed" && run.error_count === 0 && run.item_count > 0,
+            ),
+          );
+        }
+      })
+      .catch((failure) => {
+        if (!abort.signal.aborted) setError(failure.message);
+      });
+    return () => abort.abort();
+  }, [api, sourceCode]);
+
+  if (error) return <JacoAlert severity="error">{error}</JacoAlert>;
+  if (!history) return <Typography role="status">Загрузка запусков…</Typography>;
+  if (!history.length) return null;
+
+  return (
+    <JacoSelect
+      label="Запуск для сравнения"
+      allowNone={false}
+      value={history.some((run) => String(run.id) === String(runId)) ? String(runId) : ""}
+      options={history.map((run) => ({
+        id: String(run.id),
+        name: `${run.finished_at || run.snapshot_date} · №${run.id}`,
+      }))}
+      onChange={(event) => {
+        const selected = history.find((run) => String(run.id) === event.target.value);
+        if (selected) onSelect(selected);
+      }}
+      sx={{ maxWidth: { sm: 340 } }}
+    />
+  );
+}
+
 export default function CompetitorDetail({
   competitorId,
   name,
@@ -256,6 +303,15 @@ export default function CompetitorDetail({
                   { id: "changes", label: "Изменения" },
                 ]}
               />
+              {section === "changes" && canViewItems && source && (
+                <ChangeRunSelect
+                  key={source.code}
+                  api={api}
+                  sourceCode={source.code}
+                  runId={run?.id}
+                  onSelect={setSnapshot}
+                />
+              )}
               {!canViewItems && <Typography>Нет доступа к просмотру товаров.</Typography>}
               {canViewItems && !run && (
                 <Typography>Для этого города сохранённое меню пока недоступно.</Typography>
