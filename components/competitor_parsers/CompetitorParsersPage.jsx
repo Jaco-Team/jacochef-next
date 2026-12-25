@@ -1,44 +1,30 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
-import Link from "next/link";
-import OpenInNewIcon from "@mui/icons-material/OpenInNew";
-import {
-  Backdrop,
-  Box,
-  Button,
-  Checkbox,
-  Chip,
-  CircularProgress,
-  FormControlLabel,
-  IconButton,
-  Paper,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Tooltip,
-  Typography,
-} from "@mui/material";
+import { useCallback, useEffect, useState } from "react";
+import { Backdrop, CircularProgress } from "@mui/material";
 import Grid from "@mui/material/Grid";
 
+import { JacoAlert, JacoSegmentedTabs } from "@/design-system/shared/ui";
 import useApi from "@/src/hooks/useApi";
 import useMyAlert from "@/src/hooks/useMyAlert";
 import handleUserAccess from "@/src/helpers/access/handleUserAccess";
-import MyAlert from "@/ui/MyAlert";
-import { MyTextInput } from "@/ui/Forms";
 
+import CompetitorCatalogTree from "./CompetitorCatalogTree";
+import CompetitorDirectory from "./CompetitorDirectory";
+import { downloadCatalogWorkbook } from "./useCatalogExport";
+import CompetitorSources from "./CompetitorSources";
 import CompetitorParserItemsModal from "./CompetitorParserItemsModal";
-import { competitorStatusColorMap, useCompetitorParsersStore } from "./useCompetitorParsersStore";
-import { formatValue, getStatusLabel } from "./utils";
-import ExcelIcon from "@/ui/ExcelIcon";
+import CompetitorPriceReport from "./CompetitorPriceReport";
+import CompetitorAdsReport from "./CompetitorAdsReport";
+import { useCompetitorParsersStore } from "./useCompetitorParsersStore";
 import { useConfirm } from "@/src/hooks/useConfirm";
+
+const tabContentSx = { p: { xs: 2, sm: 3 }, minWidth: 0 };
 
 export default function CompetitorParsersPage() {
   const { isAlert, showAlert, closeAlert, alertStatus, alertMessage } = useMyAlert();
+  const [tab, setTab] = useState("comparison");
+  const [sourceJobs, setSourceJobs] = useState([]);
 
   const module = useCompetitorParsersStore((s) => s.module);
   const moduleName = useCompetitorParsersStore((s) => s.moduleName);
@@ -46,6 +32,7 @@ export default function CompetitorParsersPage() {
   const access = useCompetitorParsersStore((s) => s.access);
   const filters = useCompetitorParsersStore((s) => s.filters);
   const sources = useCompetitorParsersStore((s) => s.sources);
+  const cities = useCompetitorParsersStore((s) => s.cities);
   const itemsModal = useCompetitorParsersStore((s) => s.itemsModal);
   const refreshToken = useCompetitorParsersStore((s) => s.refreshToken);
 
@@ -71,9 +58,11 @@ export default function CompetitorParsersPage() {
         moduleName: nextModuleName,
         access: res?.access || null,
         sources: res?.sources || [],
+        cities: res?.cities || [],
       });
       document.title = nextModuleName;
     } catch (error) {
+      setData({ access: null });
       showAlert?.(error?.message || "Ошибка");
     } finally {
       setLoading(false);
@@ -84,20 +73,52 @@ export default function CompetitorParsersPage() {
     loadAll();
   }, [refreshToken]);
 
+  useEffect(() => {
+    if (tab !== "sources") return;
+    let active = true;
+    api_laravel("get_source_jobs", { limit: 100 })
+      .then((res) => {
+        if (active && res?.st) setSourceJobs(res.jobs || []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [tab, refreshToken]);
+
+  useEffect(() => {
+    if (tab !== "sources" || !sourceJobs.some((job) => ["queued", "running"].includes(job.status)))
+      return;
+    const timer = setInterval(() => {
+      api_laravel("get_source_jobs", { limit: 100 })
+        .then((res) => {
+          if (!res?.st) return;
+          const next = res.jobs || [];
+          if (!next.some((job) => ["queued", "running"].includes(job.status))) refreshAll();
+          setSourceJobs(next);
+        })
+        .catch(() => {});
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [tab, sourceJobs]);
+
   const canAccess = useCallback(
-    (key) => {
-      if (!access || Object.keys(access).length === 0) return true;
-      const { userCan } = handleUserAccess(access);
-      return userCan("access", key);
-    },
+    (key, action = "edit") => handleUserAccess(access).userCan(action, key),
     [access],
   );
 
-  const canRun = canAccess("run") || canAccess("sources") || canAccess("settings");
-  const canExport = canAccess("export") || canAccess("sources") || canAccess("settings");
-  const canViewItems = canAccess("view_items") || canAccess("sources") || canAccess("settings");
+  const canRun = canAccess("run");
+  const canExport = canAccess("export");
+  const canViewItems = canAccess("view_items", "view");
+  const canMatch = canAccess("match");
   const filteredSources = sources.filter((source) => {
     if (filters.enabled_only && !source.is_enabled) return false;
+    if (
+      filters.city_id !== "" &&
+      filters.city_id != null &&
+      Number(source.city_id ?? 0) !== Number(filters.city_id)
+    )
+      return false;
 
     const query = filters.search?.trim().toLowerCase();
     if (!query) return true;
@@ -110,12 +131,14 @@ export default function CompetitorParsersPage() {
   });
 
   const runSource = async (sourceCode) => {
+    if (!canRun) return;
     setLoading(true);
     try {
       const res = await api_laravel("run", { source_code: sourceCode, debug: false });
       if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка запуска парсера");
-      showAlert?.("Парсер запущен", true);
-      await loadAll();
+      showAlert?.(res.jobs?.length ? "Сбор поставлен в очередь" : "Парсер запущен", true);
+      if (res.jobs?.length) setSourceJobs((current) => [...res.jobs, ...current]);
+      refreshAll();
     } catch (error) {
       showAlert?.(error?.message || "Ошибка");
     } finally {
@@ -124,58 +147,42 @@ export default function CompetitorParsersPage() {
   };
 
   const exportSource = async (source) => {
-    const snapshotDate = source?.last_run?.snapshot_date;
-    if (!snapshotDate) {
-      showAlert?.("Нет снимка для экспорта");
+    if (!canExport) return;
+    const run = source?.catalog_run || source?.last_good_run;
+    if (!run?.snapshot_date) {
+      showAlert?.("Нет пригодного снимка для экспорта");
       return;
     }
-
     setLoading(true);
     try {
-      const res = await api_laravel(
+      await downloadCatalogWorkbook(
+        api_laravel,
         "export",
         {
           source_code: source.code,
-          snapshot_date: snapshotDate,
-          disk: "public",
+          ...(run.id ? { run_id: Number(run.id) } : { snapshot_date: run.snapshot_date }),
         },
-        { responseType: "blob" },
+        `competitor_${source.code}_${run.snapshot_date}.xlsx`,
       );
-
-      const blob = new Blob([res], { type: res?.type || "application/octet-stream" });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `competitor_parsers_${source.code}_${snapshotDate}.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
     } catch (error) {
-      showAlert?.(error?.message || "Ошибка");
+      showAlert?.(error.message || "Ошибка экспорта");
     } finally {
       setLoading(false);
     }
   };
 
   const exportAll = async () => {
+    if (!canExport) return;
     setLoading(true);
     try {
-      const res = await api_laravel("export_all", {}, { responseType: "blob" });
-      if (!res) {
-        throw new Error("Ошибка экспорта");
-      }
-      const blob = new Blob([res], { type: res?.type || "application/octet-stream" });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `competitor_parsers_export_${Date.now()}.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
+      await downloadCatalogWorkbook(
+        api_laravel,
+        "export_all",
+        {},
+        `competitor_catalogs_${Date.now()}.xlsx`,
+      );
     } catch (error) {
-      showAlert?.(error?.message || "Ошибка");
+      showAlert?.(error.message || "Ошибка экспорта");
     } finally {
       setLoading(false);
     }
@@ -191,26 +198,35 @@ export default function CompetitorParsersPage() {
     });
   }, [setItemsModal]);
 
-  const openItemsModal = async (source) => {
+  const openItemsModal = async (source, selectedDate = null) => {
     setItemsModal({
       open: true,
       loading: true,
       source,
       run: source?.last_run || null,
       items: [],
+      previousSnapshotDate: null,
+      comparisonStatus: null,
     });
 
     try {
       const payload = {
         source_code: source.code,
         limit: 500,
+        ...(selectedDate?.id || (!selectedDate && source?.last_run?.id)
+          ? { run_id: selectedDate?.id || source.last_run.id }
+          : {
+              snapshot_date:
+                selectedDate?.snapshot_date || selectedDate || source?.last_run?.snapshot_date,
+            }),
       };
-
-      if (source?.last_run?.snapshot_date) {
-        payload.snapshot_date = source.last_run.snapshot_date;
-      }
-
-      const res = await api_laravel("get_last_run_items", payload);
+      const [res, history] = await Promise.all([
+        api_laravel("get_last_run_items", payload),
+        api_laravel("get_runs", {
+          source_code: source.code,
+          limit: 100,
+        }),
+      ]);
       if (!res?.st) throw new Error(res?.message || res?.text || "Ошибка загрузки товаров");
 
       setItemsModal({
@@ -219,6 +235,12 @@ export default function CompetitorParsersPage() {
         source: res?.source || source,
         run: res?.run || source?.last_run || null,
         items: res?.items || [],
+        previousSnapshotDate: res?.previous_snapshot_date || null,
+        comparisonStatus: res?.comparison_status || null,
+        presenceStatus: res?.presence_status || null,
+        missingItems: res?.missing_items || [],
+        missingCount: res?.missing_count || 0,
+        history: history?.st ? history.runs || [] : [],
       });
     } catch (error) {
       setItemsModal({ loading: false });
@@ -235,15 +257,17 @@ export default function CompetitorParsersPage() {
         <CircularProgress />
       </Backdrop>
       <ConfirmDialog />
-      <MyAlert
+      <JacoAlert
         isOpen={isAlert}
         onClose={closeAlert}
         status={alertStatus}
         text={alertMessage}
       />
       <CompetitorParserItemsModal
+        api={api_laravel}
         modal={itemsModal}
         onClose={closeItemsModal}
+        onSelectDate={(run) => openItemsModal(itemsModal.source, run)}
       />
       <Grid
         spacing={3}
@@ -253,242 +277,117 @@ export default function CompetitorParsersPage() {
           <h1>{moduleName}</h1>
         </Grid>
 
-        <Grid size={12}>
-          <Paper sx={{ p: 2.5 }}>
-            <Stack
-              direction={{ xs: "column", md: "row" }}
-              sx={{
-                justifyContent: "space-between",
-                alignItems: { xs: "stretch", md: "center" },
-                gap: 2,
-                mb: 2,
-              }}
-            >
-              <Box>
-                <Typography variant="h6">Источники</Typography>
-                <Typography
-                  variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
-                >
-                  Последний статус запуска и просмотр товаров по запросу.
-                </Typography>
-              </Box>
-
-              <Stack
-                direction="row"
-                sx={{
-                  gap: 1,
-                  flexWrap: "wrap",
-                }}
-              >
-                <Button
-                  variant="outlined"
-                  onClick={() =>
-                    setFilters({
-                      enabled_only: true,
-                      search: "",
-                    })
-                  }
-                >
-                  Сбросить
-                </Button>
-
-                <Button
-                  variant="contained"
-                  onClick={refreshAll}
-                >
-                  Обновить
-                </Button>
-                <Button
-                  variant="contained"
-                  color="success"
-                  size="small"
-                  onClick={exportAll}
-                >
-                  <Tooltip title="Экспорт всех данных в Excel">
-                    <ExcelIcon
-                      fontSize="small"
-                      iconColor="#1D6F42"
-                      bgColor="#fff"
-                    />
-                  </Tooltip>
-                </Button>
-              </Stack>
-            </Stack>
-
-            <Grid
-              container
-              spacing={2}
-              sx={{ mb: 2 }}
-            >
-              <Grid size={{ xs: 12, md: 3 }}>
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={Boolean(filters.enabled_only)}
-                      onChange={(event) => setFilters({ enabled_only: event.target.checked })}
-                    />
-                  }
-                  label="Только активные"
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12, md: 9 }}>
-                <MyTextInput
-                  type="search"
-                  label="Поиск"
-                  placeholder="Поиск по названию"
-                  value={filters.search}
-                  func={(event) => setFilters({ search: event.target.value })}
-                />
-              </Grid>
-            </Grid>
-
-            <TableContainer sx={{ overflow: "auto", maxHeight: "65dvh" }}>
-              <Table
-                stickyHeader
-                size="small"
-              >
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Название</TableCell>
-                    <TableCell>Конкурент</TableCell>
-                    <TableCell>Город</TableCell>
-                    <TableCell>Парсер</TableCell>
-                    <TableCell>Активен</TableCell>
-                    <TableCell>Статус</TableCell>
-                    <TableCell>Товаров</TableCell>
-                    <TableCell>Ошибок</TableCell>
-                    <TableCell>Снимок</TableCell>
-                    <TableCell>Ссылка</TableCell>
-                    <TableCell>Заметки</TableCell>
-                    <TableCell align="right">Действия</TableCell>
-                  </TableRow>
-                </TableHead>
-
-                <TableBody>
-                  {filteredSources.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={12}>
-                        <Typography variant="body2">Нет данных</Typography>
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredSources.map((source) => {
-                      const lastRun = source.last_run;
-                      const status = lastRun?.status || null;
-                      const statusColor = competitorStatusColorMap[status] || "default";
-
-                      return (
-                        <TableRow key={source.id}>
-                          <TableCell>
-                            <Stack spacing={0.5}>
-                              <Typography
-                                sx={{
-                                  fontWeight: 700,
-                                }}
-                              >
-                                {source.name}
-                              </Typography>
-                              <Typography
-                                variant="caption"
-                                sx={{
-                                  color: "text.secondary",
-                                }}
-                              >
-                                {source.code}
-                              </Typography>
-                            </Stack>
-                          </TableCell>
-                          <TableCell>{formatValue(source.competitor)}</TableCell>
-                          <TableCell>{formatValue(source.city)}</TableCell>
-                          <TableCell>{formatValue(source.parser)}</TableCell>
-                          <TableCell>{source.is_enabled ? "Да" : "Нет"}</TableCell>
-                          <TableCell>
-                            <Chip
-                              size="small"
-                              color={statusColor}
-                              label={getStatusLabel(status)}
-                            />
-                          </TableCell>
-                          <TableCell>{lastRun?.item_count ?? "—"}</TableCell>
-                          <TableCell>{lastRun?.error_count ?? "—"}</TableCell>
-                          <TableCell>{formatValue(lastRun?.snapshot_date)}</TableCell>
-                          <TableCell>
-                            {source.base_url ? (
-                              <IconButton
-                                component={Link}
-                                href={source.base_url}
-                                target="_blank"
-                                color="primary"
-                                size="small"
-                              >
-                                <OpenInNewIcon fontSize="small" />
-                              </IconButton>
-                            ) : (
-                              "—"
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <Typography
-                              variant="body2"
-                              sx={{
-                                color: "text.secondary",
-                                maxWidth: 220,
-                              }}
-                            >
-                              {formatValue(source.notes)}
-                            </Typography>
-                          </TableCell>
-                          <TableCell align="right">
-                            <Stack
-                              direction={{ xs: "column", md: "row" }}
-                              sx={{
-                                justifyContent: "flex-end",
-                                gap: 1,
-                              }}
-                            >
-                              <Button
-                                size="small"
-                                variant="text"
-                                onClick={() => openItemsModal(source)}
-                                disabled={!canViewItems || !lastRun?.snapshot_date}
-                              >
-                                Товары
-                              </Button>
-
-                              <Button
-                                size="small"
-                                variant="outlined"
-                                onClick={withConfirm(
-                                  () => runSource(source.code),
-                                  "Вы уверены, что хотите запустить парсер? Это может занять некоторое время.",
-                                )}
-                                disabled={!canRun}
-                              >
-                                Запустить
-                              </Button>
-
-                              <IconButton
-                                size="small"
-                                onClick={() => exportSource(source)}
-                                disabled={!canExport || !lastRun?.snapshot_date}
-                              >
-                                <ExcelIcon fontSize="small" />
-                              </IconButton>
-                            </Stack>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </Paper>
+        <Grid
+          size={12}
+          sx={{ pt: { xs: 2, sm: 3 } }}
+        >
+          <JacoSegmentedTabs
+            size="compact"
+            variant="scrollable"
+            scrollButtons={false}
+            tabSx={{
+              flex: { xs: "0 0 auto", sm: 1 },
+              whiteSpace: "nowrap",
+              px: { xs: 1.5, sm: 2 },
+            }}
+            value={tab}
+            onChange={(_, value) => {
+              setTab(value);
+            }}
+            items={[
+              { id: "comparison", label: "Сравнение цен" },
+              { id: "competitors", label: "Конкуренты" },
+              { id: "ads", label: "Реклама" },
+              { id: "sources", label: "Парсинг" },
+              { id: "summary", label: "Каталог JACO" },
+            ]}
+          />
         </Grid>
+        {canViewItems && tab === "competitors" && (
+          <Grid
+            size={12}
+            sx={tabContentSx}
+          >
+            <CompetitorDirectory
+              api={api_laravel}
+              canViewItems={canViewItems}
+              canExport={canExport}
+            />
+          </Grid>
+        )}
+        {canViewItems && tab === "ads" && (
+          <Grid
+            size={12}
+            sx={tabContentSx}
+          >
+            <CompetitorAdsReport
+              canExport={canExport}
+              api={api_laravel}
+              onError={showAlert}
+              canEdit={canAccess("settings")}
+              canRun={canRun}
+            />
+          </Grid>
+        )}
+        {canViewItems && tab === "comparison" && (
+          <Grid
+            size={12}
+            sx={tabContentSx}
+          >
+            <CompetitorPriceReport
+              canMatch={canMatch}
+              canExport={canExport}
+              api={api_laravel}
+              onError={showAlert}
+            />
+          </Grid>
+        )}
+        {canViewItems && tab === "summary" && (
+          <Grid
+            size={12}
+            sx={tabContentSx}
+          >
+            <CompetitorCatalogTree
+              canEdit={canAccess("sources")}
+              canMatch={canMatch}
+              api={api_laravel}
+              onError={showAlert}
+            />
+          </Grid>
+        )}
+        {canViewItems && tab === "sources" && (
+          <Grid
+            size={12}
+            sx={tabContentSx}
+          >
+            <CompetitorSources
+              sources={filteredSources}
+              cities={cities}
+              jobs={sourceJobs}
+              filters={filters}
+              setFilters={setFilters}
+              api={api_laravel}
+              onError={showAlert}
+              onRefresh={refreshAll}
+              onItems={openItemsModal}
+              onRunAll={withConfirm(
+                runSource,
+                "Запустить сбор по всем активным автоматическим источникам, независимо от фильтров?",
+              )}
+              runLoading={loading}
+              onRun={withConfirm(
+                runSource,
+                "Вы уверены, что хотите запустить парсер? Это может занять некоторое время.",
+              )}
+              onExport={exportSource}
+              onExportAll={exportAll}
+              canRun={canRun}
+              canExport={canExport}
+              canViewItems={canViewItems}
+              canEdit={canAccess("sources")}
+            />
+          </Grid>
+        )}
       </Grid>
     </>
   );

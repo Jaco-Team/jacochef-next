@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { expect, within } from "storybook/test";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import HelpOutlineRoundedIcon from "@mui/icons-material/HelpOutlineRounded";
@@ -446,3 +447,34 @@ export function ChoiceChips() {
     </StoryCanvas>
   );
 }
+
+export function FieldSwitchConstrainedWidth() {
+  const [checked, setChecked] = useState(true);
+  return (
+    <StoryCanvas>
+      <Box
+        data-testid="field-switch-width-container"
+        sx={{ width: 220, maxWidth: "100%" }}
+      >
+        <JacoFieldSwitch
+          label="Только активные"
+          size="small"
+          checked={checked}
+          onChange={(event) => setChecked(event.target.checked)}
+          slotProps={{ input: { "aria-label": "Только активные" } }}
+          sx={{ width: "100%" }}
+        />
+      </Box>
+    </StoryCanvas>
+  );
+}
+
+FieldSwitchConstrainedWidth.play = async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  const wrapper = canvas.getByTestId("field-switch-width-container");
+  const field = wrapper.firstElementChild;
+  await expect(field.getBoundingClientRect().width).toBeLessThanOrEqual(
+    wrapper.getBoundingClientRect().width,
+  );
+  await expect(getComputedStyle(field).boxSizing).toBe("border-box");
+};

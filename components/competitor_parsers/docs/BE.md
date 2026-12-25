@@ -1,430 +1,92 @@
-# Competitor Parsers FE Prompt
+# Контракт интерфейса анализа конкурентов
 
-Build a simple internal admin UI for Competitor Parsers.
+Интерфейс использует пять вкладок. Архитектура и ограничения данных описаны в [серверном руководстве](../../../../test-app-site/app/CompetitorParsers/README.md), порядок выпуска — в [руководстве по развёртыванию](../../../../test-app-site/app/CompetitorParsers/README_DEPLOYMENT.md).
 
-Use backend routes under `/api/competitor_parsers`.
+## Вкладки и данные
 
-Main goal:
+- **Сравнение цен.** `get_price_comparison` принимает город и необязательную дату снимка. Основная таблица показывает активные товары JACO с положительной текущей ценой и подтверждённым пригодным аналогом. Переключатель товаров без аналогов открывает диагностические строки. Выбор источников пересчитывает сводку и диалог, таблица показывает фактические даты учтённых цен. У товара JACO используется один выбранный аналог от каждого источника. Неоднозначные предложения не включаются в среднее. Предложения и запуск подбора разделены. `preview_matching` только оценивает запуск, `start_matching` запускается явно с указанным бюджетом.
+- **Конкуренты.** Справочник показывает сохранённые каталоги по подтверждённым городам. Рекламодатели, которых нашли только по объявлениям, остаются в отчёте рекламы.
+- **Парсинг.** `get_all` принимает необязательную дату `as_of_date`, показывает последнюю попытку и последний успешный снимок. `get_runs` и `get_last_run_items` читают историю по архивному ID запуска. Старые дневные данные помечены соответствующим образом. `run` ставит задания в очередь, `get_source_jobs` возвращает их состояние.
+- **Каталог JACO.** `get_jaco_catalog` читает актуальное дерево `items_new`. Переключатели категорий и товаров сохраняются через `update_target_items` с ожидаемой версией. `get_jaco_item_history` возвращает историю связанных наблюдений, в том числе для отключённых товаров JACO.
+- **Реклама.** Отдельный отчёт по сохранённым объявлениям и истории сборов. Контракт описан ниже.
 
-- show available competitor parser sources
-- show latest run status per source
-- show found item count for latest run
-- let the user open a modal for one competitor and inspect last run items
+Дата отчёта применяется к историческим наблюдениям конкурентов. Цена и утверждённые сопоставления JACO относятся к текущему каталогу. Отключение товара JACO сохраняет снимки и историю. Отсутствующие, частичные и неподтверждённые данные отображаются как пропуски.
 
-Important:
+## Реклама
 
-- do not build a matrix
-- do not preload all parsed items for all competitors
-- main page must stay lightweight
-- load item rows only when user opens a modal
+Основная таблица показывает дату и время сбора, целевой город, конкурента, заголовок и цену объявления. В диалоге доступны поисковый запрос, устройство, статус проверки географии и сбора, текст, адреса и дополнения. «История сбора» использует фильтры отчёта и показывает задания, сохранённые попытки, диагностику и действия CAPTCHA.
 
-## Main Page
+`observations[].advertised_price` содержит `{amount: number, currency: "RUB", is_from: boolean, context: string} | null`. Сервер выделяет цену из архивного объявления. Начальная цена отображается с «от», отсутствие однозначной цены — с «—». Минимальный заказ, доставка, скидка и цена из каталога не подменяют цену объявления. Пояснение к отсутствующей цене показывается в деталях.
 
-Show one compact table or list of sources.
+`get_ads_report` читает сохранённые наблюдения и попытки сбора. Текущий интерфейс передаёт необязательные `as_of_date`, `region_id` (51 — Самара, 240 — Тольятти), `device` и `query`. Для исторических выборок поддерживаются `date_from` и `date_to`. Отчёт не запускает сбор или AI, а пустая выборка не доказывает отсутствие объявлений. Неподтверждённая география определяется `geo_verified`, ошибки и неполнота отображаются по `run_status` независимо от размера списка попыток. Опрос идёт только при заданиях в состояниях `queued` и `running`, ограничен пятью минутами и прекращается при закрытии экрана. Если результат усечён, сузьте фильтры.
 
-Per source show:
+`jobs` содержит задания без связанного архивного запуска, включая ожидающие и недавние ошибочные. `queued_at` — время постановки в очередь в UTC ISO, полученное из `created_at`. Очередь показана отдельно в истории и участвует в определении активного сбора. Для незавершённых заданий число объявлений неизвестно. Итоговые статусы запуска: `success_with_ads`, `success_no_ads`, `captcha`, `incomplete`, `error`. Для заданий дополнительно используются `queued` и `running`. Доступны сбор с компьютера и мобильного устройства; устройство само по себе не подтверждает географию.
 
-- `name`
-- `competitor`
-- `city`
-- `parser`
-- `is_enabled`
-- `last_run.status`
-- `last_run.item_count`
-- `last_run.error_count`
-- `last_run.snapshot_date`
-- `base_url`
-- optional `notes`
+### Настройки и запуск
 
-Per source actions:
+`update_ads_settings` принимает `{settings, expected_version}`. В диалоге редактируются запросы по одному на строку, города, устройства, поставщик, бюджет одного запуска и суточный предел. Расписание отключено. При ошибке черновик сохраняется, при конфликте версий можно перечитать настройки. Для сохранения требуются права на изменение настроек.
 
-- `View items`
-- `Run`
-- `Export`
+`run_ads_collection` использует сохранённые настройки и вызывается после явного подтверждения оператора с правом запуска. Действие доступно для включённого и настроенного официального Yandex Search API и тарифицируется Яндексом. Фильтры отчёта настройки сбора не изменяют.
 
-## Modal
-
-When user clicks `View items`, open a modal and request the last stored run items for that source.
-
-Modal header should show:
-
-- source name
-- competitor
-- city
-- parser
-- run status
-- snapshot date
-- item count
-- error count
-
-Modal table should show:
-
-- `dish_name`
-- `category`
-- `final_price`
-- `price`
-- `list_price`
-- `discount`
-- `weight`
-- `composition`
-- `product_url`
-
-Keep it simple.
+`browser_import` — браузерный сборщик с отдельным размещением и импортом через CLI. Конфигурация сборщика экспортируется в JSON с сохранёнными запросами, регионами, устройствами и бюджетом запуска без учётных данных. Интерактивный запуск открывает отдельную браузерную сессию для одного запроса, региона и устройства. Сторонние платные услуги сбора не предусмотрены. Сведения о подключениях Яндекс Директа и секреты скрыты. Расходы, показы, клики и результативность конкурентов недоступны; отчёт не подставляет нули. Дополнения и ссылки показываются читаемым текстом, отслеживающие адреса не открываются.
 
-## Routes
-
-### 1. Load main page
-
-Route:
-
-- `ANY /api/competitor_parsers/get_all`
-
-Recommended request:
-
-```json
-{
-  "data": {
-    "enabled_only": true
-  }
-}
-```
-
-Optional request fields:
-
-- `enabled_only`
-- `city`
-- `source_codes`
-
-Response fields:
-
-- `st`
-- `sources`
-
-Each `sources[]` item contains:
-
-- `id`
-- `code`
-- `name`
-- `competitor`
-- `city`
-- `base_url`
-- `parser`
-- `is_enabled`
-- `notes`
-- `settings`
-- `last_run`
-
-`last_run` can be `null`.
-
-If `last_run` is not null, it contains:
-
-- `source_id`
-- `source_code`
-- `snapshot_date`
-- `status`
-- `item_count`
-- `error_count`
-- `fetched_at`
-
-Example response:
-
-```json
-{
-  "st": true,
-  "sources": [
-    {
-      "id": 1,
-      "code": "fuji_samara",
-      "name": "Fuji Samara",
-      "competitor": "Fuji",
-      "city": "Samara",
-      "base_url": "https://fuji.ru/samara/",
-      "parser": "fuji_api",
-      "is_enabled": true,
-      "notes": null,
-      "settings": null,
-      "last_run": {
-        "source_id": 1,
-        "source_code": "fuji_samara",
-        "snapshot_date": "2026-04-06",
-        "status": "completed",
-        "item_count": 123,
-        "error_count": 0,
-        "fetched_at": "2026-04-06T12:00:00"
-      }
-    }
-  ]
-}
-```
-
-Behavior:
-
-- use this endpoint only for the main list
-- do not expect item rows here
-
-### 2. Load last run items for modal
-
-Route:
-
-- `ANY /api/competitor_parsers/get_last_run_items`
-
-Minimal request:
-
-```json
-{
-  "data": {
-    "source_code": "fuji_samara"
-  }
-}
-```
-
-Optional request with explicit snapshot and limit:
-
-```json
-{
-  "data": {
-    "source_code": "fuji_samara",
-    "snapshot_date": "2026-04-06",
-    "limit": 500
-  }
-}
-```
-
-Request fields:
-
-- `source_code` required
-- `snapshot_date` optional
-- `limit` optional
-
-Response fields:
-
-- `st`
-- `source`
-- `run`
-- `items`
-
-`source` contains:
-
-- `id`
-- `code`
-- `name`
-- `competitor`
-- `city`
-- `base_url`
-- `parser`
-- `is_enabled`
-- `notes`
-
-`run` is either `null` or contains:
-
-- `source_id`
-- `source_code`
-- `snapshot_date`
-- `status`
-- `item_count`
-- `error_count`
-- `fetched_at`
-
-Each `items[]` row contains:
-
-- `id`
-- `source_item_id`
-- `dish_name`
-- `category`
-- `price`
-- `final_price`
-- `list_price`
-- `discount`
-- `currency`
-- `weight`
-- `composition`
-- `product_url`
-- `fetched_at`
-
-Example response:
-
-```json
-{
-  "st": true,
-  "source": {
-    "id": 1,
-    "code": "fuji_samara",
-    "name": "Fuji Samara",
-    "competitor": "Fuji",
-    "city": "Samara",
-    "base_url": "https://fuji.ru/samara/",
-    "parser": "fuji_api",
-    "is_enabled": true,
-    "notes": null
-  },
-  "run": {
-    "source_id": 1,
-    "source_code": "fuji_samara",
-    "snapshot_date": "2026-04-06",
-    "status": "completed",
-    "item_count": 123,
-    "error_count": 0,
-    "fetched_at": "2026-04-06T12:00:00"
-  },
-  "items": [
-    {
-      "id": 10,
-      "source_item_id": "abc",
-      "dish_name": "Philadelphia",
-      "category": "Rolls",
-      "price": "399",
-      "final_price": "349",
-      "list_price": "399",
-      "discount": "50",
-      "currency": "RUB",
-      "weight": "250 g",
-      "composition": "fish, rice, cheese",
-      "product_url": "https://example.com/item",
-      "fetched_at": "2026-04-06T12:00:00"
-    }
-  ]
-}
-```
-
-If source has never been parsed:
-
-- `run` is `null`
-- `items` is empty array
-
-Show empty state like `No stored run yet`.
-
-### 3. Run parser
-
-Route:
-
-- `ANY /api/competitor_parsers/run`
-
-Run one source:
-
-```json
-{
-  "data": {
-    "source_code": "fuji_samara",
-    "debug": false
-  }
-}
-```
-
-Run all:
-
-```json
-{
-  "data": {
-    "debug": false
-  }
-}
-```
-
-Response fields:
-
-- `st`
-- `runs`
-
-Each `runs[]` item contains:
-
-- `source_id`
-- `source_code`
-- `snapshot_date`
-- `status`
-- `item_count`
-- `error_count`
-- optional `meta`
-
-After run:
-
-- refresh `get_all`
-- if modal for that source is open, refresh `get_last_run_items`
-
-### 4. Export stored snapshot
-
-Route:
-
-- `ANY /api/competitor_parsers/export`
-
-Request:
-
-```json
-{
-  "data": {
-    "source_code": "fuji_samara",
-    "snapshot_date": "2026-04-06",
-    "disk": "public"
-  }
-}
-```
-
-Request fields:
-
-- `source_code` required
-- `snapshot_date` optional
-- `disk` optional
-
-Response fields:
-
-- `st`
-- `export`
-- `download_url`
-
-`export` contains:
-
-- `source_code`
-- `snapshot_date`
-- `disk`
-- `path`
-- `file_name`
-- `status`
-
-After export:
-
-- show or open `download_url`
-
-### 5. Optional run history
-
-Route:
-
-- `ANY /api/competitor_parsers/get_runs`
-
-Request fields:
-
-- `limit`
-- `source_code`
-
-This is optional for later history view.
-
-## FE Flow
-
-1. page load calls `get_all`
-2. render source list
-3. click `View items` calls `get_last_run_items`
-4. show returned items in modal
-5. click `Run` calls `run`, then refresh `get_all`
-6. click `Export` calls `export`, then open or show `download_url`
-
-## Rendering Rules
-
-- status colors:
-  - `completed` green
-  - `completed_with_errors` yellow or orange
-  - `failed` red
-- if `last_run` is null, show `Never run`
-- show `snapshot_date` as main date
-- `fetched_at` is secondary info only
-
-## Minimal Deliverable
-
-Build exactly this if time is limited:
-
-- one page with refresh button
-- one simple source list
-- one modal with last run items
-- one `View items` button per source
-- one `Run` button per source
-- one `Export` button per source
-- no matrix
-- no charts
-- no fuzzy matching
+### Интерактивная сессия CAPTCHA
+
+Оператор с правом запуска выбирает сохранённый запрос, город (51 или 240) и устройство (`desktop` или `mobile`). `POST start_ads_challenge` принимает `{query, region_id, device}`. Действие по архивной попытке CAPTCHA открывает новую сессию с её запросом. Отчёт не запускает и не опрашивает такие сессии автоматически.
+
+Все вызовы выполняются через авторизованный API модуля:
+
+| Метод                                                               | Параметры                                                                                                                                            |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_ads_challenge`, `resume_ads_challenge`, `cancel_ads_challenge` | `{session_id}`                                                                                                                                       |
+| `act_ads_challenge`                                                 | `{session_id, action}` и поля действия: `click {x,y}`, `drag {x,y,to_x,to_y}`, `type {text}`, `key {key}` (Enter/Tab/Backspace), `scroll {delta_y}`. |
+
+Успешный ответ: `{st:true,session:{id,status,expires_at,query,region_id,device,image,viewport:{width,height},error_code?},imported?:{run_ids,imported,duplicates,observation_count,imported_observation_count,collected_at_from,collected_at_to}}`. Изображение — JPEG в base64 либо `null`. Статусы: `starting`, `awaiting_human`, `ready`, `completed`, `error`. Диалог закрывается и отчёт обновляется лишь после подтверждённого сервером `completed`.
+
+В диалоге показываются снимки экрана. Координаты мыши и касаний пересчитываются из размеров изображения в размеры окна сборщика; одно отпускание отправляет одно нажатие или перетаскивание. Ввод текста, клавиши и прокрутку выполняет оператор. Запросы идут последовательно, при ожидании между опросами 1,5 секунды. Истечение срока, ошибка и закрытие прекращают опрос. При закрытии запросы отменяются, отмена сессии освобождает её, предельное время жизни очищает её при сбое связи. Компонент привязан к ID сессии. Ошибки поставщика, конфигурации и занятости выводятся общим уведомлением.
+
+Сервер проверяет владельца сессии, право запуска и параметры действия, управляет сроком жизни и закрытием браузера. Развёртывание с одной сессией может вернуть HTTP 409 при параллельном запуске. Адрес внутреннего сервиса и секреты используются только на сервере. Бюджет запуска — целое число от 1 до 100.
+
+### Подтверждение сохранения
+
+`resume_ads_challenge` подтверждает запись объектом `imported`. `observation_count` учитывает все принятые наблюдения, включая ранее импортированный запуск. `imported_observation_count` отражает только новые записи. `collected_at_from` и `collected_at_to` возвращаются в UTC ISO.
+
+После успешной записи диалог закрывается, отчёт обновляется и появляется уведомление. При нуле наблюдений показывается предупреждение об ограничении покрытия. Оператор может открыть историю либо явно выбрать «Показать результат», чтобы применить запрос, город и календарный диапазон из подтверждения. Без явного действия фильтры сохраняются.
+
+### История рекламодателя
+
+`get_ads_report.dashboard` — отдельная ограниченная историческая выборка. В ответе присутствуют `period` (`date_from`, `date_to`, `timezone: UTC`), `total_observations`, `scanned_observations`, `limit`, `truncated`, `coverage`, `days` и `competitors`. Рекламодатель различается по точному домену, региону и устройству. Записи без известного домена сохраняются отдельно. Даты первой и последней фиксации ограничены выбранным периодом. Значения по дням отражают наблюдения, а пропуски — неизвестную активность.
+
+`get_ads_competitor_history` вызывается при открытии истории рекламодателя. Принимает `date_from`, `date_to`, `query`, обязательные `region_id` и `device`, а также точный `domain` либо `unknown_observation_id`. В ответе `period`, `total_observations`, `scanned_observations`, `limit: 500`, `truncated`, `versions`. Версия содержит `key`, `title`, `first_seen`, `last_seen`, `observations`, `days`, `latest_price` и `snapshots` в обычном формате записи. Цена относится к конкретной версии и снимку. Архив содержит структурированный текст наблюдений. При переключении фильтров прерванные и устаревшие ответы не отображаются.
+
+`latest_title` и `latest_price` относятся к последнему отдельному предложению в выбранном периоде. `advertised_offers` у снимка и `latest_offers` у рекламодателя содержат отдельные цены с полями `title`, `amount`, `currency: RUB`, `is_from`, `context`, `source` и необязательным `domain`. Карточки сохраняют отдельные предложения и читаемые названия быстрых ссылок. Суммы разных предложений не усредняются. Диалог объявления показывает структурированное представление поисковой выдачи, диагностика открывается отдельно.
+
+Запись без домена подписывается «Товарная галерея», если есть предложения галереи, иначе «Рекламный блок без домена». Технический ID используется только для запросов. Показатель рекламодателей включает только известные домены в выбранных регионах и устройствах; блоки без домена подсчитываются отдельно.
+
+История сохраняет загруженное состояние, пока открыт просмотр снимка. Видна только подложка верхнего диалога. После закрытия просмотра восстанавливается предыдущий список без нового запроса. Для диагностики действует тот же принцип.
+
+## Каталоги и Excel — 11.12.2026
+
+`export` сохраняет прежние `source_code` и `snapshot_date` и принимает `run_id` для точного архивного запуска и `city_id` для подтверждённого рынка. При заданном `run_id` несовместимый или неполный запуск даёт `st=false`. Сохранённое меню отключённого источника можно выгрузить. Без явного запуска выбирается последний пригодный каталог с действующими ограничениями частичных сборов Fuji.
+
+`export_all` без параметров выгружает действующие технические источники. Переданные `search`, в том числе пустая строка, и необязательный `city_id` включают выборку справочника по названию конкурента. Отдельный лист соответствует паре «конкурент — город». Сводка содержит фактическую дату и время снимка, ID запуска и полноту.
+
+`get_all` возвращает `catalog_run` и `catalog_coverage` вместе с `last_run` и `last_good_run`. `get_last_run_items` без даты и запуска выбирает тот же пригодный каталог. Явный `run_id` используется в истории и диагностике. Формат двоичного ответа Excel сохраняется. Интерфейс проверяет заголовок ZIP и отображает структурированную ошибку JSON вместо загрузки её как `.xlsx`. Кнопки используют `JacoExcelButton` и локальное состояние выгрузки.
+
+### Excel сравнения цен — 11.12.2026
+
+`POST export_comparison` принимает `{city_id, snapshot_date?, item_ids?, source_codes?}`. Интерфейс передаёт ID видимых строк в их порядке и коды выбранных источников. Цены и расчёты берутся из серверного отчёта, пересчёт выполняет `CompetitorPriceComparison`. Пустой `item_ids` не расширяет выборку на весь каталог; при неизвестных идентификаторах отчёт обновляется. Ответ — приватный `.xlsx` либо `st=false`, который обрабатывает общий обработчик выгрузки. Листы содержат сводку, подтверждённые аналоги и параметры. Дата фильтрует цены конкурентов, цены JACO и сопоставления остаются текущими.
+
+### Excel рекламы — 11.12.2026
+
+`POST export_ads` принимает `{as_of_date?, region_id?, device?, query?}`. `LatestAdsReadModel` выбирает те же наблюдения, что и экран. В интерфейсе передаётся фактическая `as_of_date` из показанного ответа. Используются сохранённые наблюдения. Сетевой сбор, проверка сборщика и вызов модели при экспорте не выполняются. Файл содержит объявления, предложения, дополнения, параметры, отметки UTC и поставщика. Точные и начальные цены различаются. Предложения галереи связаны с ID наблюдения. При усечении указывается лимит. Ошибки JSON обрабатывает общий обработчик Excel. Меню, сравнение и реклама используют общий приватный путь и срок хранения.
+
+### Excel изменений меню — 11.12.2026
+
+`POST export_changes` принимает `{source_code, city_id, run_id, previous_run_id?}`. Выгружается вся архивная пара, независимо от локального поиска и категорий. `previous_run_id` фиксирует показанный предыдущий запуск. Несовпадение требует обновления. Сервер проверяет город, полноту снимков и принадлежность источнику. Отключение источника сохраняет доступ к его архиву. Листы содержат изменения полей, ассортимент при надёжной идентификации и параметры с фактическим временем и ID. Цена «от» не учитывается как точная. Дневная история не получает синтетический ID запуска.
+
+`get_last_run_items` с `run_id` использует `CompetitorArchivedCatalog`. Прежние поля `source`, `run`, `items`, `previous`, `comparison`, `presence`, `missing` сохраняются. `missing_items` дополнен полями `weight`, `product_url`, `starting_price`. Размер сравниваемого архива ограничен 5000 строками. `previous_too_large` оставляет доступным просмотр текущего меню. Интерфейс проверяет готовность пары и отправляет оба ID.
+
+## Навигация
+
+Текущий порядок: «Сравнение цен», «Конкуренты», «Реклама», «Парсинг», «Каталог JACO». У содержимого вкладок общий внешний отступ 16 px на мобильных и 24 px от `sm`. В мобильном режиме полоса вкладок прокручивается по горизонтали.

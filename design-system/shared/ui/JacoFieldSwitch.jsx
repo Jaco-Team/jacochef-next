@@ -1,5 +1,6 @@
-import { Box, Stack, Switch, Typography } from "@mui/material";
+import { Box, Stack, Typography } from "@mui/material";
 import { uiColors, uiControl, uiRadii, uiTypography } from "../tokens";
+import JacoSwitch from "./JacoSwitch";
 
 export default function JacoFieldSwitch({
   label,
@@ -7,23 +8,28 @@ export default function JacoFieldSwitch({
   onChange,
   labelAction = null,
   action = null,
+  size = "small",
   sx,
   ...props
 }) {
   return (
     <Box
-      sx={{
-        minHeight: uiControl.height,
-        borderRadius: uiRadii.md,
-        border: `1px solid ${uiColors.border}`,
-        backgroundColor: uiColors.surface,
-        px: 2,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 2,
-        ...sx,
-      }}
+      sx={[
+        {
+          boxSizing: "border-box",
+          minWidth: 0,
+          minHeight: uiControl.height,
+          borderRadius: uiRadii.md,
+          border: `1px solid ${uiColors.border}`,
+          backgroundColor: uiColors.surface,
+          px: 2,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 2,
+        },
+        ...(Array.isArray(sx) ? sx : sx ? [sx] : []),
+      ]}
     >
       <Stack
         direction="row"
@@ -41,10 +47,10 @@ export default function JacoFieldSwitch({
           flexShrink: 0,
         }}
       >
-        <Switch
+        <JacoSwitch
           checked={checked}
           onChange={onChange}
-          size="small"
+          size={size}
           color="error"
           {...props}
         />
