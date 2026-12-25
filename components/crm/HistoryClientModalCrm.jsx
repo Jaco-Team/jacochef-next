@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useMemo, useState } from "react";
 import { api_laravel, api_laravel_local } from "@/src/api_new";
-import { order_types_all } from "@/components/site_clients/config";
+import { delivery_types, order_types_all } from "@/components/crm/config";
 import {
   Box,
   Button,
@@ -38,15 +38,14 @@ import { formatYMD } from "@/src/helpers/ui/formatDate";
 import { MyAutocomplite, MyDatePickerNew, MyTextInput } from "@/ui/Forms";
 import useFullScreen from "@/src/hooks/useFullScreen";
 import { formatPlural, formatRUR } from "@/src/helpers/utils/i18n";
-import { useLoading } from "@/components/site_clients/useClientsLoadingContext";
-import { useClientHistoryStore } from "@/components/site_clients/history/useClientHistoryStore";
-import { useSiteClientsStore } from "@/components/site_clients/useSiteClientsStore";
-import { delivery_types } from "@/components/site_clients/config";
+import { useLoading } from "@/components/crm/useCrmLoadingContext";
+import { useCrmClientsStore } from "@/components/crm/useCrmClientsStore";
+import { useCrmStore } from "@/components/crm/useCrmStore";
 
 dayjs.locale("ru");
 
 function HistoryClientModalCrm({ canAccess, showAlert, openOrder, open, onClose }) {
-  const { client, clientLogin, clientLoading, setClientModalOpened } = useClientHistoryStore();
+  const { client, clientLogin, clientLoading, setClientModalOpened } = useCrmClientsStore();
   const clientInfo = client?.client_info;
 
   // global isLoading
@@ -58,7 +57,7 @@ function HistoryClientModalCrm({ canAccess, showAlert, openOrder, open, onClose 
   const [sortBy, setSortBy] = useState("date_time");
   const [sortDir, setSortDir] = useState("desc");
 
-  const initialForm = useSiteClientsStore.getState();
+  const initialForm = useCrmStore.getState();
   const [form, setForm] = useState(() => ({
     points_history: [],
     promo: "",
@@ -180,7 +179,7 @@ function HistoryClientModalCrm({ canAccess, showAlert, openOrder, open, onClose 
   };
 
   const getClient = async () => {
-    const { clientLogin, setClient, setClientLoading } = useClientHistoryStore.getState();
+    const { clientLogin, setClient, setClientLoading } = useCrmClientsStore.getState();
     try {
       setClientLoading(true);
       setIsLoading(true);
@@ -295,6 +294,16 @@ function HistoryClientModalCrm({ canAccess, showAlert, openOrder, open, onClose 
                 id="client"
               >
                 <Paper style={{ padding: 24 }}>
+                  <Grid
+                    style={{ display: "flex" }}
+                    size={12}
+                    sx={{
+                      mb: 3,
+                    }}
+                  >
+                    <Typography style={{ fontWeight: "bold", paddingRight: 10 }}>User ID:</Typography>
+                    <Typography>{clientInfo?.id ?? "Не указан"}</Typography>
+                  </Grid>
                   <Grid
                     style={{ display: "flex" }}
                     size={12}

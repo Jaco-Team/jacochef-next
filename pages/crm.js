@@ -1,13 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useSiteClientsStore } from "@/components/site_clients/useSiteClientsStore";
-import { useClientHistoryStore } from "@/components/site_clients/history/useClientHistoryStore";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCrmStore } from "@/components/crm/useCrmStore";
+import { DEFAULT_SORT, useCrmClientsStore } from "@/components/crm/useCrmClientsStore";
 import { formatYMD } from "@/src/helpers/ui/formatDate";
-import { Backdrop, Button, CircularProgress, Grid, Tab, Tabs } from "@mui/material";
-import { delivery_types, order_types_all } from "@/components/site_clients/config";
+import { Backdrop, Box, Button, CircularProgress, Grid, Tab, Tabs } from "@mui/material";
+import { delivery_types, order_types_all } from "@/components/crm/config";
 import { formatRUR } from "@/src/helpers/utils/i18n";
 import dayjs from "dayjs";
 import useXLSExport from "@/src/hooks/useXLSXExport";
-import { LoadingProvider } from "@/components/site_clients/useClientsLoadingContext";
+import { LoadingProvider } from "@/components/crm/useCrmLoadingContext";
 import OrderDetailsModal from "@/components/shared/order/OrderDetailsModal";
 import { api_laravel, api_laravel_local, credentialsConfig } from "@/src/api_new";
 import axios from "axios";
@@ -17,26 +17,11 @@ import handleUserAccess from "@/src/helpers/access/handleUserAccess";
 import HistoryClientModalCrm from "@/components/crm/HistoryClientModalCrm";
 import MyAlert from "@/ui/MyAlert";
 import { ClientsTab } from "@/components/crm/ClientsTab";
+import CrmDashboard from "@/components/crm/dashboard/CrmDashboard";
 import { SegmentTab } from "@/components/crm/SegmentTab";
 
 export default function CrmPage() {
-  const {
-    is_load,
-    all_items,
-    points,
-    updateMain: updateMain,
-    hydrate,
-    module_name,
-  } = useSiteClientsStore((s) => ({
-    is_load: s.is_load,
-    all_items: s.all_items,
-    points: s.points,
-    points_history: s.points_history,
-    updateMain: s.update,
-    hydrate: s.hydrate,
-    module_name: s.module_name,
-  }));
-  const { access } = useSiteClientsStore();
+  const { is_load, all_items, points, module_name, access, update: updateMain } = useCrmStore();
 
   const canAccess = (property) => accessApi?.userCan("access", property);
   const accessApi = useMemo(() => handleUserAccess(access), [access]);
@@ -45,10 +30,11 @@ export default function CrmPage() {
   const [segments, setSegments] = useState([]);
 
   // State для активного таба
-  const [activeTab, setActiveTab] = useState(0);
+  const [activeTab, setActiveTab] = useState("clients");
+  const [dashboardOpened, setDashboardOpened] = useState(false);
 
   // localizing form state for speed
-  const initialForm = useSiteClientsStore.getState();
+  const initialForm = useCrmStore.getState();
 
   const [form, setForm] = useState(() => ({
     points_history: initialForm.points_history,
@@ -121,24 +107,19 @@ export default function CrmPage() {
     window.URL.revokeObjectURL(url);
   };
 
-  const exportSegment = async (segment) => {
-    if (!segment?.id) {
-      return;
-    }
-
+  /** Скачивает файл, который собирает сервер. */
+  const downloadExport = async (method, data, defaultFileName) => {
     const payload = queryString.stringify({
-      method: "export_segment",
+      method,
       module: "crm",
       version: 2,
-      data: JSON.stringify({ id: segment.id }),
+      data: JSON.stringify(data),
     });
 
     try {
       updateMain({ is_load: true });
-      //"http://127.0.0.1:8000/api/crm/export_segment"
-
       const response = await axios.post(
-        (process.env.NEXT_PUBLIC_API_URL || "https://apichef2.jacochef.ru/api").replace(/\/+$/, "") + "/crm/export_segment",
+        `${(process.env.NEXT_PUBLIC_API_URL || "https://apichef2.jacochef.ru/api").replace(/\/+$/, "")}/crm/${method}`,
         payload,
         {
           ...credentialsConfig,
@@ -160,7 +141,7 @@ export default function CrmPage() {
         return;
       }
 
-      let fileName = `clients_export_${segment.id}.zip`;
+      let fileName = defaultFileName;
       const contentDisposition = response.headers["content-disposition"];
 
       if (contentDisposition) {
@@ -182,32 +163,18 @@ export default function CrmPage() {
       updateMain({ is_load: false });
     }
   };
+  const exportSegment = async (segment) => {
+    if (segment?.id) {
+      await downloadExport("export_segment", { id: segment.id }, `clients_export_${segment.id}.zip`);
+    }
+  };
   //
 
   //// submodule store
-  const {
-    refresh,
-    refreshToken,
-    clientHistory,
-    order,
-    setOrder,
-    clientModalOpened,
-    setClientModalOpened,
-    isOrderModalOpen,
-    setIsOrderModalOpen,
-    update,
-  } = useClientHistoryStore((s) => ({
-    refresh: s.refresh,
-    refreshToken: s.refreshToken,
-    clientHistory: s.clientHistory,
-    order: s.order,
-    setOrder: s.setOrder,
-    clientModalOpened: s.clientModalOpened,
-    setClientModalOpened: s.setClientModalOpened,
-    isOrderModalOpen: s.isOrderModalOpen,
-    setIsOrderModalOpen: s.setIsOrderModalOpen,
-    update: s.update,
-  }));
+  const list = useCrmClientsStore();
+  const { order, setOrder, clientModalOpened, setClientModalOpened, isOrderModalOpen, setIsOrderModalOpen } = list;
+  const updateList = list.update;
+  const listRequest = useRef(0);
   //
 
   const getPointAddress = useCallback(
@@ -219,7 +186,6 @@ export default function CrmPage() {
   );
 
   useEffect(() => {
-    hydrate();
     initData();
   }, []);
 
@@ -228,7 +194,6 @@ export default function CrmPage() {
       setOrder(null);
       updateMain({ is_load: true });
       const resData = await getData("get_order", { point_id, order_id });
-      console.log(resData);
       if (!resData?.st) {
         return showAlert(resData?.text || "Ошибка запроса заказа", false);
       }
@@ -243,7 +208,7 @@ export default function CrmPage() {
 
   const openClient = useCallback(async (login) => {
     if (!login) return;
-    const { setClientLogin, setClientModalOpened } = useClientHistoryStore.getState();
+    const { setClientLogin, setClientModalOpened } = useCrmClientsStore.getState();
     updateMain({ is_load: true });
     setClientLogin(login);
     setClientModalOpened(true);
@@ -352,22 +317,85 @@ export default function CrmPage() {
       });
 
       document.title = data.module_info.name;
-
-      handleResize();
+      // Форма открывается со всеми кафе: это и есть применённые фильтры первого списка.
+      updateMain({ points_history: data.points });
+      loadAllClients({ ...DEFAULT_SORT, page: 0 });
     }
   };
 
-  const handleResize = () => {
-    if (window.innerWidth < 601) {
-      update({
-        fullScreen: true,
-      });
+  const allTimeFilters = (filters) => ({
+    points: filters.points_history,
+    phone: filters.phone,
+    mail: filters.mail,
+    gender: filters.gender,
+    type_client: filters.type_client,
+    segment: filters.segment?.id,
+    day_last: filters.day_last,
+    day_first: filters.day_first,
+    orders_count: filters.orders_count,
+  });
+
+  /** Клиенты за всё время: страница и сортировка на сервере. patch — что изменилось в списке. */
+  const loadAllClients = async (patch, filters = useCrmStore.getState()) => {
+    const next = { ...useCrmClientsStore.getState(), ...patch };
+    listRequest.current += 1;
+    const request = listRequest.current;
+
+    const res = await getData("get_clients", {
+      ...allTimeFilters(filters),
+      page: next.page,
+      per_page: next.perPage,
+      sort: next.sort,
+      direction: next.direction,
+    });
+    if (request !== listRequest.current) return;
+    if (!res?.st) {
+      showAlert(res?.text || "Ошибка загрузки клиентов", false);
+      return;
+    }
+    updateList({
+      mode: "all",
+      clientHistory: res.clients,
+      total: res.total,
+      page: res.page,
+      perPage: res.per_page,
+      sort: next.sort,
+      direction: next.direction,
+      dataThrough: res.data_through,
+    });
+  };
+
+  const handleListChange = (patch) => {
+    if (useCrmClientsStore.getState().mode === "all") {
+      loadAllClients(patch);
     } else {
-      update({
-        fullScreen: false,
-      });
+      updateList(patch);
     }
   };
+
+  const exportClients = () => {
+    const { sort, direction } = useCrmClientsStore.getState();
+    return downloadExport(
+      "export_clients",
+      { ...allTimeFilters(useCrmStore.getState()), sort, direction },
+      "crm_clients.zip",
+    );
+  };
+
+  /** Фильтры по заказу имеют смысл только вместе с периодом. */
+  const hasOrderFilters = (filters) =>
+    Boolean(
+      filters.promo ||
+        filters.promo_dr ||
+        filters.promo_check ||
+        filters.order_utm ||
+        filters.categories?.length ||
+        filters.items?.length ||
+        Number(filters.sum_from) ||
+        Number(filters.sum_to) ||
+        (filters.order_types?.length && filters.order_types.length < order_types_all.length) ||
+        (filters.delivery_type?.length && filters.delivery_type.length < delivery_types.length),
+    );
 
   const getClientHistory = async () => {
     const {
@@ -393,9 +421,7 @@ export default function CrmPage() {
       type_client,
       sum_from,
       sum_to,
-    } = useSiteClientsStore.getState();
-
-    const refreshToken = useClientHistoryStore.getState().refreshToken;
+    } = useCrmStore.getState();
 
     // validate
     if (!date_start) {
@@ -441,16 +467,28 @@ export default function CrmPage() {
     if (!resData?.st) {
       return showAlert(resData?.text || "За период нет данных", false);
     }
-    update({ clientHistory: resData.history, page: 0 });
+    listRequest.current += 1;
+    updateList({ mode: "period", clientHistory: resData.history, page: 0, ...DEFAULT_SORT });
   };
 
   const applyRequest = () => {
-    if (!form.date_start || !form.date_end) {
-      return showAlert("Пожалуйста, выберите обе даты", false);
+    const allTime = !form.date_start && !form.date_end;
+    const isDate = (value) => Boolean(value) && dayjs(value).isValid();
+    if (!allTime && !(isDate(form.date_start) && isDate(form.date_end))) {
+      return showAlert("Укажите обе даты или очистите период", false);
+    }
+    if (allTime && hasOrderFilters(form)) {
+      return showAlert(
+        "Чтобы отобрать по промокоду, UTM, позициям, сумме, типу доставки или тому, кто оформил, укажите период",
+        false,
+      );
     }
     updateMain(form);
-    refresh();
-    getClientHistory();
+    if (allTime) {
+      loadAllClients({ page: 0 }, form);
+    } else {
+      getClientHistory();
+    }
   };
 
   const exportXLSX = useXLSExport();
@@ -458,7 +496,10 @@ export default function CrmPage() {
   // Обработчик смены таба
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
-    if (newValue === 1) {
+    if (newValue === "dashboard") {
+      setDashboardOpened(true);
+    }
+    if (newValue === "segment") {
       getSegments();
     }
   };
@@ -525,14 +566,28 @@ export default function CrmPage() {
             onChange={handleTabChange}
             sx={{ mb: 2 }}
           >
-            <Tab label="Клиенты" />
-            {canAccess("segment") ? <Tab label="Сегмент" /> : null}
+            <Tab
+              label="Клиенты"
+              value="clients"
+            />
+            {canAccess("dashboard") ? (
+              <Tab
+                label="Дашборд"
+                value="dashboard"
+              />
+            ) : null}
+            {canAccess("segment") ? (
+              <Tab
+                label="Сегмент"
+                value="segment"
+              />
+            ) : null}
           </Tabs>
         </Grid>
 
         {/* Контент табов */}
         <Grid size={12}>
-          {activeTab === 0 && (
+          {activeTab === "clients" && (
             <ClientsTab
               form={form}
               setField={setField}
@@ -540,15 +595,26 @@ export default function CrmPage() {
               categories={categories}
               segments={segments}
               all_items={all_items}
-              clientHistory={clientHistory}
+              list={list}
+              onListChange={handleListChange}
               columns={columns}
               is_load={is_load}
               applyRequest={applyRequest}
               exportXLSX={exportXLSX}
+              exportClients={exportClients}
               canAccess={canAccess}
             />
           )}
-          {activeTab === 1 && canAccess("segment") && (
+          {/* После первого открытия вкладка только скрывается: выбранный период и загруженные данные сохраняются. */}
+          {dashboardOpened && canAccess("dashboard") && (
+            <Box hidden={activeTab !== "dashboard"}>
+              <CrmDashboard
+                points={points}
+                showAlert={showAlert}
+              />
+            </Box>
+          )}
+          {activeTab === "segment" && canAccess("segment") && (
             <SegmentTab
               categories={categories}
               points={points}

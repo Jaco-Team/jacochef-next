@@ -22,9 +22,9 @@ import {
 } from "@/ui/Forms";
 import dayjs from "dayjs";
 import { Clear, Download, Settings } from "@mui/icons-material";
-import { delivery_types, order_types_all } from "@/components/site_clients/config";
+import { delivery_types, order_types_all } from "@/components/crm/config";
 import { formatYMD } from "@/src/helpers/ui/formatDate";
-import ClientHistoryTable from "@/components/site_clients/history/ClientHistoryTable";
+import CrmClientsTable from "@/components/crm/CrmClientsTable";
 import React from "react";
 
 const TABLE_COLUMNS_STORAGE_KEY = "crm_clients_table_columns";
@@ -36,13 +36,19 @@ export const ClientsTab = ({
   categories,
   segments,
   all_items,
-  clientHistory,
+  list,
+  onListChange,
   columns,
   is_load,
   applyRequest,
   exportXLSX,
+  exportClients,
   canAccess,
 }) => {
+  const { clientHistory } = list;
+  const allTime = list.mode === "all";
+  const hasPeriod = Boolean(form.date_start || form.date_end);
+
   const defaultColumnKeys = React.useMemo(() => columns.map((column) => column.key), [columns]);
   const [tableSettingsOpen, setTableSettingsOpen] = React.useState(false);
   const [visibleColumnKeys, setVisibleColumnKeys] = React.useState(defaultColumnKeys);
@@ -112,8 +118,9 @@ export const ClientsTab = ({
           <MyDatePickerNew
             label="Дата от"
             customActions={true}
-            value={dayjs(form.date_start)}
-            maxDate={dayjs(form.date_end) ?? dayjs()}
+            clearable
+            value={form.date_start}
+            maxDate={form.date_end ? dayjs(form.date_end) : dayjs()}
             func={(e) => setField("date_start", e)}
           />
         </Grid>
@@ -122,8 +129,9 @@ export const ClientsTab = ({
           <MyDatePickerNew
             label="Дата до"
             customActions={true}
-            value={dayjs(form.date_end)}
-            minDate={dayjs(form.date_start)}
+            clearable
+            value={form.date_end}
+            minDate={form.date_start ? dayjs(form.date_start) : null}
             maxDate={dayjs()}
             func={(e) => setField("date_end", e)}
           />
@@ -132,7 +140,7 @@ export const ClientsTab = ({
         <Grid size={{ xs: 12, sm: 3 }}>
           <MyTextInput
             type="number"
-            label="Заказов за период, от"
+            label={hasPeriod ? "Заказов за период, от" : "Заказов за всё время, от"}
             value={form.orders_count}
             func={({ target }) => setField("orders_count", target?.value)}
           />
@@ -339,17 +347,21 @@ export const ClientsTab = ({
           )}
 
           {canAccess("download_file") && clientHistory?.length > 0 && (
-            <Tooltip title={<Typography>{"Скачать таблицу в Excel"}</Typography>}>
+            <Tooltip
+              title={<Typography>{allTime ? "Скачать весь список (CSV в архиве)" : "Скачать таблицу в Excel"}</Typography>}
+            >
               <span>
                 <Button
                   variant="contained"
                   sx={{ backgroundColor: "#3cb623ff" }}
                   onClick={() =>
-                    exportXLSX(
-                      clientHistory,
-                      columns,
-                      `client_history_${formatYMD(form.date_start)}-${formatYMD(form.date_end)}.xlsx`,
-                    )
+                    allTime
+                      ? exportClients()
+                      : exportXLSX(
+                          clientHistory,
+                          columns,
+                          `client_history_${formatYMD(form.date_start)}-${formatYMD(form.date_end)}.xlsx`,
+                        )
                   }
                 >
                   <Download />
@@ -394,14 +406,26 @@ export const ClientsTab = ({
       </Dialog>
       {!!clientHistory.length ? (
         <div>
-          <ClientHistoryTable
+          <CrmClientsTable
             columns={visibleColumns}
             rows={clientHistory}
-            tableContainerSx={{
-              maxHeight: "none",
-              overflowY: "visible",
-            }}
+            serverSide={allTime}
+            total={list.total}
+            page={list.page}
+            perPage={list.perPage}
+            sort={list.sort}
+            direction={list.direction}
+            onChange={onListChange}
           />
+          {allTime && list.dataThrough ? (
+            <Typography
+              variant="body2"
+              sx={{ color: "text.secondary" }}
+            >
+              Клиенты за всё время, данные на {formatYMD(list.dataThrough)}. Чтобы увидеть заказавших за период или
+              отобрать по заказам (промокод, UTM, позиции, сумма), укажите даты.
+            </Typography>
+          ) : null}
         </div>
       ) : (
         <Typography sx={{ mt: 3, mx: "auto" }}>Нет данных</Typography>
