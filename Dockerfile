@@ -36,6 +36,11 @@ RUN node scripts/copy-tinymce.js \
     && npm run build
 
 FROM base AS production
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 ARG BUILD_SHA=development
 ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
