@@ -1,16 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  TextField,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { JacoButton, JacoModal, JacoTextInput } from "@/design-system/shared/ui";
+import { Stack, Typography } from "@mui/material";
 
 export default function AdsOauthCodeModal({ open, connection, onClose, onSubmit }) {
   const [code, setCode] = useState("");
@@ -26,45 +18,53 @@ export default function AdsOauthCodeModal({ open, connection, onClose, onSubmit 
   };
 
   return (
-    <Dialog
+    <JacoModal
       open={open}
       onClose={onClose}
-      fullWidth
+      mobileCloseLabel="Закрыть"
       maxWidth="sm"
-    >
-      <DialogTitle>Обновить токены c OAuth Code</DialogTitle>
-      <DialogContent>
+      title="Обновить токены c OAuth Code"
+      actions={
         <Stack
-          spacing={2}
-          sx={{
-            mt: 1,
-          }}
+          direction="row"
+          spacing={1}
+          sx={{ justifyContent: "flex-end" }}
         >
-          <Typography
-            variant="body2"
-            sx={{ opacity: 0.8 }}
+          <JacoButton
+            tone="secondary"
+            onClick={onClose}
           >
-            Апи: {connection?.provider || "—"} • {connection?.name || connection?.id || "—"}
-          </Typography>
-
-          <TextField
-            fullWidth
-            label="One-time code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            autoFocus
-          />
+            Отмена
+          </JacoButton>
+          <JacoButton
+            tone="primary"
+            onClick={handleSubmit}
+          >
+            Отправить
+          </JacoButton>
         </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Отмена</Button>
-        <Button
-          variant="contained"
-          onClick={handleSubmit}
+      }
+    >
+      <Stack
+        spacing={2}
+        sx={{
+          mt: 1,
+        }}
+      >
+        <Typography
+          variant="body2"
+          sx={{ opacity: 0.8 }}
         >
-          Отправить
-        </Button>
-      </DialogActions>
-    </Dialog>
+          Апи: {connection?.provider || "—"} • {connection?.name || connection?.id || "—"}
+        </Typography>
+
+        <JacoTextInput
+          label="One-time code"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          autoFocus
+        />
+      </Stack>
+    </JacoModal>
   );
 }

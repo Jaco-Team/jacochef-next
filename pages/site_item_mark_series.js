@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 
+import { JacoAlert, JacoTextInput } from "@/design-system/shared/ui";
 import AddIcon from "@mui/icons-material/Add";
 import CloseIcon from "@mui/icons-material/Close";
 import EditIcon from "@mui/icons-material/Edit";
@@ -29,7 +30,6 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 
 import { MyAutocomplite, MyTextInput } from "@/ui/Forms";
-import MyAlert from "@/ui/MyAlert";
 import { api_laravel_local } from "@/src/api_new";
 
 const MODULE = "site_item_mark_series";
@@ -448,7 +448,7 @@ export default function SiteItemMarkSeries() {
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Код после окончания остатка"
                 value={form.series}
                 func={(e) => changeForm("series", e.target.value)}
@@ -466,7 +466,7 @@ export default function SiteItemMarkSeries() {
               />
             </Grid>
             <Grid size={{ xs: 12, md: 3 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Сортировка"
                 type="number"
                 value={form.sort}
@@ -477,7 +477,7 @@ export default function SiteItemMarkSeries() {
             {isEdit ? (
               <>
                 <Grid size={{ xs: 12, md: 4 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="Введено изначально"
                     type="number"
                     value={form.qty_start}
@@ -486,7 +486,7 @@ export default function SiteItemMarkSeries() {
                   />
                 </Grid>
                 <Grid size={{ xs: 12, md: 4 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="Остаток текущего кода"
                     type="number"
                     value={form.qty_left}
@@ -513,7 +513,7 @@ export default function SiteItemMarkSeries() {
               </>
             ) : (
               <Grid size={{ xs: 12, md: 4 }}>
-                <MyTextInput
+                <JacoTextInput
                   label="Остаток текущего кода"
                   type="number"
                   value={form.qty}
@@ -719,11 +719,11 @@ export default function SiteItemMarkSeries() {
   return (
     <>
       <Box aria-live="polite">
-        <MyAlert
+        <JacoAlert
           isOpen={alertOpen}
           onClose={() => setAlertOpen(false)}
           status={alertStatus}
-          text={alertText}
+          text={alertText || (alertStatus ? undefined : alertText)}
         />
       </Box>
       {formOpen ? renderFormDialog() : null}

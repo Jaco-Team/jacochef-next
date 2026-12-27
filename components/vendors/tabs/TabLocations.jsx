@@ -1,9 +1,9 @@
 "use client";
+import { JacoCheckbox } from "@/design-system/shared/ui";
 
 import {
   Card,
   CardContent,
-  Checkbox,
   Divider,
   FormControlLabel,
   FormGroup,
@@ -34,8 +34,9 @@ export default function TabLocations({ canEdit, onToggleCity }) {
                 {(allCities || []).map((city) => (
                   <FormControlLabel
                     key={city.id}
+                    sx={{ mx: 0, my: 0.5, gap: 1 }}
                     control={
-                      <Checkbox
+                      <JacoCheckbox
                         checked={selectedCityIds.has(Number(city.id))}
                         onChange={() => onToggleCity(city)}
                       />

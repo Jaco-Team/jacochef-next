@@ -1,8 +1,9 @@
 "use client";
+import JacoPopup from "./JacoPopup";
+import { JacoButton } from "@/design-system/shared/ui";
 
-import { Button, DialogActions, DialogContent, Stack } from "@mui/material";
+import { Stack } from "@mui/material";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
-import MyModal from "@/ui/MyModal";
 
 export default function VendorEditDialog({
   open,
@@ -16,31 +17,34 @@ export default function VendorEditDialog({
   maxWidth = "md",
 }) {
   return (
-    <MyModal
+    <JacoPopup
       open={open}
       onClose={onClose}
       title={title}
       maxWidth={maxWidth}
+      contentSx={{ pb: 2 }}
+      actions={
+        <>
+          <JacoButton
+            tone="secondary"
+            onClick={onClose}
+            disabled={isSubmitting}
+          >
+            Отмена
+          </JacoButton>
+          <JacoButton
+            tone="primary"
+            variant="contained"
+            startIcon={<SaveOutlinedIcon />}
+            onClick={onSubmit}
+            disabled={isSubmitting || isSubmitDisabled}
+          >
+            {submitLabel}
+          </JacoButton>
+        </>
+      }
     >
-      <DialogContent sx={{ pb: 2 }}>
-        <Stack spacing={3}>{children}</Stack>
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 3 }}>
-        <Button
-          onClick={onClose}
-          disabled={isSubmitting}
-        >
-          Отмена
-        </Button>
-        <Button
-          variant="contained"
-          startIcon={<SaveOutlinedIcon />}
-          onClick={onSubmit}
-          disabled={isSubmitting || isSubmitDisabled}
-        >
-          {submitLabel}
-        </Button>
-      </DialogActions>
-    </MyModal>
+      <Stack spacing={3}>{children}</Stack>
+    </JacoPopup>
   );
 }

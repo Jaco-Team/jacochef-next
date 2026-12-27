@@ -13,8 +13,11 @@ const meta = {
   parameters: {
     docs: {
       description: {
-        component:
-          "Переиспользуемый responsive modal shell из design-system/shared/ui: desktop Dialog и mobile SwipeableDrawer по одному контракту.",
+        component: `Импорт — \`@/design-system/shared/ui\`.
+
+- **\`useJacoConfirm\`** — подтверждение действия. Без \`delay\` кнопка ОК выполняет действие сразу. Положительный \`delay\` (секунды) оставляет окно открытым после ОК: пользователь видит обратный отсчёт и может отменить действие. \`withConfirm\` принимает объект опций или прежние аргументы \`(callback, message, delay)\`. Задавайте текст и \`confirmTone\` по смыслу действия.
+- **\`JacoModal\`** — диалог с заголовком, содержимым и действиями. Используйте для формы или подтверждения, когда достаточно общего расположения кнопок.
+- **\`JacoResponsiveModalShell\`** — оболочка со связным поведением на десктопе и мобильном экране. Например, детали заказа в модуле «Заказы» и диалоги модуля «График работы (наиновейший)». Используйте управляемое открытие и закрытие; проверяйте действие закрытия и прокрутку содержимого на мобильном экране.`,
       },
     },
   },
@@ -45,6 +48,31 @@ function ActionConfirmation({ destructive = false }) {
 }
 export const SaveConfirmation = () => <ActionConfirmation />;
 export const DiscardConfirmation = () => <ActionConfirmation destructive />;
+
+export function DelayedConfirmation() {
+  const [result, setResult] = useState("Запись на месте");
+  const { withConfirm, ConfirmDialog } = useJacoConfirm();
+  return (
+    <Stack
+      spacing={2}
+      alignItems="flex-start"
+    >
+      <JacoButton
+        tone="danger"
+        onClick={withConfirm(() => setResult("Запись удалена"), {
+          message: "Удалить запись?",
+          cancelLabel: "Отмена",
+          confirmTone: "danger",
+          delay: 3,
+        })}
+      >
+        Удалить с задержкой
+      </JacoButton>
+      <Typography>{result}</Typography>
+      <ConfirmDialog />
+    </Stack>
+  );
+}
 
 export function MobileHeaderClose() {
   const [open, setOpen] = useState(true);

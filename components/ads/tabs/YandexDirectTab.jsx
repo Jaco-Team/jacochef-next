@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   Box,
-  Button,
+  IconButton,
   Paper,
   Stack,
   Table,
@@ -27,7 +27,7 @@ import HourglassEmptyIcon from "@mui/icons-material/HourglassEmpty";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 
 import { useAdsStore } from "../useAdsStore";
-import { MyDatePickerNew } from "@/ui/Forms";
+import { JacoButton, JacoDatePicker, JacoIconButton } from "@/design-system/shared/ui";
 import { formatYMD } from "@/src/helpers/ui/formatDate";
 import useXLSExport from "@/src/hooks/useXLSXExport";
 import { QueryStats } from "@mui/icons-material";
@@ -231,7 +231,7 @@ export default function YandexDirectTab({ api_laravel, showAlert }) {
               spacing={2}
             >
               <Grid size={{ xs: 12, md: 4 }}>
-                <MyDatePickerNew
+                <JacoDatePicker
                   func={(v) => setDates({ date_start: formatYMD(v) })}
                   value={date_start}
                   label="Начало периода"
@@ -239,7 +239,7 @@ export default function YandexDirectTab({ api_laravel, showAlert }) {
               </Grid>
 
               <Grid size={{ xs: 12, md: 4 }}>
-                <MyDatePickerNew
+                <JacoDatePicker
                   func={(v) => setDates({ date_end: formatYMD(v) })}
                   value={date_end}
                   label="Конец периода"
@@ -256,19 +256,18 @@ export default function YandexDirectTab({ api_laravel, showAlert }) {
                     height: "100%",
                   }}
                 >
-                  <Button
-                    variant="contained"
+                  <JacoButton
+                    tone="primary"
                     disabled={!canSubmit}
                     onClick={getStats}
                   >
                     Получить статистику
-                  </Button>
+                  </JacoButton>
 
                   <Tooltip title={<Typography>{"Скачать таблицу в Excel"}</Typography>}>
                     <span>
-                      <Button
-                        variant="contained"
-                        sx={{ backgroundColor: "#3cb623ff" }}
+                      <JacoIconButton
+                        aria-label="Скачать таблицу в Excel"
                         disabled={!sortedCampaigns.length}
                         onClick={() =>
                           exportXLSX(
@@ -280,7 +279,7 @@ export default function YandexDirectTab({ api_laravel, showAlert }) {
                         }
                       >
                         <DownloadIcon />
-                      </Button>
+                      </JacoIconButton>
                     </span>
                   </Tooltip>
                 </Stack>
@@ -385,18 +384,17 @@ export default function YandexDirectTab({ api_laravel, showAlert }) {
                                 {c.name}
                               </Typography>
                               <Tooltip title={<Typography>Показать графики</Typography>}>
-                                <QueryStats
-                                  sx={{
-                                    fontSize: 16,
-                                    cursor: "pointer",
-                                    color: "text.secondary",
-                                    ml: "auto",
-                                  }}
+                                <IconButton
+                                  size="small"
+                                  aria-label={`Показать графики: ${c.name}`}
+                                  sx={{ ml: "auto" }}
                                   onClick={() => {
                                     setChartData(buildTimeSeries(c));
                                     setIsChartOpen(true);
                                   }}
-                                />
+                                >
+                                  <QueryStats sx={{ fontSize: 16 }} />
+                                </IconButton>
                               </Tooltip>
                             </Stack>
 

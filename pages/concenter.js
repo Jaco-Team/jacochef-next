@@ -1,8 +1,6 @@
 import React from "react";
 
 import Grid from "@mui/material/Grid";
-import Button from "@mui/material/Button";
-import ButtonGroup from "@mui/material/ButtonGroup";
 
 import PropTypes from "prop-types";
 import Tabs from "@mui/material/Tabs";
@@ -32,10 +30,7 @@ import Radio from "@mui/material/Radio";
 import RadioGroup from "@mui/material/RadioGroup";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import FormControl from "@mui/material/FormControl";
-import TextField from "@mui/material/TextField";
 
-import Backdrop from "@mui/material/Backdrop";
-import CircularProgress from "@mui/material/CircularProgress";
 import Typography from "@mui/material/Typography";
 
 import { api, api_laravel, api_laravel_local } from "@/src/api_new";
@@ -44,10 +39,18 @@ import dayjs from "dayjs";
 import dynamic from "next/dynamic";
 import Paper from "@mui/material/Paper";
 import TableContainer from "@mui/material/TableContainer";
-import Checkbox from "@mui/material/Checkbox";
 import { formatDate } from "@/src/helpers/ui/formatDate";
 import DriversMap from "@/ui/DriversMap/DriversMap";
-import { MyAutocomplite, MyDatePickerNew, MySelect, MyTextInput } from "@/ui/Forms";
+import {
+  JacoAutocomplete,
+  JacoBackdropLoader,
+  JacoButton,
+  JacoCheckboxField,
+  JacoDatePicker,
+  JacoSelect,
+  JacoTextInput,
+  JacoModal,
+} from "@/design-system/shared/ui";
 import { styled } from "@mui/material";
 import ArrowBackIosNewIcon from "@mui/icons-material/ArrowBackIosNew";
 
@@ -70,7 +73,7 @@ function a11yProps(index) {
 }
 
 const Accordion2 = styled((props) => (
-  <MuiAccordion
+  <Accordion
     disableGutters
     elevation={0}
     square
@@ -139,9 +142,8 @@ class Concenter_ extends React.Component {
     const cities = Array.isArray(data.cities) ? data.cities : [];
     const points = Array.isArray(data.points) ? data.points : [];
     const city_id = cities[0]?.id ?? "";
-    const need_points = city_id === ""
-      ? []
-      : points.filter((item) => Number(item.city_id) === Number(city_id));
+    const need_points =
+      city_id === "" ? [] : points.filter((item) => Number(item.city_id) === Number(city_id));
     const point_id = Number(need_points[0]?.id) || 0;
 
     this.setState(
@@ -247,7 +249,8 @@ class Concenter_ extends React.Component {
     if (
       point_id !== Number(this.state.point_id) ||
       data.date !== dayjs(this.state.date).format("YYYY-MM-DD")
-    ) return;
+    )
+      return;
 
     const orders = Array.isArray(res?.orders) ? res.orders : [];
     const drivers = this.collectDrivers(orders);
@@ -330,6 +333,7 @@ class Concenter_ extends React.Component {
     if (res["st"] === true) {
       this.setState({
         modalDialogDel: false,
+        confirmDialogDel: false,
         modalDialog: false,
       });
 
@@ -396,7 +400,7 @@ class Concenter_ extends React.Component {
 
         if (res["st"] == true) {
           alert("Обращение зафиксировано");
-          this.setState({ modalDialog: false });
+          this.setState({ modalDialog: false, confirmDialog: false });
         } else {
           alert(res["text"]);
         }
@@ -417,7 +421,7 @@ class Concenter_ extends React.Component {
 
         if (res["st"] == true) {
           alert("Обращение зафиксировано");
-          this.setState({ modalDialog: false });
+          this.setState({ modalDialog: false, confirmDialog: false });
         } else {
           alert(res["text"]);
         }
@@ -492,9 +496,7 @@ class Concenter_ extends React.Component {
     }
 
     if (this.state.driver && this.hasAccess(this.state.acces?.driver_access)) {
-      renderOrders = renderOrders.filter(
-        (item) => Number(item.driver_id) === this.state.driver.id,
-      );
+      renderOrders = renderOrders.filter((item) => Number(item.driver_id) === this.state.driver.id);
     }
 
     this.setState({
@@ -508,12 +510,7 @@ class Concenter_ extends React.Component {
     const { acces, err_info } = this.state;
     return (
       <>
-        <Backdrop
-          style={{ zIndex: 99 }}
-          open={this.state.is_load}
-        >
-          <CircularProgress color="inherit" />
-        </Backdrop>
+        <JacoBackdropLoader open={this.state.is_load} />
         {!this.state.showOrder ? null : (
           <Dialog
             open={!!this.state.modalDialog}
@@ -964,22 +961,7 @@ class Concenter_ extends React.Component {
               <DialogActions
                 style={{ justifyContent: "center", padding: "15px 0px", marginLeft: "40px" }}
               >
-                <ButtonGroup
-                  disableElevation={true}
-                  disableRipple={true}
-                  variant="contained"
-                  className="BtnBorderOther"
-                  style={{ marginRight: 24 }}
-                >
-                  <Button
-                    style={{ borderRadius: "12px" }}
-                    variant="contained"
-                    className="BtnCardMain CardInCardItem"
-                    onClick={this.closeOrder.bind(this)}
-                  >
-                    Отменить заказ
-                  </Button>
-                </ButtonGroup>
+                <JacoButton onClick={this.closeOrder.bind(this)}>Отменить заказ</JacoButton>
               </DialogActions>
             ) : null}
 
@@ -987,21 +969,7 @@ class Concenter_ extends React.Component {
             parseInt(acces?.withdraw_an_order_access) &&
             parseInt(this.state.showOrder.order.status_order) !== 6 ? (
               <DialogActions style={{ justifyContent: "flex-end", padding: "15px 0px" }}>
-                <ButtonGroup
-                  disableElevation={true}
-                  disableRipple={true}
-                  variant="contained"
-                  className="BtnBorderOther"
-                  style={{ marginRight: 24 }}
-                >
-                  <Button
-                    variant="contained"
-                    className="BtnCardMain CardInCardItem"
-                    onClick={this.closeDriver.bind(this)}
-                  >
-                    Снять заказ с курьера
-                  </Button>
-                </ButtonGroup>
+                <JacoButton onClick={this.closeDriver.bind(this)}>Снять заказ с курьера</JacoButton>
               </DialogActions>
             ) : null}
 
@@ -1010,219 +978,135 @@ class Concenter_ extends React.Component {
             parseInt(this.state.showOrder.order.check_pos) >= 0 &&
             parseInt(acces?.client_not_access) ? (
               <DialogActions style={{ justifyContent: "flex-end", padding: "15px 0px" }}>
-                <ButtonGroup
-                  disableElevation={true}
-                  disableRipple={true}
-                  variant="contained"
-                  className="BtnBorderOther"
-                  style={{ marginRight: 24 }}
-                >
-                  <Button
-                    variant="contained"
-                    className="BtnCardMain CardInCardItemYellow"
-                    onClick={() => this.setState({ confirmDialog: true })}
-                  >
-                    Клиент не вышел на связь
-                  </Button>
-                </ButtonGroup>
+                <JacoButton onClick={() => this.setState({ confirmDialog: true })}>
+                  Клиент не вышел на связь
+                </JacoButton>
               </DialogActions>
             ) : null}
           </Dialog>
         )}
         {!this.state.showOrder ? null : (
-          <Dialog
+          <JacoModal
             open={!!this.state.modalDialogDel}
-            onClose={() => {
-              this.setState({ modalDialogDel: false });
-            }}
-            aria-labelledby="alert-dialog-title"
-            aria-describedby="alert-dialog-description"
-          >
-            <DialogTitle style={{ textAlign: "center" }}>
-              Отмена заказа {this.state.showOrder.order.order_id}
-            </DialogTitle>
-            <DialogContent>
-              <FormControl component="fieldset">
-                <RadioGroup
-                  name="typeDel"
-                  value={this.state.typeDel}
-                  onChange={this.changeAddr}
-                >
-                  {this.state.radiogroup_options.map((item, key) => (
-                    <FormControlLabel
-                      key={key}
-                      value={item.id}
-                      control={<Radio />}
-                      label={item.label}
-                    />
-                  ))}
-                </RadioGroup>
-              </FormControl>
-
-              <TextField
-                //autoFocus
-                onFocus={() => {
-                  this.setState({ typeDel: "4" });
-                }}
-                value={this.state.textDel}
-                onChange={this.changeText.bind(this)}
-                margin="dense"
-                id="name"
-                label="Причина отмены"
-                type="text"
-                fullWidth
-              />
-            </DialogContent>
-
-            <DialogActions style={{ paddingBottom: 24 }}>
-              <ButtonGroup
-                disableElevation={true}
-                disableRipple={true}
-                variant="contained"
-                className="BtnBorderOther"
-                style={{ marginRight: 24 }}
-              >
-                <Button
-                  variant="contained"
-                  className="BtnCardMain CardInCardItem"
-                  onClick={() => {
-                    this.setState({ delOrder: false });
-                  }}
+            onClose={() => this.setState({ modalDialogDel: false })}
+            title={`Отмена заказа ${this.state.showOrder.order.order_id}`}
+            maxWidth="sm"
+            actions={
+              <>
+                <JacoButton
+                  tone="secondary"
+                  onClick={() => this.setState({ modalDialogDel: false })}
                 >
                   К заказу
-                </Button>
-              </ButtonGroup>
-
-              <ButtonGroup
-                disableElevation={true}
-                disableRipple={true}
-                variant="contained"
-                className="BtnBorderOther"
-                style={{ marginRight: 24 }}
-              >
-                <Button
-                  variant="contained"
-                  className="BtnCardMain CardInCardItem"
+                </JacoButton>
+                <JacoButton
+                  tone="danger"
                   onClick={() => this.setState({ confirmDialogDel: true })}
                 >
                   Отменить заказ
-                </Button>
-              </ButtonGroup>
-            </DialogActions>
-          </Dialog>
+                </JacoButton>
+              </>
+            }
+          >
+            <FormControl component="fieldset">
+              <RadioGroup
+                name="typeDel"
+                value={this.state.typeDel}
+                onChange={this.changeAddr}
+              >
+                {this.state.radiogroup_options.map((item) => (
+                  <FormControlLabel
+                    key={item.id}
+                    value={item.id}
+                    control={<Radio />}
+                    label={item.label}
+                  />
+                ))}
+              </RadioGroup>
+            </FormControl>
+            <JacoTextInput
+              onFocus={() => this.setState({ typeDel: "4" })}
+              value={this.state.textDel}
+              onChange={this.changeText.bind(this)}
+              label="Причина отмены"
+            />
+          </JacoModal>
         )}
-        <Dialog
-          sx={{ "& .MuiDialog-paper": { width: "80%", maxHeight: 435 } }}
-          maxWidth="xs"
+        <JacoModal
           open={!!this.state.confirmDialog}
           onClose={() => this.setState({ confirmDialog: false })}
-        >
-          <DialogTitle>Подтвердите действие</DialogTitle>
-          <DialogContent
-            align="center"
-            sx={{ fontWeight: "bold" }}
-          >
-            <p style={{ marginBottom: 20 }}>
-              Курьер, предположительно, находиться далеко от клиента, точно оформить довоз?
-            </p>
-
-            <MyTextInput
-              label="Причина"
-              value={this.state.text}
-              multiline={true}
-              maxRows={5}
-              func={(event) => {
-                this.setState({ text: event.target.value });
-              }}
-            />
-          </DialogContent>
-          <DialogActions>
-            <Button
-              autoFocus
-              onClick={() => this.setState({ confirmDialog: false })}
-            >
-              Отмена
-            </Button>
-            <Button onClick={this.fakeUser.bind(this)}>Подтвердить</Button>
-          </DialogActions>
-        </Dialog>
-        <Dialog
-          sx={{ "& .MuiDialog-paper": { width: "80%", maxHeight: 435 } }}
+          title="Подтвердите действие"
           maxWidth="xs"
+          actions={
+            <>
+              <JacoButton
+                tone="secondary"
+                onClick={() => this.setState({ confirmDialog: false })}
+              >
+                Отмена
+              </JacoButton>
+              <JacoButton onClick={this.fakeUser.bind(this)}>Подтвердить</JacoButton>
+            </>
+          }
+        >
+          <p>Курьер, предположительно, находится далеко от клиента, точно оформить довоз?</p>
+          <JacoTextInput
+            label="Причина"
+            value={this.state.text}
+            multiline
+            maxRows={5}
+            onChange={(event) => this.setState({ text: event.target.value })}
+          />
+        </JacoModal>
+        <JacoModal
           open={!!this.state.confirmDialogDel}
           onClose={() => this.setState({ confirmDialogDel: false })}
-        >
-          <DialogTitle>Подтвердите действие</DialogTitle>
-          <DialogContent
-            align="center"
-            sx={{ fontWeight: "bold" }}
-          >
-            <p style={{ marginBottom: 20 }}>
-              "Отменить заказ #{this.state.showOrder?.order?.order_id}?
-            </p>
-          </DialogContent>
-          <DialogActions>
-            <Button
-              autoFocus
-              onClick={() => this.setState({ confirmDialogDel: false })}
-            >
-              Отмена
-            </Button>
-            <Button onClick={this.closeOrderTrue.bind(this)}>Подтвердить</Button>
-          </DialogActions>
-        </Dialog>
-        {!this.state.showOrder ? null : (
-          <Dialog
-            open={this.state.modalDialogDelDriver}
-            onClose={() => {
-              this.setState({ modalDialogDelDriver: false });
-            }}
-            aria-labelledby="alert-dialog-title"
-            aria-describedby="alert-dialog-description"
-          >
-            <DialogTitle style={{ textAlign: "center" }}>
-              Снять с курьера заказ {this.state.showOrder.order.order_id}
-            </DialogTitle>
-            <DialogContent>
-              Снять с курьера заказ {this.state.showOrder.order.order_id}
-            </DialogContent>
-
-            <DialogActions style={{ paddingBottom: 24 }}>
-              <ButtonGroup
-                disableElevation={true}
-                disableRipple={true}
-                variant="contained"
-                className="BtnBorderOther"
-                style={{ marginRight: 24 }}
+          title="Подтвердите действие"
+          maxWidth="xs"
+          actions={
+            <>
+              <JacoButton
+                tone="secondary"
+                onClick={() => this.setState({ confirmDialogDel: false })}
               >
-                <Button
-                  variant="contained"
-                  className="BtnCardMain CardInCardItem"
-                  onClick={() => {
-                    this.setState({ modalDialogDelDriver: false });
-                  }}
+                Отмена
+              </JacoButton>
+              <JacoButton
+                tone="danger"
+                onClick={this.closeOrderTrue.bind(this)}
+              >
+                Подтвердить
+              </JacoButton>
+            </>
+          }
+        >
+          <p>Отменить заказ #{this.state.showOrder?.order?.order_id}?</p>
+        </JacoModal>
+        {!this.state.showOrder ? null : (
+          <JacoModal
+            open={this.state.modalDialogDelDriver}
+            onClose={() => this.setState({ modalDialogDelDriver: false })}
+            title={`Снять с курьера заказ ${this.state.showOrder.order.order_id}`}
+            maxWidth="sm"
+            actions={
+              <>
+                <JacoButton
+                  tone="secondary"
+                  onClick={() => this.setState({ modalDialogDelDriver: false })}
                 >
                   Отмена
-                </Button>
-              </ButtonGroup>
-
-              <ButtonGroup
-                disableElevation={true}
-                disableRipple={true}
-                variant="contained"
-                className="BtnBorderOther"
-                style={{ marginRight: 24 }}
-              >
-                <Button
-                  variant="contained"
-                  className="BtnCardMain CardInCardItem"
+                </JacoButton>
+                <JacoButton
+                  tone="danger"
                   onClick={this.closeDriverTrue.bind(this)}
                 >
                   Да
-                </Button>
-              </ButtonGroup>
-            </DialogActions>
-          </Dialog>
+                </JacoButton>
+              </>
+            }
+          >
+            Снять с курьера заказ {this.state.showOrder.order.order_id}?
+          </JacoModal>
         )}
         <Grid
           container
@@ -1244,8 +1128,9 @@ class Concenter_ extends React.Component {
               sm: 3,
             }}
           >
-            <MySelect
-              data={this.state.cities}
+            <JacoSelect
+              options={this.state.cities}
+              allowNone={false}
               value={this.state.city_id}
               func={this.changeCity.bind(this)}
               label="Город"
@@ -1258,7 +1143,7 @@ class Concenter_ extends React.Component {
               sm: 3,
             }}
           >
-            <MyDatePickerNew
+            <JacoDatePicker
               label={"Дата"}
               value={this.state.date}
               func={this.changeDate.bind(this)}
@@ -1271,7 +1156,7 @@ class Concenter_ extends React.Component {
               sm: 3,
             }}
           >
-            <MyTextInput
+            <JacoTextInput
               label={"Номер телефона"}
               value={this.state.number}
               func={this.changeNumber.bind(this)}
@@ -1283,7 +1168,7 @@ class Concenter_ extends React.Component {
               sm: 3,
             }}
           >
-            <MyTextInput
+            <JacoTextInput
               label={"Адрес"}
               value={this.state.addr}
               func={this.changeAddrSt.bind(this)}
@@ -1297,10 +1182,10 @@ class Concenter_ extends React.Component {
                 sm: 3,
               }}
             >
-              <MyAutocomplite
+              <JacoAutocomplete
                 label="Водитель"
                 multiple={false}
-                data={this.state.drivers}
+                options={this.state.drivers}
                 value={this.state.driver}
                 func={this.changeDriver.bind(this)}
               />
@@ -1313,26 +1198,13 @@ class Concenter_ extends React.Component {
               sm: 12,
             }}
           >
-            <FormControlLabel
-              control={
-                <Checkbox
-                  edge="end"
-                  onChange={() =>
-                    this.setState({ sort: !this.state.sort }, () => this.btnGetOrders.bind(this))
-                  }
-                  checked={this.state.sort}
-                  sx={{ marginRight: "2px" }}
-                />
-              }
-              sx={{ marginRight: "22px" }}
+            <JacoCheckboxField
+              checked={this.state.sort}
+              onChange={() => this.setState({ sort: !this.state.sort }, () => this.btnGetOrders())}
               label="Сортировать по времени выхода на стол"
+              sx={{ mr: 2 }}
             />
-            <Button
-              variant="contained"
-              onClick={this.btnGetOrders.bind(this)}
-            >
-              Обновить данные
-            </Button>
+            <JacoButton onClick={this.btnGetOrders.bind(this)}>Обновить данные</JacoButton>
           </Grid>
 
           <Grid

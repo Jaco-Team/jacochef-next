@@ -80,6 +80,7 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@storybook/addon-a11y": "^10.5.10",
+    "@storybook/addon-docs": "10.6.0",
     "@storybook/nextjs": "^10.5.10",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",

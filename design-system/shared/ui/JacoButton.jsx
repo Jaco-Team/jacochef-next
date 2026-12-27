@@ -1,57 +1,47 @@
 import { Button as MuiButton, CircularProgress } from "@mui/material";
 import { uiColors, uiControl, uiRadii, uiStateColors, uiTypography } from "../tokens";
 
-const variantStyles = {
-  primary: {
-    color: "#FFFFFF",
-    backgroundColor: uiColors.primary,
-    "&:hover": {
-      backgroundColor: uiColors.primaryHover,
-    },
-  },
-  success: {
-    color: "#FFFFFF",
-    backgroundColor: uiColors.success,
-    "&:hover": {
-      backgroundColor: uiColors.successHover,
-    },
-  },
-  danger: {
-    color: "#FFFFFF",
-    backgroundColor: uiColors.danger,
-    "&:hover": {
-      backgroundColor: uiColors.dangerHover,
-    },
-  },
-  // Attention actions that are not destructive, e.g. sending work back for rework.
-  warning: {
-    color: uiColors.textStrong,
-    backgroundColor: uiColors.warning,
-    "&:hover": {
-      backgroundColor: uiColors.warningHover,
-    },
-  },
-  secondary: {
-    color: uiColors.text,
-    borderColor: uiColors.border,
-    backgroundColor: uiColors.surface,
-    "&:hover": {
-      borderColor: uiColors.border,
-      backgroundColor: uiStateColors.hover,
-    },
-  },
-  outlinePrimary: {
-    color: uiColors.primary,
-    borderColor: uiColors.primary,
-    backgroundColor: uiColors.surface,
-    "&:hover": {
-      borderColor: uiColors.primaryHover,
-      backgroundColor: uiColors.primarySoft,
-    },
-  },
+const palettes = {
+  primary: { color: uiColors.primary, hover: uiColors.primaryHover, soft: uiColors.primarySoft },
+  success: { color: uiColors.success, hover: uiColors.successHover, soft: uiColors.successSoft },
+  danger: { color: uiColors.danger, hover: uiColors.dangerHover, soft: uiColors.dangerSoft },
+  warning: { color: uiColors.warning, hover: uiColors.warningHover, soft: uiColors.warningSoft },
+  secondary: { color: uiColors.text, hover: uiColors.textStrong, soft: uiStateColors.hover },
 };
 
-const filledTones = new Set(["primary", "success", "danger", "warning"]);
+function getVariantStyles(tone, variant) {
+  const palette = palettes[tone === "outlinePrimary" ? "primary" : tone] ?? palettes.primary;
+  if (variant === "text") {
+    return {
+      color: palette.color,
+      backgroundColor: "transparent",
+      "&:hover": { backgroundColor: palette.soft },
+    };
+  }
+  if (variant === "outlined") {
+    return {
+      color: palette.color,
+      borderColor: tone === "secondary" ? uiColors.border : palette.color,
+      backgroundColor: uiColors.surface,
+      "&:hover": {
+        borderColor: tone === "secondary" ? uiColors.border : palette.hover,
+        backgroundColor: palette.soft,
+      },
+    };
+  }
+  if (tone === "secondary") {
+    return {
+      color: uiColors.textStrong,
+      backgroundColor: uiColors.surfaceMuted,
+      "&:hover": { backgroundColor: uiColors.disabled },
+    };
+  }
+  return {
+    color: tone === "warning" ? uiColors.textStrong : uiColors.surface,
+    backgroundColor: palette.color,
+    "&:hover": { backgroundColor: palette.hover },
+  };
+}
 
 export default function JacoButton({
   tone = "primary",
@@ -66,8 +56,7 @@ export default function JacoButton({
 }) {
   const resolvedVariant =
     variant || (tone === "secondary" || tone === "outlinePrimary" ? "outlined" : "contained");
-  const toneStyles = variantStyles[tone] || variantStyles.primary;
-  const isFilledLoading = loading && filledTones.has(tone);
+  const toneStyles = getVariantStyles(tone, resolvedVariant);
 
   return (
     <MuiButton
@@ -86,21 +75,19 @@ export default function JacoButton({
         "&:hover": {
           boxShadow: "none",
         },
-        "&.Mui-disabled": {
-          backgroundColor: uiStateColors.disabledSurface,
-          borderColor: uiColors.border,
-          color: uiStateColors.disabledText,
-        },
-        ...(isFilledLoading
-          ? {
-              "&.Mui-disabled": {
-                backgroundColor: toneStyles.backgroundColor,
-                borderColor: toneStyles.backgroundColor,
-                color: toneStyles.color,
-              },
-            }
-          : {}),
         ...toneStyles,
+        "&.Mui-disabled": loading
+          ? {
+              color: toneStyles.color,
+              borderColor: resolvedVariant === "outlined" ? toneStyles.borderColor : "transparent",
+              backgroundColor: toneStyles.backgroundColor,
+            }
+          : {
+              color: uiStateColors.disabledText,
+              borderColor: resolvedVariant === "outlined" ? uiColors.border : "transparent",
+              backgroundColor:
+                resolvedVariant === "contained" ? uiStateColors.disabledSurface : "transparent",
+            },
         ...sx,
       }}
       {...props}

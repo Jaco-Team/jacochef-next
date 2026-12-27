@@ -27,8 +27,8 @@ import useApi from "@/src/hooks/useApi";
 import useMyAlert from "@/src/hooks/useMyAlert";
 import { useConfirm } from "@/src/hooks/useConfirm";
 import handleUserAccess from "@/src/helpers/access/handleUserAccess";
-import MyAlert from "@/ui/MyAlert";
-import { MyAutocomplite, MyTextInput } from "@/ui/Forms";
+import { JacoAlert, JacoTextInput } from "@/design-system/shared/ui";
+import { MyAutocomplite } from "@/ui/Forms";
 import ExcelIcon from "@/ui/ExcelIcon";
 
 import {
@@ -555,11 +555,11 @@ export default function CoverageControlPage() {
         <CircularProgress color="inherit" />
       </Backdrop>
       <ConfirmDialog />
-      <MyAlert
+      <JacoAlert
         isOpen={isAlert}
         onClose={closeAlert}
         status={alertStatus}
-        text={alertMessage}
+        text={alertMessage || undefined}
       />
       <MaterialFormModal
         open={materialFormOpen}
@@ -672,7 +672,7 @@ export default function CoverageControlPage() {
         </Grid>
 
         <Grid size={{ xs: 12, sm: 4 }}>
-          <MyTextInput
+          <JacoTextInput
             label="Поиск"
             value={filters.search}
             func={(e) => setFilter("search", e.target.value)}

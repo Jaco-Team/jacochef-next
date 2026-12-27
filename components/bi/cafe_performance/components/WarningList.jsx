@@ -1,6 +1,7 @@
 "use client";
 
-import { Alert, Stack } from "@mui/material";
+import { JacoAlert } from "@/design-system/shared/ui";
+import { Stack } from "@mui/material";
 
 export default function WarningList({ warnings = [] }) {
   if (!warnings?.length) return null;
@@ -8,13 +9,13 @@ export default function WarningList({ warnings = [] }) {
   return (
     <Stack spacing={1.5}>
       {warnings.map((warning, index) => (
-        <Alert
+        <JacoAlert
           key={`${warning}-${index}`}
           severity="warning"
           variant="outlined"
         >
           {warning}
-        </Alert>
+        </JacoAlert>
       ))}
     </Stack>
   );

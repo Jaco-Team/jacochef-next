@@ -1,19 +1,16 @@
 "use client";
 
-import { Fragment } from "react";
 import {
-  Button,
-  Card,
-  CardContent,
-  Divider,
-  Grid,
-  IconButton,
-  Stack,
-  Typography,
-} from "@mui/material";
+  JacoTextInput,
+  JacoAutocomplete,
+  JacoCheckboxField,
+  JacoButton,
+} from "@/design-system/shared/ui";
+import { Fragment } from "react";
+import { Card, CardContent, Divider, Grid, IconButton, Stack, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
-import { MyAutocomplite, MyCheckBox, MyTextInput } from "@/ui/Forms";
+
 import { createEmptyMail, getPointOptions } from "./vendorFormUtils";
 
 export function VendorMainSection({
@@ -42,14 +39,14 @@ export function VendorMainSection({
             spacing={2}
           >
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Наименование"
                 value={vendor.name}
                 func={(event) => onVendorChange("name", event.target.value)}
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Мин. сумма заказа"
                 value={vendor.min_price}
                 isDecimalMask
@@ -57,7 +54,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={12}>
-              <MyTextInput
+              <JacoTextInput
                 label="Описание"
                 value={vendor.text}
                 func={(event) => onVendorChange("text", event.target.value)}
@@ -66,7 +63,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="ИНН"
                 value={vendor.inn}
                 func={(event) => onVendorChange("inn", event.target.value)}
@@ -74,7 +71,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="ОГРН"
                 value={vendor.ogrn}
                 func={(event) => onVendorChange("ogrn", event.target.value)}
@@ -82,7 +79,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="БИК"
                 value={vendor.bik}
                 func={(event) => onVendorChange("bik", event.target.value)}
@@ -90,7 +87,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Расчетный счет"
                 value={vendor.rc}
                 func={(event) => onVendorChange("rc", event.target.value)}
@@ -98,7 +95,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <MyTextInput
+              <JacoTextInput
                 label="Телефон"
                 value={vendor.phone}
                 func={(event) => onVendorChange("phone", event.target.value)}
@@ -106,7 +103,7 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={12}>
-              <MyTextInput
+              <JacoTextInput
                 label="Юридический адрес"
                 value={vendor.addr}
                 func={(event) => onVendorChange("addr", event.target.value)}
@@ -115,7 +112,13 @@ export function VendorMainSection({
               />
             </Grid>
             <Grid size={12}>
-              <MyAutocomplite
+              <JacoAutocomplete
+                filterSelectedOptions
+                disableCloseOnSelect={true}
+                getOptionLabel={(option) => option?.name || ""}
+                isOptionEqualToValue={(option, selected) =>
+                  parseInt(option?.id) === parseInt(selected?.id)
+                }
                 multiple
                 label="Локации"
                 data={allCities}
@@ -151,7 +154,7 @@ export function VendorSettingsSection({ mode, vendor, onVendorToggle }) {
           >
             {mode === "update" ? (
               <Grid size={{ xs: 12, md: 4 }}>
-                <MyCheckBox
+                <JacoCheckboxField
                   label="Активность"
                   value={Boolean(Number(vendor.is_show))}
                   func={() => onVendorToggle("is_show")}
@@ -159,14 +162,14 @@ export function VendorSettingsSection({ mode, vendor, onVendorToggle }) {
               </Grid>
             ) : null}
             <Grid size={{ xs: 12, md: 4 }}>
-              <MyCheckBox
+              <JacoCheckboxField
                 label="Работа по счетам"
                 value={Boolean(Number(vendor.bill_ex))}
                 func={() => onVendorToggle("bill_ex")}
               />
             </Grid>
             <Grid size={{ xs: 12, md: 4 }}>
-              <MyCheckBox
+              <JacoCheckboxField
                 label="Необходима картинка накладной"
                 value={Boolean(Number(vendor.need_img_bill_ex))}
                 func={() => onVendorToggle("need_img_bill_ex")}
@@ -174,7 +177,7 @@ export function VendorSettingsSection({ mode, vendor, onVendorToggle }) {
             </Grid>
             {mode === "update" ? (
               <Grid size={{ xs: 12, md: 4 }}>
-                <MyCheckBox
+                <JacoCheckboxField
                   label="Приоритетный поставщик"
                   value={Boolean(Number(vendor.is_priority))}
                   func={() => onVendorToggle("is_priority")}
@@ -218,13 +221,14 @@ export function VendorPointMailsSection({
             >
               Контакты по точкам
             </Typography>
-            <Button
+            <JacoButton
+              tone="secondary"
               variant="outlined"
               startIcon={<AddIcon />}
               onClick={() => onAddMail(createEmptyMail())}
             >
               Добавить email
-            </Button>
+            </JacoButton>
           </Stack>
 
           {mails.length === 0 ? (
@@ -247,7 +251,13 @@ export function VendorPointMailsSection({
                 }}
               >
                 <Grid size={{ xs: 12, md: 4 }}>
-                  <MyAutocomplite
+                  <JacoAutocomplete
+                    filterSelectedOptions
+                    disableCloseOnSelect={false}
+                    getOptionLabel={(option) => option?.name || ""}
+                    isOptionEqualToValue={(option, selected) =>
+                      parseInt(option?.id) === parseInt(selected?.id)
+                    }
                     multiple={false}
                     label="Точка"
                     data={pointOptions}
@@ -256,14 +266,14 @@ export function VendorPointMailsSection({
                   />
                 </Grid>
                 <Grid size={{ xs: 12, md: 4 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="Email"
                     value={mail.mail}
                     func={(event) => onMailChange(index, "mail", event.target.value)}
                   />
                 </Grid>
                 <Grid size={{ xs: 10, md: 3 }}>
-                  <MyTextInput
+                  <JacoTextInput
                     label="Комментарий"
                     value={mail.comment}
                     func={(event) => onMailChange(index, "comment", event.target.value)}
@@ -306,7 +316,13 @@ export function VendorItemsSection({
           >
             Товары поставщика
           </Typography>
-          <MyAutocomplite
+          <JacoAutocomplete
+            filterSelectedOptions
+            disableCloseOnSelect={true}
+            getOptionLabel={(option) => option?.name || ""}
+            isOptionEqualToValue={(option, selected) =>
+              parseInt(option?.id) === parseInt(selected?.id)
+            }
             multiple
             label="Товары"
             data={allItems}

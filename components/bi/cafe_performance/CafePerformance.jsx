@@ -1,7 +1,7 @@
 "use client";
 
+import { JacoAlert } from "@/design-system/shared/ui";
 import { Backdrop, Box, CircularProgress, Stack, Tab, Tabs, Typography } from "@mui/material";
-import MyAlert from "@/ui/MyAlert";
 import a11yProps from "@/ui/TabPanel/a11yProps";
 import TabPanel from "@/ui/TabPanel/TabPanel";
 import PageFilters from "./components/PageFilters";
@@ -81,11 +81,11 @@ export default function CafePerformance() {
       >
         <CircularProgress />
       </Backdrop>
-      <MyAlert
+      <JacoAlert
         isOpen={alert.isOpen}
         onClose={alert.onClose}
         status={alert.status}
-        text={alert.text}
+        text={alert.status ? alert.text || undefined : alert.text}
       />
       <EmployeeDetailsModal
         open={employeeDetails.open}

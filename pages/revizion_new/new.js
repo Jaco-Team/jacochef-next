@@ -1,7 +1,13 @@
 import React from "react";
 
+import {
+  JacoAlert,
+  JacoButton,
+  JacoSelect,
+  JacoTextInput,
+  JacoAutocomplete,
+} from "@/design-system/shared/ui";
 import Grid from "@mui/material/Grid";
-import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 
 import Dialog from "@mui/material/Dialog";
@@ -39,14 +45,8 @@ import ListItemText from "@mui/material/ListItemText";
 import SwipeableDrawer from "@mui/material/SwipeableDrawer";
 import InputAdornment from "@mui/material/InputAdornment";
 
-import Autocomplete from "@mui/material/Autocomplete";
-import TextField from "@mui/material/TextField";
-
-import { MySelect, MyTextInput } from "@/ui/Forms";
-
 import { evaluate } from "mathjs";
 import queryString from "query-string";
-import MyAlert from "@/ui/MyAlert";
 import { api_laravel, api_laravel_local } from "@/src/api_new";
 
 function formatDate(date) {
@@ -59,6 +59,15 @@ function formatDate(date) {
   if (day.length < 2) day = "0" + day;
 
   return [year, month, day].join("-");
+}
+
+function handleQuantityEnter(event) {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  const inputs = Array.from(document.querySelectorAll("input[data-revision-quantity]"));
+  const next = inputs[inputs.indexOf(event.target) + 1];
+  event.target.blur();
+  next?.focus();
 }
 
 // модальные окна
@@ -134,27 +143,35 @@ class Revizion_Modal extends React.Component {
         <DialogActions>
           {this.props.pf_list ? (
             <>
-              <Button onClick={this.props.close.bind(this)}>
+              <JacoButton
+                tone="secondary"
+                onClick={this.props.close.bind(this)}
+              >
                 {this.props.save ? "Отмена" : "Закрыть"}
-              </Button>
+              </JacoButton>
               {this.props.save ? (
-                <Button
-                  color="success"
+                <JacoButton
+                  tone="success"
                   onClick={this.props.saveRev.bind(this)}
                 >
                   Сохранить
-                </Button>
+                </JacoButton>
               ) : null}
             </>
           ) : (
             <>
-              <Button onClick={this.props.notRestoreData.bind(this)}>Нет</Button>
-              <Button
-                color="success"
+              <JacoButton
+                tone="secondary"
+                onClick={this.props.notRestoreData.bind(this)}
+              >
+                Нет
+              </JacoButton>
+              <JacoButton
+                tone="success"
                 onClick={this.props.getDataRev.bind(this)}
               >
                 Восстановить
-              </Button>
+              </JacoButton>
             </>
           )}
         </DialogActions>
@@ -248,15 +265,15 @@ class Revizion_Table_Row extends React.Component {
                 sm: 8,
               }}
             >
-              <MyTextInput
+              <JacoTextInput
+                type="number"
+                step="any"
                 label="Количество"
-                tabindex={{ tabIndex: index }}
+                inputProps={{ tabIndex: index, "data-revision-quantity": true }}
                 value={item.value}
                 func={(event) => saveData(event, type, item.id, "value")}
                 onBlur={(event) => math(event, type, item.id, "value")}
-                enter={(event) =>
-                  event.key === "Enter" ? math(event, type, item.id, "value") : null
-                }
+                onKeyDown={handleQuantityEnter}
                 inputAdornment={{
                   endAdornment: (
                     <InputAdornment position="end">{item?.ei_name ?? ""}</InputAdornment>
@@ -294,7 +311,7 @@ class Revizion_Table_Row_Item extends React.Component {
                 sm: 4,
               }}
             >
-              <MySelect
+              <JacoSelect
                 is_none={false}
                 label="Объем упаковки"
                 data={item.size}
@@ -309,16 +326,16 @@ class Revizion_Table_Row_Item extends React.Component {
                 sm: i === 0 ? 8 : 7,
               }}
             >
-              <MyTextInput
+              <JacoTextInput
+                type="number"
+                step="any"
                 label={fullScreen ? (i === 0 ? "Количество" : "Кол-во") : "Количество"}
                 id={item.id}
                 value={it.value}
-                tabindex={{ tabIndex: index }}
+                inputProps={{ tabIndex: index, "data-revision-quantity": true }}
                 func={(event) => saveData(event, "item", item.id, "value", i)}
                 onBlur={(event) => math(event, "item", item.id, "value", i)}
-                enter={(event) =>
-                  event.key === "Enter" ? math(event, "item", item.id, "value", i) : null
-                }
+                onKeyDown={handleQuantityEnter}
                 inputAdornment={{
                   endAdornment: (
                     <InputAdornment position="end"> {item?.ei_name ?? ""}</InputAdornment>
@@ -334,12 +351,12 @@ class Revizion_Table_Row_Item extends React.Component {
                   sm: 1,
                 }}
               >
-                <Button
-                  variant="contained"
+                <IconButton
+                  aria-label="Удалить упаковку"
                   onClick={() => clearData(item.id, i)}
                 >
                   <CloseIcon />
-                </Button>
+                </IconButton>
               </Grid>
             )}
           </Grid>
@@ -410,12 +427,12 @@ class Revizion_Table_Item extends React.Component {
           ))}
           <TableRow>
             <TableCell style={{ borderTop: "none", borderBottom: "1px groove #e6e6e6" }}>
-              <Button
+              <JacoButton
                 variant="contained"
                 onClick={() => copyData(item.id)}
               >
                 Дублировать
-              </Button>
+              </JacoButton>
             </TableCell>
           </TableRow>
         </TableBody>
@@ -1231,11 +1248,11 @@ class RevizionNew_ extends React.Component {
         >
           <CircularProgress color="inherit" />
         </Backdrop>
-        <MyAlert
+        <JacoAlert
           isOpen={this.state.openAlert}
           onClose={() => this.setState({ openAlert: false })}
           status={this.state.err_status}
-          text={this.state.err_text}
+          text={this.state.err_text || (this.state.err_status ? undefined : this.state.err_text)}
         />
         <Grid
           container
@@ -1257,13 +1274,13 @@ class RevizionNew_ extends React.Component {
               sm: 12,
             }}
           >
-            <Button
+            <JacoButton
               variant="contained"
               onClick={this.checkData.bind(this)}
               disabled={!this.state.point || this.state.point === "0" ? true : false}
             >
               Сохранить
-            </Button>
+            </JacoButton>
           </Grid>
 
           <Grid
@@ -1272,7 +1289,7 @@ class RevizionNew_ extends React.Component {
               sm: 6,
             }}
           >
-            <MySelect
+            <JacoSelect
               data={this.state.points}
               value={this.state.point}
               func={this.changePoint.bind(this)}
@@ -1286,7 +1303,7 @@ class RevizionNew_ extends React.Component {
               sm: 6,
             }}
           >
-            <Autocomplete
+            <JacoAutocomplete
               freeSolo={true}
               size="small"
               disableCloseOnSelect={true}
@@ -1295,13 +1312,12 @@ class RevizionNew_ extends React.Component {
               value={this.state.search}
               onChange={this.search.bind(this)}
               onBlur={this.search.bind(this)}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label={"Поиск"}
-                  onChange={(event) => this.search(event)}
-                />
-              )}
+              label="Поиск"
+              onInputChange={(_, value, reason) => {
+                if (reason === "input" || reason === "clear") {
+                  this.search({ target: { value } }, value);
+                }
+              }}
             />
           </Grid>
 

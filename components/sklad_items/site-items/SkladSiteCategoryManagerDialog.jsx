@@ -3,8 +3,14 @@
 import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
 
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Box, Stack, Typography } from "@mui/material";
-import { JacoButton, JacoModal, JacoSelect, JacoTextInput } from "@/design-system/shared/ui";
+import { Box, Stack, Typography } from "@mui/material";
+import {
+  JacoAlert,
+  JacoButton,
+  JacoModal,
+  JacoSelect,
+  JacoTextInput,
+} from "@/design-system/shared/ui";
 import SkladCategoryHistoryDialog from "../SkladCategoryHistoryDialog";
 import useSkladApi from "../useSkladApi";
 
@@ -88,7 +94,7 @@ export default function SkladSiteCategoryManagerDialog({
       >
         <Stack spacing={1.5}>
           {state.error ? (
-            <Alert
+            <JacoAlert
               severity="error"
               action={
                 !state.categories.length && !editing && !name ? (
@@ -103,7 +109,7 @@ export default function SkladSiteCategoryManagerDialog({
               }
             >
               {state.error}
-            </Alert>
+            </JacoAlert>
           ) : null}
           {canCreate || editing ? (
             <Stack spacing={1}>

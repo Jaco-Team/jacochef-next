@@ -1,5 +1,6 @@
 "use client";
 
+import { JacoTextInput, JacoButton, useJacoConfirm } from "@/design-system/shared/ui";
 import { useMemo, useState } from "react";
 import DownloadIcon from "@mui/icons-material/Download";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
@@ -10,7 +11,6 @@ import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
-  Button,
   Card,
   CardContent,
   IconButton,
@@ -26,9 +26,7 @@ import {
   Typography,
 } from "@mui/material";
 import useSortTable from "@/src/hooks/useSortTable";
-import { useConfirm } from "@/src/hooks/useConfirm";
 import FileTypeIcon from "@/ui/FileTypeIcon";
-import { MyTextInput } from "@/ui/Forms";
 import { getDeclarationDisplayFilename } from "../declarationFileName";
 import useVendorDocumentsView from "../useVendorDocumentsView";
 import useVendorsStore from "../useVendorsStore";
@@ -284,10 +282,14 @@ function DocumentsTable({
                         <span>
                           <IconButton
                             size="small"
-                            onClick={withConfirm(
-                              () => handleDeleteDeclaration(decl.id),
-                              "Удалить декларацию без возможности восстановления?",
-                            )}
+                            onClick={withConfirm(() => handleDeleteDeclaration(decl.id), {
+                              title: "Требуется подтверждение",
+                              message: "Удалить декларацию без возможности восстановления?",
+                              cancelLabel: "Отмена",
+                              confirmLabel: "ОК",
+                              tone: "danger",
+                              confirmTone: "danger",
+                            })}
                             disabled={isLoading}
                             sx={{ color: "primary.main" }}
                           >
@@ -332,7 +334,7 @@ export default function TabDocuments({
   loadItemVendors,
   openDocModal,
 }) {
-  const { ConfirmDialog, withConfirm } = useConfirm();
+  const { ConfirmDialog, withConfirm } = useJacoConfirm();
   const [documentsFilter, setDocumentsFilter] = useState("");
   const [editableDeclaration, setEditableDeclaration] = useState(null);
   const { vendorDeclarations, vendorItems } = useVendorDocumentsView();
@@ -424,7 +426,7 @@ export default function TabDocuments({
           direction={{ xs: "column", sm: "row" }}
           spacing={1}
         >
-          <MyTextInput
+          <JacoTextInput
             type="search"
             label="Поиск по названию"
             value={documentsFilter}
@@ -432,7 +434,8 @@ export default function TabDocuments({
             sx={{ minWidth: 220 }}
           />
           {canUpload ? (
-            <Button
+            <JacoButton
+              tone="primary"
               variant="contained"
               startIcon={<UploadFileOutlinedIcon />}
               onClick={openDocModal}
@@ -440,7 +443,7 @@ export default function TabDocuments({
               sx={{ whiteSpace: "nowrap", minWidth: 160 }}
             >
               Добавить
-            </Button>
+            </JacoButton>
           ) : null}
         </Stack>
       </Stack>

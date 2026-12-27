@@ -1,9 +1,8 @@
 "use client";
 
-import { Box, Typography, Card, CardContent, Chip, Button, Stack, Divider } from "@mui/material";
+import { Box, Typography, Card, CardContent, Stack, Divider } from "@mui/material";
+import { JacoButton, JacoStatusChip, useJacoConfirm } from "@/design-system/shared/ui";
 import Grid from "@mui/material/Grid";
-
-import { useConfirm } from "@/src/hooks/useConfirm";
 
 import AdsAddConnectionModal from "../AdsAddConnectionModal";
 import AdsOauthCodeModal from "../AdsOauthCodeModal";
@@ -11,7 +10,7 @@ import AdsSyncModal from "../AdsSyncModal";
 import { useAdsStore } from "../useAdsStore";
 
 export default function SettingsTab({ api_laravel, showAlert, canAccess }) {
-  const { ConfirmDialog, withConfirm } = useConfirm();
+  const { withConfirm, ConfirmDialog } = useJacoConfirm();
 
   const connections = useAdsStore((s) => s.connections);
 
@@ -173,20 +172,20 @@ export default function SettingsTab({ api_laravel, showAlert, canAccess }) {
                 flexWrap: "wrap",
               }}
             >
-              <Button
-                variant="outlined"
+              <JacoButton
+                tone="secondary"
                 onClick={refreshAll}
               >
                 Обновить
-              </Button>
+              </JacoButton>
 
-              <Button
-                variant="contained"
+              <JacoButton
+                tone="primary"
                 onClick={() => setAddOpen(true)}
                 disabled={!canAccess("settings")}
               >
                 Добавить апи
-              </Button>
+              </JacoButton>
             </Stack>
           </Stack>
         </Grid>
@@ -202,7 +201,10 @@ export default function SettingsTab({ api_laravel, showAlert, canAccess }) {
         ) : (
           connections.map((conn) => {
             const oauthNeeded = isOauthRequired(conn.status);
-            const chipColor = statusColorMap[conn.status] || "default";
+            const chipTone =
+              { success: "success", warning: "warning", error: "danger", default: "neutral" }[
+                statusColorMap[conn.status]
+              ] || "neutral";
 
             return (
               <Grid
@@ -237,10 +239,10 @@ export default function SettingsTab({ api_laravel, showAlert, canAccess }) {
                           </Typography>
                         </Box>
 
-                        <Chip
+                        <JacoStatusChip
                           size="small"
                           label={conn.status}
-                          color={chipColor}
+                          tone={chipTone}
                         />
                       </Stack>
 
@@ -262,56 +264,57 @@ export default function SettingsTab({ api_laravel, showAlert, canAccess }) {
                           flexWrap: "wrap",
                         }}
                       >
-                        <Button
+                        <JacoButton
                           size="small"
-                          variant="outlined"
+                          tone="secondary"
                           onClick={() => toggleStatus(conn)}
                           disabled={!canAccess("settings")}
                         >
                           {conn.status === "disabled" ? "Включить" : "Отключить"}
-                        </Button>
+                        </JacoButton>
 
-                        <Button
+                        <JacoButton
                           size="small"
-                          variant="outlined"
+                          tone="secondary"
                           onClick={() => refreshTokens(conn)}
                           disabled={!canAccess("settings")}
                         >
                           Обновить токены
-                        </Button>
+                        </JacoButton>
 
                         {oauthNeeded ? (
-                          <Button
+                          <JacoButton
                             size="small"
-                            variant="contained"
+                            tone="primary"
                             onClick={() => authorize(conn)}
                             disabled={!canAccess("settings")}
                           >
                             Подключиться
-                          </Button>
+                          </JacoButton>
                         ) : (
-                          <Button
+                          <JacoButton
                             size="small"
-                            variant="outlined"
+                            tone="secondary"
                             onClick={() => openSync(conn)}
                             disabled={!canAccess("settings")}
                           >
                             Обновить статистику
-                          </Button>
+                          </JacoButton>
                         )}
 
-                        <Button
+                        <JacoButton
                           size="small"
-                          color="error"
-                          onClick={withConfirm(
-                            () => deleteConnection(conn),
-                            "Подтвердите удаление",
-                            5,
-                          )}
+                          tone="danger"
+                          onClick={withConfirm(() => deleteConnection(conn), {
+                            message: "Подтвердите удаление",
+                            delay: 5,
+                            cancelLabel: "Отмена",
+                            confirmTone: "danger",
+                          })}
                           disabled={!canAccess("settings")}
                         >
                           Удалить
-                        </Button>
+                        </JacoButton>
                       </Stack>
                     </Stack>
                   </CardContent>

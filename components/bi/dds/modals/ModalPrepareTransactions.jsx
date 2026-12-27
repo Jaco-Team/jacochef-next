@@ -1,20 +1,19 @@
 "use client";
 
+import { JacoButton, JacoCheckbox, JacoSelect, JacoTextInput } from "@/design-system/shared/ui";
+
 import {
   Table,
   TableHead,
   TableBody,
   TableRow,
   TableCell,
-  Checkbox,
   TableContainer,
   Grid,
-  Button,
   Stack,
   IconButton,
   Tooltip,
   TableSortLabel,
-  TextField,
   Box,
   TablePagination,
   Paper,
@@ -25,10 +24,9 @@ import { useEffect, useState } from "react";
 
 import useDDSStore from "../useDDSStore";
 import useDDSParserStore from "../useDDSParserStore";
-import MyModal from "@/ui/MyModal";
+import DDSModal from "./DDSModal";
 import useApi from "@/src/hooks/useApi";
 import { useDebounce } from "@/src/hooks/useDebounce";
-import { MySelect } from "@/ui/Forms";
 
 export default function ModalPrepareTransactions({ open, onClose, showAlert }) {
   const { api_laravel } = useApi(useDDSStore.getState().module);
@@ -145,7 +143,7 @@ export default function ModalPrepareTransactions({ open, onClose, showAlert }) {
   const removeMany = () => removeByIds(selected);
 
   return (
-    <MyModal
+    <DDSModal
       open={open}
       onClose={onClose}
       title="Подготовка транзакций"
@@ -164,7 +162,7 @@ export default function ModalPrepareTransactions({ open, onClose, showAlert }) {
                 gap: 2,
               }}
             >
-              <MySelect
+              <JacoSelect
                 label="Кафе"
                 data={points}
                 value={importPoint}
@@ -173,7 +171,7 @@ export default function ModalPrepareTransactions({ open, onClose, showAlert }) {
                 is_none={false}
               />
 
-              <TextField
+              <JacoTextInput
                 size="small"
                 placeholder="Фильтр…"
                 onChange={onSearch}
@@ -189,14 +187,15 @@ export default function ModalPrepareTransactions({ open, onClose, showAlert }) {
                 }}
               />
 
-              <Button
-                variant="contained"
+              <JacoButton
+                tone="danger"
+                variant="outlined"
                 disabled={!selected.length}
                 onClick={removeMany}
                 sx={{ minWidth: 200 }}
               >
                 Удалить выбранные
-              </Button>
+              </JacoButton>
             </Stack>
           </Grid>
 
@@ -209,7 +208,7 @@ export default function ModalPrepareTransactions({ open, onClose, showAlert }) {
                 <TableHead>
                   <TableRow>
                     <TableCell padding="checkbox">
-                      <Checkbox
+                      <JacoCheckbox
                         checked={selected.length === parsedData.length && parsedData.length > 0}
                         indeterminate={selected.length > 0 && selected.length < parsedData.length}
                         onChange={toggleAll}
@@ -247,7 +246,7 @@ export default function ModalPrepareTransactions({ open, onClose, showAlert }) {
                       hover
                     >
                       <TableCell padding="checkbox">
-                        <Checkbox
+                        <JacoCheckbox
                           checked={selected.includes(t.id)}
                           onChange={() => toggleSelected(t.id)}
                         />
@@ -331,22 +330,22 @@ export default function ModalPrepareTransactions({ open, onClose, showAlert }) {
                 justifyContent: "flex-end",
               }}
             >
-              <Button
-                variant="outlined"
+              <JacoButton
+                tone="secondary"
                 onClick={onClose}
               >
                 Отмена
-              </Button>
-              <Button
+              </JacoButton>
+              <JacoButton
                 variant="contained"
                 onClick={onSave}
               >
                 Сохранить
-              </Button>
+              </JacoButton>
             </Stack>
           </Grid>
         </Grid>
       </Paper>
-    </MyModal>
+    </DDSModal>
   );
 }

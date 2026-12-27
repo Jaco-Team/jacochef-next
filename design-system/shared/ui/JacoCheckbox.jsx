@@ -1,13 +1,15 @@
 import { Box, Checkbox as MuiCheckbox } from "@mui/material";
 import { uiColors, uiRadii, uiStateColors } from "../tokens";
 
-function EmptyIcon() {
+function EmptyIcon({ size }) {
   return (
     <Box
       className="JacoCheckbox-icon"
       sx={{
-        width: 24,
-        height: 24,
+        width: size,
+        height: size,
+        flexShrink: 0,
+        boxSizing: "border-box",
         border: `1px solid ${uiColors.border}`,
         borderRadius: uiRadii.xs,
         backgroundColor: uiColors.surface,
@@ -16,13 +18,15 @@ function EmptyIcon() {
   );
 }
 
-function CheckedIcon() {
+function CheckedIcon({ size }) {
   return (
     <Box
       className="JacoCheckbox-icon JacoCheckbox-icon--checked"
       sx={{
-        width: 24,
-        height: 24,
+        width: size,
+        height: size,
+        flexShrink: 0,
+        boxSizing: "border-box",
         border: `1px solid ${uiColors.primary}`,
         borderRadius: uiRadii.xs,
         backgroundColor: uiColors.primary,
@@ -43,13 +47,15 @@ function CheckedIcon() {
   );
 }
 
-function IndeterminateIcon() {
+function IndeterminateIcon({ size }) {
   return (
     <Box
       className="JacoCheckbox-icon JacoCheckbox-icon--indeterminate"
       sx={{
-        width: 24,
-        height: 24,
+        width: size,
+        height: size,
+        flexShrink: 0,
+        boxSizing: "border-box",
         border: `1px solid ${uiColors.primary}`,
         borderRadius: uiRadii.xs,
         backgroundColor: uiColors.primary,
@@ -67,16 +73,18 @@ function IndeterminateIcon() {
   );
 }
 
-export default function JacoCheckbox({ sx, ...props }) {
+export default function JacoCheckbox({ size = "medium", sx, ...props }) {
+  const iconSize = size === "small" ? 20 : 24;
+
   return (
     <MuiCheckbox
-      icon={<EmptyIcon />}
-      checkedIcon={<CheckedIcon />}
-      indeterminateIcon={<IndeterminateIcon />}
+      size={size}
+      icon={<EmptyIcon size={iconSize} />}
+      checkedIcon={<CheckedIcon size={iconSize} />}
+      indeterminateIcon={<IndeterminateIcon size={iconSize} />}
       sx={[
         {
-          width: 24,
-          height: 24,
+          flexShrink: 0,
           p: 0,
           "&.Mui-disabled": {
             color: uiStateColors.disabledText,

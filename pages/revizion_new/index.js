@@ -1,8 +1,8 @@
 import React from "react";
+import { JacoSelect, JacoButton, JacoAutocomplete } from "@/design-system/shared/ui";
 import Link from "next/link";
 
 import Grid from "@mui/material/Grid";
-import Button from "@mui/material/Button";
 
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
@@ -14,8 +14,6 @@ import TableRow from "@mui/material/TableRow";
 import Backdrop from "@mui/material/Backdrop";
 import CircularProgress from "@mui/material/CircularProgress";
 import Paper from "@mui/material/Paper";
-
-import { MySelect, MyAutocomplite2 } from "@/ui/Forms";
 
 import queryString from "query-string";
 import { api_laravel, api_laravel_local } from "@/src/api_new";
@@ -229,7 +227,7 @@ class Revizion_ extends React.Component {
               sm: 2,
             }}
           >
-            <Button
+            <JacoButton
               variant="contained"
               style={{ whiteSpace: "nowrap" }}
             >
@@ -239,7 +237,7 @@ class Revizion_ extends React.Component {
               >
                 Новая ревизия
               </Link>
-            </Button>
+            </JacoButton>
           </Grid>
 
           <Grid
@@ -248,13 +246,17 @@ class Revizion_ extends React.Component {
               sm: 8,
             }}
           >
-            <MyAutocomplite2
+            <JacoAutocomplete
               label="Поиск"
               freeSolo={true}
               multiple={false}
               data={this.state.all_for_search}
               value={this.state.search}
               func={this.search.bind(this)}
+              onInputChange={(_, value, reason) => {
+                if (reason === "input" || reason === "clear")
+                  this.search({ target: { value } }, value);
+              }}
               onBlur={this.search.bind(this)}
             />
           </Grid>
@@ -265,7 +267,7 @@ class Revizion_ extends React.Component {
               sm: 4,
             }}
           >
-            <MySelect
+            <JacoSelect
               is_none={false}
               data={this.state.points}
               value={this.state.point}
@@ -279,7 +281,7 @@ class Revizion_ extends React.Component {
               sm: 4,
             }}
           >
-            <MySelect
+            <JacoSelect
               is_none={false}
               data={this.state.revList}
               value={this.state.chooseRev}
@@ -293,13 +295,13 @@ class Revizion_ extends React.Component {
               sm: 2,
             }}
           >
-            <Button
+            <JacoButton
               variant="contained"
               onClick={this.getDataRev.bind(this)}
               style={{ whiteSpace: "nowrap" }}
             >
               Обновить данные
-            </Button>
+            </JacoButton>
           </Grid>
           <Grid
             size={{
@@ -307,7 +309,7 @@ class Revizion_ extends React.Component {
               sm: 2,
             }}
           >
-            <Button
+            <JacoButton
               variant="contained"
               style={{ whiteSpace: "nowrap" }}
               onClick={this.editDataRev.bind(this)}
@@ -318,7 +320,7 @@ class Revizion_ extends React.Component {
               }
             >
               Редактировать ревизию
-            </Button>
+            </JacoButton>
           </Grid>
 
           <Grid

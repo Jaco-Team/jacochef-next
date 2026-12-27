@@ -42,11 +42,10 @@ import dayjs from "dayjs";
 import "dayjs/locale/ru";
 import { MyAutocomplite, MyCheckBox, MyDatePickerNew, MyTextInput } from "@/ui/Forms";
 import CityCafeAutocomplete2 from "@/ui/CityCafeAutocomplete2";
-import MyAlert from "@/ui/MyAlert";
 import EmployeeHierarchyTab from "@/components/employees/EmployeeHierarchyTab";
 import EmployeePositionFilter from "@/components/employees/EmployeePositionFilter";
 import EmployeeDismissalDialog from "@/components/employees/EmployeeDismissalDialog";
-import { JacoButton } from "@/design-system/shared/ui";
+import { JacoAlert, JacoButton } from "@/design-system/shared/ui";
 import {
   api_laravel,
   api_laravel_local,
@@ -2136,11 +2135,11 @@ export default function EmployeesPage() {
           <CircularProgress color="inherit" />
         )}
       </Backdrop>
-      <MyAlert
+      <JacoAlert
         isOpen={alert.open}
         onClose={() => setAlert((prev) => ({ ...prev, open: false }))}
         status={alert.status}
-        text={alert.text}
+        text={alert.text || (alert.status ? undefined : alert.text)}
       />
       <Grid
         container

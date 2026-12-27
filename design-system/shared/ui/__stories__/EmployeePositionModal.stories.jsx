@@ -6,6 +6,12 @@ import EmployeePositionModal from "@/components/employees/EmployeePositionModal"
 const meta = {
   title: "Chef Design System/Modules/Employees/Position Modal",
   parameters: {
+    docs: {
+      description: {
+        component:
+          "Диалог управления должностями сотрудника. Используется в карточке сотрудника модуля «Персонал» для просмотра и редактирования назначений. Показаны просмотр и изменение назначений.",
+      },
+    },
     layout: "fullscreen",
   },
 };

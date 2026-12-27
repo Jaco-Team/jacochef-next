@@ -14,7 +14,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Сегментированный переключатель с полупрозрачной стеклянной плашкой. Подходит для периода, режима и других взаимоисключающих вариантов.",
+          "Переключает один активный вариант из короткого списка, например период отчёта или режим просмотра. Компонент принимает варианты и выбранное значение, передаёт новый выбор обработчику и поддерживает заблокированное состояние. Для длинного списка вариантов выберите селект.",
       },
     },
   },
@@ -121,7 +121,18 @@ function DeliveryChannelSwitch({ disabled = false }) {
     { id: "voice", text: "Звонок", Icon: PhoneOutlinedIcon },
   ].map(({ id, text, Icon }) => ({
     id,
-    label: <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}><Icon aria-hidden="true" sx={{ fontSize: 18 }} />{text}</Box>,
+    label: (
+      <Box
+        component="span"
+        sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}
+      >
+        <Icon
+          aria-hidden="true"
+          sx={{ fontSize: 18 }}
+        />
+        {text}
+      </Box>
+    ),
   }));
   return (
     <JacoPeriodSwitch
@@ -130,17 +141,34 @@ function DeliveryChannelSwitch({ disabled = false }) {
       value={channel}
       onChange={(_event, nextChannel) => setChannel(nextChannel)}
       disabled={disabled}
-      tabSx={{ px: 0.5, fontSize: 13, whiteSpace: "nowrap", display: "flex", alignItems: "center", justifyContent: "center", "& > span": { display: "inline-flex", alignItems: "center", justifyContent: "center" } }}
+      tabSx={{
+        px: 0.5,
+        fontSize: 13,
+        whiteSpace: "nowrap",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        "& > span": { display: "inline-flex", alignItems: "center", justifyContent: "center" },
+      }}
     />
   );
 }
 
 export function DeliveryChannels() {
   return (
-    <StoryCanvas title="Способ получения кода" description="Три варианта с иконками; тот же компонент, клавиатурная навигация и анимация плашки.">
-      <Box sx={{ width: 356, maxWidth: "100%" }}><DeliveryChannelSwitch /></Box>
-      <Box sx={{ width: 311, maxWidth: "100%" }}><DeliveryChannelSwitch /></Box>
-      <Box sx={{ width: 311, maxWidth: "100%" }}><DeliveryChannelSwitch disabled /></Box>
+    <StoryCanvas
+      title="Способ получения кода"
+      description="Три варианта с иконками; тот же компонент, клавиатурная навигация и анимация плашки."
+    >
+      <Box sx={{ width: 356, maxWidth: "100%" }}>
+        <DeliveryChannelSwitch />
+      </Box>
+      <Box sx={{ width: 311, maxWidth: "100%" }}>
+        <DeliveryChannelSwitch />
+      </Box>
+      <Box sx={{ width: 311, maxWidth: "100%" }}>
+        <DeliveryChannelSwitch disabled />
+      </Box>
     </StoryCanvas>
   );
 }

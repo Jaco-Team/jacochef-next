@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Typography } from "@mui/material";
 import { uiColors, uiRadii } from "../tokens";
 import JacoButton from "./JacoButton";
@@ -12,59 +12,89 @@ const DEFAULT_OPTIONS = {
   confirmLabel: "ОК",
   tone: "danger",
   confirmTone: "secondary",
+  delay: 0,
 };
 
 export function useJacoConfirm() {
   const resolverRef = useRef(null);
-  const [state, setState] = useState({
-    open: false,
-    ...DEFAULT_OPTIONS,
-  });
+  const timerRef = useRef(null);
+  const lockedRef = useRef(false);
+  const countdownRef = useRef(null);
+  const confirmButtonRef = useRef(null);
+  const [state, setState] = useState({ open: false, ...DEFAULT_OPTIONS });
 
-  const close = useCallback((result) => {
-    setState((prev) => ({ ...prev, open: false }));
-    resolverRef.current?.(result);
-    resolverRef.current = null;
+  const stopTimer = useCallback(() => {
+    clearInterval(timerRef.current);
+    timerRef.current = null;
+    lockedRef.current = false;
+    if (countdownRef.current) countdownRef.current.textContent = "";
+    if (confirmButtonRef.current) confirmButtonRef.current.disabled = false;
   }, []);
 
-  const confirm = useCallback((options = {}) => {
-    if (resolverRef.current) {
-      resolverRef.current(false);
+  const close = useCallback(
+    (result) => {
+      stopTimer();
+      setState((prev) => ({ ...prev, open: false }));
+      resolverRef.current?.(result);
       resolverRef.current = null;
-    }
+    },
+    [stopTimer],
+  );
 
-    setState({
-      open: true,
-      ...DEFAULT_OPTIONS,
-      ...options,
-    });
+  const confirm = useCallback(
+    (options = {}) => {
+      stopTimer();
+      resolverRef.current?.(false);
+      setState({ open: true, ...DEFAULT_OPTIONS, ...options });
+      return new Promise((resolve) => {
+        resolverRef.current = resolve;
+      });
+    },
+    [stopTimer],
+  );
 
-    return new Promise((resolve) => {
-      resolverRef.current = resolve;
-    });
-  }, []);
+  useEffect(
+    () => () => {
+      stopTimer();
+      resolverRef.current?.(false);
+      resolverRef.current = null;
+    },
+    [stopTimer],
+  );
 
   const withConfirm = useCallback(
-    (callback, options = {}) => {
-      return (...args) => {
+    (callback, options = {}, delay = 0) =>
+      (...args) => {
         const event = args[0];
-
-        if (event && typeof event === "object") {
-          event.stopPropagation?.();
-          event.preventDefault?.();
-        }
-
-        confirm(options).then((accepted) => {
-          if (accepted) {
-            callback?.(...args);
-          }
+        event?.stopPropagation?.();
+        event?.preventDefault?.();
+        event?.persist?.();
+        if (lockedRef.current) return;
+        const resolvedOptions = typeof options === "string" ? { message: options, delay } : options;
+        confirm(resolvedOptions).then((accepted) => {
+          if (accepted) callback?.(...args);
         });
-      };
-    },
+      },
     [confirm],
   );
 
-  const handleConfirm = () => close(true);
+  const handleConfirm = () => {
+    if (lockedRef.current) return;
+    const delay = Math.max(0, Math.ceil(Number(state.delay) || 0));
+    if (!delay) return close(true);
+    lockedRef.current = true;
+    let remaining = delay;
+    if (confirmButtonRef.current) confirmButtonRef.current.disabled = true;
+    if (countdownRef.current)
+      countdownRef.current.textContent = `Можно отменить: ${remaining} сек.`;
+    timerRef.current = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) close(true);
+      else if (countdownRef.current)
+        countdownRef.current.textContent = `Можно отменить: ${remaining} сек.`;
+    }, 1000);
+  };
+
   const handleCancel = () => close(false);
 
   const ConfirmDialog = useCallback(
@@ -74,13 +104,6 @@ export function useJacoConfirm() {
         onClose={handleCancel}
         title={state.title}
         maxWidth="xs"
-        titleContainerSx={{
-          py: 1.25,
-          backgroundColor: state.tone === "success" ? uiColors.successHover : "#FF3333",
-          borderBottom: "none",
-        }}
-        titleSx={{ color: "#FFFFFF", fontWeight: 700, fontSize: 16 }}
-        closeButtonSx={{ color: "#FFFFFF" }}
         paperSx={{ borderRadius: uiRadii.lg }}
         contentSx={{ py: 3 }}
         actionsSx={{ justifyContent: "center", pt: 0, pb: 3, borderTop: "none" }}
@@ -99,6 +122,7 @@ export function useJacoConfirm() {
               compact
               autoFocus={state.confirmTone !== "danger"}
               onClick={handleConfirm}
+              ref={confirmButtonRef}
               tone={state.confirmTone}
               sx={{
                 flex: "1 1 0",
@@ -129,6 +153,13 @@ export function useJacoConfirm() {
           </Typography>
         ) : (
           state.message
+        )}
+        {Number(state.delay) > 0 && (
+          <Typography
+            ref={countdownRef}
+            aria-live="polite"
+            sx={{ color: uiColors.textMuted, textAlign: "center", mt: 1 }}
+          />
         )}
       </JacoModal>
     ),

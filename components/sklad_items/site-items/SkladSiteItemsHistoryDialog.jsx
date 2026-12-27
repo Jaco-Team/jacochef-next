@@ -7,7 +7,6 @@ import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
-  Alert,
   Box,
   Button,
   CircularProgress,
@@ -18,6 +17,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { JacoAlert } from "@/design-system/shared/ui";
 import useSkladApi from "../useSkladApi";
 import { revisionSavedAt, formatRevisionSavedAt } from "../history/revisionSavedAt.mjs";
 import {
@@ -171,12 +171,12 @@ function HistoryDay({ title, rows, allRows, entityId, access, loader }) {
       <AccordionDetails>
         {state.loading && <CircularProgress size={24} />}
         {state.error && (
-          <Alert
+          <JacoAlert
             severity="error"
             action={<Button onClick={() => setAttempt((n) => n + 1)}>Повторить</Button>}
           >
             {state.error}
-          </Alert>
+          </JacoAlert>
         )}
         {!state.loading &&
           !state.error &&
