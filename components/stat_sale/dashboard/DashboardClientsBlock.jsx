@@ -25,6 +25,7 @@ import {
   formatDecimalTrimmed,
   formatInt,
   formatPercent,
+  roundPercent,
 } from "./dashboardFormat";
 
 const EMPTY_TEXT = "Нет данных за выбранный период";
@@ -218,8 +219,9 @@ function EmptyTableRow({ colSpan, message = EMPTY_TEXT }) {
   );
 }
 
-function ChangeItem({ label, value }) {
+function ChangeItem({ label, value, inverted }) {
   const isEmpty = value === null || value === undefined;
+  const color = inverted ? invertedChangeColor(value) : changeColor(value);
 
   return (
     <Box
@@ -229,7 +231,7 @@ function ChangeItem({ label, value }) {
       {label}{" "}
       <Box
         component="span"
-        sx={{ color: changeColor(value), fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
+        sx={{ color, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
       >
         {formatChange(value)}
         {isEmpty ? "" : "%"}
@@ -254,10 +256,7 @@ function ChangeCell({ value, fontWeight = 600 }) {
 }
 
 function invertedChangeColor(value) {
-  if (value === null || value === undefined) return uiColors.text;
-  const num = Number(value) || 0;
-  if (num === 0) return uiColors.text;
-  return num < 0 ? uiColors.successHover : uiColors.danger;
+  return changeColor(-roundPercent(value));
 }
 
 function InvertedChangeCell({ value, fontWeight = 600 }) {
@@ -306,7 +305,7 @@ function NewClientsDetailPanel({ detailData }) {
                   align="right"
                   sx={headCellSx}
                 >
-                  Заказы
+                  Заказы сайта
                 </TableCell>
                 <TableCell
                   align="right"
@@ -746,7 +745,7 @@ function ActiveClientsDetailPanel({ detailData }) {
         </Box>
 
         <Typography sx={{ fontSize: 12, color: uiColors.text }}>
-          Сроки считаются накопительно с даты первого заказа. Проценты — доля от предыдущего шага.
+          Сроки считаются с даты первого заказа. Процент показывает долю от предыдущего шага за тот же срок.
         </Typography>
       </Box>
     </Box>
@@ -1013,6 +1012,9 @@ function AccountsDetailPanel({ detailData }) {
           <Box sx={tableHeaderSx}>
             <Typography sx={{ fontSize: 14, fontWeight: 700, color: uiColors.textStrong }}>
               Новые и активные аккаунты
+            </Typography>
+            <Typography sx={{ fontSize: 12, color: uiColors.text }}>
+              Учитываются заказы, связанные с аккаунтами. «Новые» — первые заказы, «Активные» — все остальные.
             </Typography>
           </Box>
           <TableContainer>
@@ -1482,15 +1484,21 @@ function getMaxChurnPct(rows) {
   return max > 0 ? max : null;
 }
 
+function expandChurnRows(rows) {
+  return (rows ?? []).flatMap((row) =>
+    Array.isArray(row.breakdown) && row.breakdown.length ? row.breakdown : [row],
+  );
+}
+
 function ChurnedClientsDetailPanel({ detailData }) {
   const asOfDateLabel = formatAsOfDate(detailData?.as_of_date);
   const inactiveAccounts = detailData?.inactive_accounts ?? [];
   const dynamics = detailData?.dynamics ?? [];
-  const byOrderNumber = detailData?.by_order_number ?? [];
+  const byOrderNumber = expandChurnRows(detailData?.by_order_number);
   const byOrderSummary = detailData?.by_order_summary ?? null;
   const cities = detailData?.cities ?? [];
   const lastOrderProfile = detailData?.last_order_profile ?? [];
-  const byDiscount = detailData?.by_discount ?? [];
+  const byDiscount = expandChurnRows(detailData?.by_discount);
 
   const maxOrderChurnPct = getMaxChurnPct(byOrderNumber);
   const maxDiscountChurnPct = getMaxChurnPct(byDiscount);
@@ -1824,8 +1832,9 @@ function ChurnedClientsDetailPanel({ detailData }) {
           </TableContainer>
           <Box sx={{ px: 2, py: 1.25, borderTop: `1px solid ${uiColors.borderLight}`, mt: "auto" }}>
             <Typography sx={{ fontSize: 12, color: uiColors.text }}>
-              {asOfDateLabel
-                ? `На ${asOfDateLabel} · Доля ушедших среди клиентов кафе первого заказа.`
+              {asOfDateLabel ? `На ${asOfDateLabel} · ` : ""}
+              {detailData?.geography_basis === "last_order"
+                ? "Доля ушедших среди клиентов точки последнего заказа."
                 : "Доля ушедших среди клиентов кафе первого заказа."}
             </Typography>
           </Box>
@@ -1888,7 +1897,8 @@ function ChurnedClientsDetailPanel({ detailData }) {
           </TableContainer>
           <Box sx={{ px: 2, py: 1.25, borderTop: `1px solid ${uiColors.borderLight}`, mt: "auto" }}>
             <Typography sx={{ fontSize: 12, color: uiColors.text }}>
-              Заказ перед паузой и сопоставимый заказ вернувшихся клиентов.
+              Сравниваем заказы за последние 180 дней перед перерывом от 90 дней у клиентов,
+              которые вернулись, и тех, кто пока не вернулся.
             </Typography>
           </Box>
         </Box>
@@ -2258,10 +2268,12 @@ export default function DashboardClientsBlock({
                     <ChangeItem
                       label="м/м"
                       value={item.mom}
+                      inverted={tabKey === "churned"}
                     />
                     <ChangeItem
                       label="г/г"
                       value={item.yoy}
+                      inverted={tabKey === "churned"}
                     />
                   </Box>
                 </ButtonBase>

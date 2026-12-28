@@ -214,7 +214,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
       setClientDetails({});
 
       const run = (method, setBlock, body, isActual) => {
-        setBlock((prev) => ({ ...prev, loading: true, error: "" }));
+        setBlock({ ...emptyBlock, loading: true });
         requestBlock(method, body)
           .then((data) => {
             if (isActual()) setBlock({ data, loading: false, error: "" });
@@ -239,7 +239,11 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
       run("get_dashboard_clients", setClients, payload, isCurrent);
       run("get_dashboard_sales", setSales, payload, isCurrent);
       run("get_dashboard_hours", setHours, payload, isCurrent);
-      run("get_dashboard_traffic", setTraffic, payload, isCurrent);
+      if (!payload.sources || payload.sources.includes("site")) {
+        run("get_dashboard_traffic", setTraffic, payload, isCurrent);
+      } else {
+        setTraffic(null);
+      }
 
       if (selectedClientTabRef.current) {
         loadClientDetail(selectedClientTabRef.current, payload);
@@ -307,7 +311,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
   const periodLabel = rangeLabel(overviewData?.period);
   const prevYearLabel = rangeLabel(overviewData?.period?.yoy);
   const anyLoading =
-    overview.loading || clients.loading || sales.loading || hours.loading || traffic.loading;
+    overview.loading || clients.loading || sales.loading || hours.loading || traffic?.loading;
 
   const ytdMetrics = overviewData?.chart?.ytd?.metrics ?? ["orders", "rolls", "pizza"];
   const canShowYtd = ytdMetrics.includes(metricKey);
@@ -322,7 +326,9 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
   const chartTitle =
     metricKey === "efficiency"
       ? "Динамика · Эффективность, %"
-      : `Динамика · ${selectedCard?.title ?? "Эффективность"}`;
+      : selectedCard
+        ? `Динамика · ${selectedCard.title}`
+        : "Динамика";
   const chartSubtitle =
     effectiveChartMode === "ytd"
       ? "По месяцам · план и факт нарастающим итогом с начала года"
@@ -617,11 +623,13 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
           </Grid>
         </Grid>
 
-        <DashboardTrafficFunnelBlock
-          data={traffic.data}
-          loading={traffic.loading}
-          error={traffic.error}
-        />
+        {traffic ? (
+          <DashboardTrafficFunnelBlock
+            data={traffic.data}
+            loading={traffic.loading}
+            error={traffic.error}
+          />
+        ) : null}
 
         <Grid
           container
@@ -667,7 +675,7 @@ export default function StatSaleTabDashboard({ points, openAlert }) {
           >
             <DashboardBlock
               title="Доля по времени суток"
-              subtitle={`${hoursMetricLabel} · доля объёма выбранного периода`}
+              subtitle={`${hoursMetricLabel} · доля за выбранный период с 06:00 до 24:00`}
               loading={hours.loading}
               error={hours.error}
               hasData={daypartItems.length > 0}

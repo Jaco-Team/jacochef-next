@@ -9,6 +9,7 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import TableSortLabel from "@mui/material/TableSortLabel";
 import Typography from "@mui/material/Typography";
+import dayjs from "dayjs";
 
 import { uiColors } from "@/design-system/shared/ui";
 
@@ -52,6 +53,29 @@ const DEFAULT_SORT = { key: "visits", direction: "desc" };
 
 const isEmpty = (value) => value === null || value === undefined;
 
+function withVisitAvailability(row, available) {
+  if (!row || available !== false) return row;
+  return { ...row, visits: null, conversion: null, mom: null, yoy: null };
+}
+
+function visitStart(row, periodStart) {
+  return periodStart && row?.available_from > periodStart ? row.available_from : periodStart;
+}
+
+function stepNotes(row, startDate) {
+  const notes = [];
+  if (row.hint) notes.push(row.hint);
+  else if (row.key === "checkout") notes.push(CHECKOUT_DEFAULT_HINT);
+  if (row.key === "paid" && !isEmpty(row.orders)) {
+    notes.push(`Заказов сайта — ${formatInt(row.orders)}`);
+  }
+  const since = visitStart(row, startDate);
+  if (since !== startDate) {
+    notes.push(`Визиты с ${dayjs(since).format("DD.MM.YYYY")}`);
+  }
+  return notes;
+}
+
 function formatConversion(conversion, numerator, denominator) {
   if (!isEmpty(conversion)) {
     return formatPercent(conversion);
@@ -85,11 +109,21 @@ function sortTrafficRows(rows, sort) {
 export default function DashboardTrafficFunnelBlock({ data, loading = false, error = "" }) {
   const [sort, setSort] = useState(DEFAULT_SORT);
 
-  const trafficRows = data?.traffic?.rows ?? [];
-  const trafficTotal = data?.traffic?.total ?? null;
-  const sortedTrafficRows = useMemo(() => sortTrafficRows(trafficRows, sort), [trafficRows, sort]);
+  const traffic = data?.traffic;
+  const trafficTotal = withVisitAvailability(traffic?.total, traffic?.visits_available);
+  const sortedTrafficRows = useMemo(() => {
+    const rows = (traffic?.rows ?? []).map((row) =>
+      withVisitAvailability(row, traffic.visits_available),
+    );
+    return sortTrafficRows(rows, sort);
+  }, [traffic, sort]);
 
-  const funnelRows = data?.funnel ?? [];
+  const funnelRows = (data?.funnel ?? []).map((row) => withVisitAvailability(row, row.available));
+  const periodStart = data?.date_start;
+  const visitsFrom = visitStart(funnelRows[0], periodStart);
+  const partialVisits = visitsFrom !== periodStart;
+  const trafficConversion = (row) =>
+    partialVisits ? "—" : formatConversion(row.conversion, row.orders, row.visits);
 
   const toggleSort = (key) =>
     setSort((prev) =>
@@ -132,10 +166,14 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
         >
           <DashboardBlock
             title="Источники трафика"
-            subtitle="Динамика м/м и г/г — по визитам"
+            subtitle={
+              partialVisits
+                ? `Заказы за весь период, визиты с ${dayjs(visitsFrom).format("DD.MM.YYYY")}. Конверсия не рассчитана из-за разницы периодов. м/м и г/г — по визитам.`
+                : "Динамика м/м и г/г — по визитам"
+            }
             loading={loading}
             error={error}
-            hasData={trafficRows.length > 0}
+            hasData={sortedTrafficRows.length > 0}
             minHeight={220}
             sx={{ height: "auto" }}
           >
@@ -206,7 +244,7 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
                         align="right"
                         sx={cellSx}
                       >
-                        {formatConversion(row.conversion, row.orders, row.visits)}
+                        {trafficConversion(row)}
                       </TableCell>
                       <TableCell
                         align="right"
@@ -241,11 +279,7 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
                         align="right"
                         sx={totalCellSx}
                       >
-                        {formatConversion(
-                          trafficTotal.conversion,
-                          trafficTotal.orders,
-                          trafficTotal.visits,
-                        )}
+                        {trafficConversion(trafficTotal)}
                       </TableCell>
                       <TableCell
                         align="right"
@@ -323,11 +357,12 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
                   {funnelRows.map((row, index) => {
                     const prev = index > 0 ? funnelRows[index - 1] : null;
                     const stepConversion =
-                      index === 0
+                      !prev ||
+                      prev.available === false ||
+                      visitStart(row, periodStart) !== visitStart(prev, periodStart)
                         ? "—"
-                        : formatConversion(row.conversion, row.visits, prev?.visits);
-                    const hint =
-                      row.hint || (row.key === "checkout" ? CHECKOUT_DEFAULT_HINT : null);
+                        : formatConversion(row.conversion, row.visits, prev.visits);
+                    const notes = stepNotes(row, periodStart);
 
                     return (
                       <TableRow
@@ -349,14 +384,15 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
                             >
                               {row.name}
                             </Typography>
-                            {hint ? (
+                            {notes.map((note) => (
                               <Typography
+                                key={note}
                                 component="div"
                                 sx={{ fontSize: 12, color: uiColors.text }}
                               >
-                                {hint}
+                                {note}
                               </Typography>
-                            ) : null}
+                            ))}
                           </Box>
                         </TableCell>
                         <TableCell

@@ -285,8 +285,7 @@ function RatingTable({ nameLabel, caption, valueColumn, children }) {
 
 /**
  * Рейтинг городов или кафе по выбранной карточке: факт, м/м и г/г.
- * Процент и полоса — эффективность / выполнение плана; для карточек без плана их нет, порядок — по г/г.
- * rows — готовый список одного уровня (города сети или кафе одного города) вместо cities и cafes.
+ * На дашборде порядок фиксирован. В отчёте «Продажи» отдельный список rows ранжируется по метрике.
  */
 export default function DashboardCafeRating({
   cities,
@@ -309,9 +308,9 @@ export default function DashboardCafeRating({
     return byEfficiency ? values.efficiency : values.yoy;
   };
 
-  const sortedCities = [...(rows ?? cities ?? [])]
-    .map((city) => ({ city, value: extractValue(city) }))
-    .sort((a, b) => compareDesc(a.value, b.value));
+  const sortedCities = rows
+    ? [...rows].sort((a, b) => compareDesc(extractValue(a), extractValue(b)))
+    : [...(cities ?? [])].sort((a, b) => a.city_id - b.city_id);
 
   if (rows || mode === "cities") {
     return (
@@ -321,7 +320,7 @@ export default function DashboardCafeRating({
         valueColumn={valueColumn}
       >
         <TableBody>
-          {sortedCities.map(({ city }, index) => (
+          {sortedCities.map((city, index) => (
             <RatingRow
               key={city.key ?? city.city_id ?? city.name ?? index}
               rank={index + 1}
@@ -339,7 +338,7 @@ export default function DashboardCafeRating({
 
   const cityRankById = new Map();
   const cityRankByName = new Map();
-  sortedCities.forEach(({ city }, index) => {
+  sortedCities.forEach((city, index) => {
     if (city.city_id !== null && city.city_id !== undefined) {
       cityRankById.set(String(city.city_id), index);
     }
@@ -372,26 +371,12 @@ export default function DashboardCafeRating({
       });
     }
 
-    groupMap.get(key).rows.push({ cafe, value: extractValue(cafe) });
+    groupMap.get(key).rows.push(cafe);
   });
 
-  const groups = Array.from(groupMap.values()).map((group) => {
-    const rows = [...group.rows].sort((a, b) => compareDesc(a.value, b.value));
-    return {
-      ...group,
-      rows,
-      bestValue: rows[0]?.value ?? null,
-    };
-  });
-
-  groups.sort((a, b) => {
-    const aHasRank = a.rank !== undefined;
-    const bHasRank = b.rank !== undefined;
-    if (aHasRank && bHasRank) return a.rank - b.rank;
-    if (aHasRank) return -1;
-    if (bHasRank) return 1;
-    return compareDesc(a.bestValue, b.bestValue);
-  });
+  const groups = Array.from(groupMap.values()).sort(
+    (a, b) => (a.rank ?? sortedCities.length) - (b.rank ?? sortedCities.length),
+  );
 
   return (
     <RatingTable
@@ -406,7 +391,7 @@ export default function DashboardCafeRating({
             colSpan={columnCount}
             first={groupIndex === 0}
           />
-          {group.rows.map(({ cafe }) => (
+          {group.rows.map((cafe) => (
             <RatingRow
               key={cafe.point_id ?? cafe.name}
               title={cafe.short_name || splitPointName(cafe.name).name || cafe.name}
