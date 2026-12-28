@@ -4,8 +4,8 @@ import { useState } from "react";
 import { Box, Stack, Typography } from "@mui/material";
 import { JacoAlert, JacoButton, JacoModal, JacoSelect, JacoSurface, JacoTextInput } from "@/design-system/shared/ui";
 import { CP_SPACE } from "../layout";
-import { contestDateTime } from "./ContestMeta";
-import { CONTEST_NOMINATIONS, formatContestDuration, formatContestNumber, getContestMetrics } from "./model";
+import { contestDateTime, contestPeriodLabel } from "./ContestMeta";
+import { CONTEST_NOMINATIONS, formatContestDuration, formatContestNumber, getContestMetrics, isFinalContestPeriod } from "./model";
 
 const changeNames = {
   rank: "Место",
@@ -14,6 +14,7 @@ const changeNames = {
   reason: "Основание",
   role: "Роль",
   participant: "Участие",
+  participation_months: "Часы по графику по месяцам",
   basis: "Основания расчёта",
   by_avg_time_rank: "Место по среднему времени",
   by_avg_time_eligibility: "Допуск по среднему времени",
@@ -56,18 +57,18 @@ function changeValue(value, metric, field) {
   return Object.hasOwn(valueNames, value) ? valueNames[value] : value;
 }
 
-function VersionInfo({ version, nomination }) {
+function VersionInfo({ version, nomination, period }) {
   const metrics = getContestMetrics(nomination);
   return (
     <Stack spacing={CP_SPACE.related} sx={{ overflowWrap: "anywhere" }}>
       <Typography variant="body2">
-        {versionName(version)}. Данные на {contestDateTime(version.cutoff_at)} по Самаре. Правила {version.rules_version}.
+        {versionName(version)}. Период {period}. Данные на {contestDateTime(version.cutoff_at)} по Самаре. Правила {version.rules_version}.
       </Typography>
       <Typography variant="body2" color="text.secondary">
         Создана {contestDateTime(version.created_at)} сотрудником №{version.created_by}.
         {version.status === "approved"
           ? ` Утверждена ${contestDateTime(version.approved_at)} сотрудником №${version.approved_by}.`
-          : " Итоги пока не утверждены."}
+          : " Итоги предварительные."}
       </Typography>
       {version.reason && <Typography variant="body2">Причина выпуска — {version.reason}</Typography>}
       {version.previous_version > 0 ? (
@@ -111,6 +112,7 @@ export default function ContestVersions({ contest }) {
   const archived = applied.version_id != null;
   const approving = action === "approve";
   const repeat = items.length > 0;
+  const period = contestPeriodLabel(applied);
   const valid = approving ? canApprove : canCreate && (!repeat || !!reason.trim()) && reason.length <= 500;
   const options = [
     { id: "live", name: "Текущий расчёт" },
@@ -119,7 +121,8 @@ export default function ContestVersions({ contest }) {
   if (archived && !selected)
     options.push({ id: applied.version_id, name: "Сохранённая версия" });
   const nomination = CONTEST_NOMINATIONS.find((entry) => entry.id === applied.nomination)?.name;
-  const ready = !loading && !!data && !contest.error && !versions.loading;
+  const ready = !contest.dirty && !loading && !!data && !contest.error && !versions.loading;
+  if (!archived && !repeat && !versions.error && !canCreate && !versions.loading) return null;
   const close = () => {
     setAction(null);
     setReason("");
@@ -136,22 +139,28 @@ export default function ContestVersions({ contest }) {
           spacing={CP_SPACE.related}
           sx={{ alignItems: { md: "center" } }}
         >
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <JacoSelect
-              label="Версия итогов"
-              allowNone={false}
-              value={applied.version_id ?? "live"}
-              options={options}
-              disabled={versions.loading}
-              onChange={(event) => versions.select(event.target.value)}
-            />
-          </Box>
-          <JacoButton tone="secondary" disabled={versions.loading} onClick={versions.reload}>
-            Обновить список
-          </JacoButton>
+          {repeat || archived ? (
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <JacoSelect
+                label="Версия итогов"
+                allowNone={false}
+                value={applied.version_id ?? "live"}
+                options={options}
+                disabled={versions.loading}
+                onChange={(event) => versions.select(event.target.value)}
+              />
+            </Box>
+          ) : (
+            <Typography variant="body2" sx={{ flex: 1 }}>Текущий расчёт · {period}</Typography>
+          )}
+          {(repeat || archived || versions.error) && (
+            <JacoButton tone="secondary" disabled={versions.loading} onClick={versions.reload}>
+              Обновить список
+            </JacoButton>
+          )}
           {canCreate && (
             <JacoButton disabled={!ready} onClick={() => setAction("create")}>
-              Создать версию
+              Сохранить итоги
             </JacoButton>
           )}
           {canApprove && (
@@ -162,10 +171,7 @@ export default function ContestVersions({ contest }) {
         </Stack>
         {versions.loading && <Typography role="status">Обновляем версии…</Typography>}
         {versions.error && <JacoAlert severity="error">{versions.error}</JacoAlert>}
-        {!versions.loading && !versions.error && !items.length && !archived && (
-          <Typography variant="body2">Сохранённых версий пока нет.</Typography>
-        )}
-        {selected && <VersionInfo version={selected} nomination={applied.nomination} />}
+        {selected && <VersionInfo version={selected} nomination={applied.nomination} period={period} />}
         {archived && !selected && !versions.loading && !versions.error && (
           <JacoAlert severity="warning">Выбранной версии нет в списке. Обновите список версий.</JacoAlert>
         )}
@@ -173,7 +179,7 @@ export default function ContestVersions({ contest }) {
       {action && (
         <JacoModal
           open
-          title={approving ? `Утвердить версию №${selected?.version}?` : "Создать версию итогов?"}
+          title={approving ? `Утвердить версию №${selected?.version}?` : "Сохранить итоги?"}
           maxWidth="sm"
           onClose={close}
           actions={
@@ -186,14 +192,14 @@ export default function ContestVersions({ contest }) {
                   close();
                 }}
               >
-                {approving ? "Утвердить" : "Создать"}
+                {approving ? "Утвердить" : "Сохранить"}
               </JacoButton>
             </>
           }
         >
           <Stack spacing={CP_SPACE.component}>
             <Typography>
-              {applied.point_list[0].name} · {nomination} · 01.09–31.12.2026
+              {applied.point_list[0].name || `Кафе №${applied.point_list[0].id}`} · {nomination} · {period}
             </Typography>
             {approving ? (
               <Typography>
@@ -202,8 +208,13 @@ export default function ContestVersions({ contest }) {
             ) : (
               <>
                 <Typography>
-                  Сохраним расчёт по всем сотрудникам кафе на момент создания версии.
-                  Для утверждения потребуется отдельное подтверждение.
+                  Сохраним итоги этой номинации по всем сотрудникам кафе на момент сохранения.
+                  Изменения в исходных данных не повлияют на сохранённую версию.
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {isFinalContestPeriod(applied)
+                    ? "Сначала создадим черновик. Для утверждения потребуется отдельное подтверждение."
+                    : "Итоги останутся предварительными. Утвердить можно только версию за весь конкурс, созданную после его завершения."}
                 </Typography>
                 <JacoTextInput
                   label="Причина выпуска"

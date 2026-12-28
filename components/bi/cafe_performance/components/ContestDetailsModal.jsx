@@ -37,11 +37,13 @@ import {
   COURIER_TIME_RATINGS,
   contestCalculatedPeriod,
   contestEmployeeName,
+  contestParticipationMonths,
   formatContestDate,
   formatContestDuration,
   formatContestNumber,
   formatContestWorkload,
   getContestMetrics,
+  positiveId,
   sortContestRows,
 } from "../contest/model";
 import { formatManagerRatio } from "../contest/podiumScores";
@@ -1519,6 +1521,75 @@ function SummaryMetrics({ items }) {
   );
 }
 
+function participationTile(metrics, nomination) {
+  if (metrics?.participation_seconds === undefined) return [];
+  const monthly = Array.isArray(metrics.participation_months);
+  if (!monthly && nomination === "kitchen_load" && metrics.participation_seconds === metrics.worked_seconds)
+    return [];
+  const label = monthly
+    ? "По графику с 01.09"
+    : getContestMetrics(nomination).find((metric) => metric.key === "participation_seconds")?.label;
+  return [[label, metrics.participation_seconds, "duration"]];
+}
+
+const monthStatuses = {
+  met: "Норма выполнена",
+  shortfall: "Не хватает часов",
+  open: "Неполный месяц",
+  unknown: "Часы не подтверждены",
+};
+
+function ParticipationMonths({ nomination, participation, metrics }) {
+  const months = contestParticipationMonths(metrics?.participation_months);
+  if (!months.length) return null;
+  const shifts = {
+    kitchen_load: "Смены поваром",
+    quality: "Смены на всех должностях",
+    courier: "Смены курьером",
+  }[nomination];
+  return (
+    <Stack spacing={CP_SPACE.micro}>
+      <Typography variant="subtitle2">Часы по графику для допуска</Typography>
+      <Typography variant="body2" color="text.secondary">
+        {shifts}
+        {participation?.date_start && participation.date_end && ` · ${contestPeriodLabel(participation)}`}
+        {positiveId(participation?.min_hours) && ` · Не менее ${participation.min_hours} ч за каждый полный месяц`}
+      </Typography>
+      <TableContainer>
+        <Table
+          size="small"
+          aria-label="Часы по графику для допуска"
+          sx={{ "& th, & td": { px: { xs: 0.5, sm: 1.5 }, fontSize: { xs: 12, sm: 14 } } }}
+        >
+          <TableHead>
+            <TableRow>
+              <TableCell>Месяц</TableCell>
+              <TableCell align="right">Отработано</TableCell>
+              <TableCell>Результат</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {months.map(({ label, hours, status }) => (
+              <TableRow key={label}>
+                <TableCell>{label}</TableCell>
+                <TableCell align="right">{hours}</TableCell>
+                <TableCell sx={status === "shortfall" ? { color: "error.main", fontWeight: 600 } : undefined}>
+                  {Object.hasOwn(monthStatuses, status) ? monthStatuses[status] : monthStatuses.unknown}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+      {months.some(({ status }) => status === "open") && (
+        <Typography variant="caption" color="text.secondary">
+          За неполный месяц место предварительное. Недобор часов за этот месяц пока не влияет на допуск.
+        </Typography>
+      )}
+    </Stack>
+  );
+}
+
 function KitchenSummary({ summary, details }) {
   const missingPlace = summary.rank == null && summary.eligibility !== "ineligible";
   return (
@@ -1535,10 +1606,7 @@ function KitchenSummary({ summary, details }) {
           ...(excludedSeconds(summary.metrics?.no_shift_cook_seconds)
             ? [["Нагрузка без смены, не учтена", summary.metrics.no_shift_cook_seconds, "duration"]]
             : []),
-          ...(summary.metrics?.participation_seconds !== undefined &&
-          summary.metrics.participation_seconds !== summary.metrics.worked_seconds
-            ? [["Отработано поваром с 01.09", summary.metrics.participation_seconds, "duration"]]
-            : []),
+          ...participationTile(summary.metrics, "kitchen_load"),
           ...traineeDays(summary.metrics),
         ]}
       />
@@ -1585,9 +1653,7 @@ function QualitySummary({ summary, details, warnings, remarksIncluded = true }) 
           ...(remarksIncluded
             ? [["Подтверждённые замечания", summary.metrics?.confirmed_remarks]]
             : []),
-          ...(summary.metrics?.participation_seconds !== undefined
-            ? [["Отработано часов с 01.09", summary.metrics.participation_seconds, "duration"]]
-            : []),
+          ...participationTile(summary.metrics, "quality"),
           ...traineeDays(summary.metrics),
         ]}
       />
@@ -1689,9 +1755,7 @@ function CourierSummary({ summary, warnings, timeRating }) {
           ["Отработано дней", summary.metrics?.worked_days],
           ["Подтверждённые ошибки", summary.metrics?.confirmed_errors],
           ["Замечания об ожидании", summary.metrics?.waiting_remarks],
-          ...(summary.metrics?.participation_seconds !== undefined
-            ? [["Отработано курьером с 01.09", summary.metrics.participation_seconds, "duration"]]
-            : []),
+          ...participationTile(summary.metrics, "courier"),
           ...(timeRating ? [] : times),
           ...traineeDays(summary.metrics),
         ]}
@@ -2117,6 +2181,13 @@ export default function ContestDetailsModal({
             </>
           )
         ) : null}
+        {showSummary && nomination !== "manager_speed" && (
+          <ParticipationMonths
+            nomination={nomination}
+            participation={detailMeta?.participation}
+            metrics={summary.metrics}
+          />
+        )}
         {nomination !== "courier" &&
         applied.date_start &&
         applied.date_end &&

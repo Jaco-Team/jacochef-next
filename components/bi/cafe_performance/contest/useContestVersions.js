@@ -1,13 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { positiveId, supportsContestVersions } from "./model";
+import { isFinalContestPeriod, positiveId, supportsContestVersions } from "./model";
 
-function readVersions(response) {
+function readVersions(response, period) {
   if (response?.st !== true)
     throw new Error(typeof response?.text === "string" && response.text.trim()
       ? response.text
       : "Не удалось получить версии конкурса.");
+  if (
+    response.period === undefined
+      ? !isFinalContestPeriod(period)
+      : response.period?.date_start !== period.date_start || response.period?.date_end !== period.date_end
+  )
+    throw new Error("Сервер не подтвердил выбранный период. Обновите список версий.");
   if (
     !Array.isArray(response.versions) ||
     !response.versions.every(
@@ -30,9 +36,11 @@ function readVersions(response) {
 export default function useContestVersions({ apiRef, enabled, scopeKey, applied, switchVersion }) {
   const pointId = Number(applied?.point_list?.[0]?.id);
   const nomination = applied?.nomination;
+  const dateStart = applied?.date_start;
+  const dateEnd = applied?.date_end;
   const versionId = applied?.version_id;
   const available = enabled && supportsContestVersions(applied);
-  const key = available ? JSON.stringify([scopeKey, pointId, nomination]) : "";
+  const key = available ? JSON.stringify([scopeKey, pointId, nomination, dateStart, dateEnd]) : "";
   const [state, setState] = useState(null);
   const sequence = useRef(0);
   const pending = useRef(false);
@@ -51,12 +59,13 @@ export default function useContestVersions({ apiRef, enabled, scopeKey, applied,
       error: "",
     }));
     try {
+      const period = { date_start: dateStart, date_end: dateEnd };
       const result = await apiRef.current(
         operation ? "save_contest_version" : "get_contest_versions",
-        { point_id: pointId, nomination, ...operation },
+        { point_id: pointId, nomination, ...period, ...operation },
       );
       if (!current()) return false;
-      const next = readVersions(result);
+      const next = readVersions(result, period);
       if (operation) {
         const saved = next.items.find((item) =>
           operation.action === "create"
@@ -82,7 +91,7 @@ export default function useContestVersions({ apiRef, enabled, scopeKey, applied,
     } finally {
       if (current()) pending.current = false;
     }
-  }, [apiRef, key, pointId, nomination, switchVersion]);
+  }, [apiRef, key, pointId, nomination, dateStart, dateEnd, switchVersion]);
 
   useEffect(() => {
     setState(null);
@@ -96,12 +105,12 @@ export default function useContestVersions({ apiRef, enabled, scopeKey, applied,
   if (!available) return null;
   const visible = state?.key === key ? state : null;
   const items = visible?.items ?? [];
-  const selected = items.find((item) => item.id === versionId);
+  const selected = items.find((item) => String(item.id) === String(versionId));
   const latest = items[0];
   const canManage = visible?.canManage === true && !visible.loading;
   const canCreate = canManage && versionId == null;
   const canApprove =
-    canManage && selected?.status === "draft" && selected === latest && selected.can_approve === true;
+    canManage && isFinalContestPeriod(applied) && selected?.status === "draft" && selected === latest && selected.can_approve === true;
 
   return {
     key,

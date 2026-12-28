@@ -27,13 +27,13 @@ import {
   contestCalculatedPeriod,
   contestEmployeeName,
   contestHoursShortfall,
+  contestParticipationMonths,
   COURIER_TIME_RATINGS,
   courierTimeContest,
   formatContestDuration,
   formatContestNumber,
   formatContestWorkload,
   getContestMetrics,
-  getSamaraDate,
 } from "../contest/model";
 import ContestMeta, {
   ContestStatus,
@@ -239,13 +239,16 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
     nomination === "manager_speed" ||
     nomination === "courier";
   const qualityRemarksIncluded = data?.meta?.quality_remarks_included !== false;
+  const participation = data?.meta?.participation;
+  const monthly = participation?.mode === "monthly";
+  const monthlyWithRole = monthly && (nomination === "kitchen_load" || nomination === "quality");
   const showRole = isPolishedRating && nomination !== "courier";
   const showAdmission = nomination === "quality" || nomination === "courier";
   const rows = Array.isArray(data?.rows) ? data.rows : [];
   const metrics = getContestMetrics(nomination).filter(({ key, optional }) => {
     if (key === "confirmed_remarks") return qualityRemarksIncluded;
-    // С начала конкурса эта колонка повторяет «Отработано поваром».
-    if (key === "participation_seconds" && nomination === "kitchen_load" && applied?.date_start === CONTEST_PERIOD.date_start)
+    // В старых версиях часы допуска на кухне брали из той же метрики за период.
+    if (!monthly && key === "participation_seconds" && nomination === "kitchen_load" && applied?.date_start === CONTEST_PERIOD.date_start)
       return false;
     // Время в радиусе показываем только на его вкладке, иначе таблица не помещается по ширине.
     if (COURIER_TIME_RATINGS.some(({ id, average }) => average === key && id !== (timeRating?.id ?? "by_avg_time"))) return false;
@@ -294,6 +297,7 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
   const participantError = participants.error;
 
   const sortCell = (key, label, align = "left") => {
+    if (monthly && key === "participation_seconds") label = "По графику с 01.09";
     const isKitchen = nomination === "kitchen_load";
     const help = isKitchen
       ? KITCHEN_METRIC_HELP[key]
@@ -304,7 +308,7 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
           : null;
     const wrapMetric =
       (nomination === "manager_speed" && Boolean(help)) ||
-      (nomination === "courier" && metrics.some((metric) => metric.key === key));
+      ((monthlyWithRole || nomination === "courier") && metrics.some((metric) => metric.key === key));
     const cellAlign = isPolishedRating ? "left" : align;
     const sortControl = (
       <TableSortLabel
@@ -421,9 +425,9 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
         />
       ) : applied?.version_id != null ? (
         <Typography variant="body2">Показана сохранённая версия №{data?.meta?.version?.version ?? "—"}.</Typography>
-      ) : applied && getSamaraDate() >= "2027-01-01" ? (
+      ) : !contest.dirty && applied?.point_list?.length > 1 ? (
         <Typography variant="body2" color="text.secondary">
-          Чтобы открыть версии итогов, выберите одно кафе и период с 01.09 по 31.12.2026 и нажмите «Показать».
+          Чтобы открыть версии итогов за выбранный период, выберите одно кафе и нажмите «Показать».
         </Typography>
       ) : null}
       {participants.error ? (
@@ -456,6 +460,7 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
             podium={podium}
             onViewChange={setPodium}
             nomination={selectedNomination}
+            participation={showingResult && selectedNomination === nomination ? participation : undefined}
             qualityRemarksIncluded={
               showingResult && selectedNomination === nomination
                 ? data.meta?.quality_remarks_included
@@ -554,6 +559,14 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
                     : commonWarnings,
               { displayedPeriod: calculatedPeriod },
             );
+            const openMonth = contestParticipationMonths(pointRows[0]?.metrics?.participation_months)
+              .find(({ status }) => status === "open");
+            if (openMonth)
+              reasons.push({
+                code: "participation_open",
+                dates: [],
+                message: `${openMonth.label} учтён частично. Порог часов за этот месяц пока не влияет на допуск.`,
+              });
             if (!podium && nomination === "quality")
               reasons.push({
                 dates: [],
@@ -580,7 +593,7 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
               <>
                 {noAdmitted && nomination === "quality" ? (
                   <Typography variant="body2">
-                    {pointRows.some((row) => contestHoursShortfall(row.reason))
+                    {pointRows.some((row) => contestHoursShortfall(row.reason, row.metrics?.participation_months))
                       ? "Нет допущенных участников."
                       : qualityRemarksIncluded
                         ? "Нет участников без подтверждённых ошибок и замечаний."
@@ -614,6 +627,7 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
                     warnings={warnings}
                     employeeIssues={employeeIssues}
                     includeRemarks={qualityRemarksIncluded}
+                    minHours={participation?.min_hours}
                     onOpen={contest.openDetails}
                     disabled={contest.dirty}
                     period={applied}
@@ -647,13 +661,19 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
                     {pointRows.length ? (
                       <TableContainer
                         sx={
-                          nomination === "courier" ? { minWidth: 0, maxWidth: "100%" } : undefined
+                          monthlyWithRole || nomination === "courier" ? { minWidth: 0, maxWidth: "100%" } : undefined
                         }
                       >
                         <Table
                           size="small"
                           aria-label={`Участники: ${point.point_name}`}
-                          sx={{ minWidth: 780 }}
+                          sx={{
+                            minWidth: 780,
+                            ...(monthlyWithRole && {
+                              "& th, & td:not(:nth-of-type(2))": { px: 1.25 },
+                              "& th:first-of-type, & td:first-of-type": { pl: 2.5 },
+                            }),
+                          }}
                         >
                           <TableHead>
                             <TableRow>
@@ -759,7 +779,7 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
                                         borderRadius: 0,
                                         minHeight: "auto",
                                         minWidth: 0,
-                                        px: 2,
+                                        px: monthlyWithRole ? 1.25 : 2,
                                         py: 0.75,
                                         "&::after": {
                                           content: '\"\"',
@@ -822,7 +842,7 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
                                     <TableCell
                                       key={metric.key}
                                       align={isPolishedRating ? "left" : "right"}
-                                      sx={metric.optional ? { whiteSpace: "nowrap" } : undefined}
+                                      sx={monthlyWithRole || metric.optional ? { whiteSpace: "nowrap" } : undefined}
                                     >
                                       <ContestMetric
                                         value={row.metrics?.[metric.key]}
@@ -848,13 +868,13 @@ export default function ContestTab({ contest: source, onOrderOpen }) {
                                           ? 220
                                           : nomination === "courier"
                                             ? { xs: 260, md: "28%" }
-                                            : 360,
+                                            : monthlyWithRole ? "24%" : 360,
                                       maxWidth: nomination === "courier" ? 400 : 360,
                                       ...(nomination === "manager_speed"
                                         ? { minWidth: 200 }
                                         : nomination === "courier"
                                           ? { minWidth: 260 }
-                                          : {}),
+                                          : monthlyWithRole ? { minWidth: 230 } : {}),
                                       whiteSpace: "normal",
                                       overflowWrap: "anywhere",
                                     }}

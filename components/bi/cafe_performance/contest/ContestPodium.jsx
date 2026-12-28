@@ -84,7 +84,7 @@ function summaryFor(nomination, items) {
 
 export default function ContestPodium({
   nomination, timeRating, rows, status, reasons, warnings, employeeIssues, onOpen, includeRemarks,
-  period, calculatedPeriod, calculatedAt, disabled, children,
+  period, calculatedPeriod, calculatedAt, disabled, minHours, children,
 }) {
   const rating = timeRating?.id ?? nomination;
   const winners = [];
@@ -104,6 +104,7 @@ export default function ContestPodium({
         issues: employeeIssues.get(String(row.employee_id)),
         warnings,
         includeRemarks,
+        minHours,
       })}
       onOpen={onOpen}
       disabled={disabled}

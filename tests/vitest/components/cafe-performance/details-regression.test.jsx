@@ -1558,6 +1558,30 @@ test.each(["quality", "manager_speed", "kitchen_load"])(
   },
 );
 
+test.each(["courier", "quality"])("%s draft details keep order evidence isolated from live cards", (nomination) => {
+  const event = {
+    source: "err_order_price_users", event_id: 1, order_id: 123, order_number: "00001",
+    event_date: "2026-09-01", quantity: 1, name: "Ошибка", kind: "error",
+  };
+  const data = nomination === "courier" ? courierPeriod() : details({
+    summary: participant({ metrics: { worked_days: 1, confirmed_errors: 1 } }),
+    events: [event], days: [], rows: [{ ...event, events: [event] }],
+  });
+  data.meta.version = { id: 20, version: 1, status: "draft", cutoff_at: "2026-09-02T11:10:00+04:00" };
+  const { dialog, onOrderOpen } = renderDetails(data, nomination, {
+    applied: { version_id: 20 },
+    detail: nomination === "courier" ? { date: "2026-09-01" } : {},
+  });
+  const scope = nomination === "courier"
+    ? screen.getByRole("dialog", { name: "Доставки за 01.09.2026" })
+    : dialog;
+  for (const button of within(scope).getAllByRole("button", { name: "Открыть заказ 00001" })) {
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+  }
+  expect(onOrderOpen).not.toHaveBeenCalled();
+});
+
 test("saved manager detail keeps full-date measurement and no-cooking sales without a live order", () => {
   const data = managerPeriod();
   data.meta.version = { id: 20, version: 3, cutoff_at: "2027-01-03T11:10:00+04:00" };

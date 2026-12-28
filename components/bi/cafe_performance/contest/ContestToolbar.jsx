@@ -82,7 +82,7 @@ export function ContestSwitcher({ label, options, value, onChange }) {
 }
 
 export default function ContestToolbar({
-  podium, onViewChange, nomination, qualityRemarksIncluded, period, point, calculatedAt,
+  podium, onViewChange, nomination, qualityRemarksIncluded, participation, period, point, calculatedAt,
 }) {
   const [dialog, setDialog] = useState(null);
   const close = () => setDialog(null);
@@ -132,7 +132,7 @@ export default function ContestToolbar({
           onClose={close}
         >
           {rules ? (
-            <ContestRequirements nomination={nomination} qualityRemarksIncluded={qualityRemarksIncluded} />
+            <ContestRequirements nomination={nomination} qualityRemarksIncluded={qualityRemarksIncluded} participation={participation} />
           ) : (
             <Stack spacing={1.5}>
               {point?.point_name ? <Typography fontWeight={600}>{point.point_name}</Typography> : null}

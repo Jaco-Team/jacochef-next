@@ -3,18 +3,17 @@
 import { Stack, Typography } from "@mui/material";
 import { uiTypography } from "@/design-system/shared/tokens";
 import { CP_SPACE } from "../layout";
-import { CONTEST_NOMINATIONS } from "./model";
+import { CONTEST_NOMINATIONS, positiveId } from "./model";
 
 const TRAINEES =
   "Стажёры не участвуют: стажёрские смены не учитываем. Кто закончил стажировку, участвует со сменами после неё.";
-const BELOW_HOURS = "Кто ещё не набрал 168 часов, остаётся в списке без места.";
 
 const requirements = {
   kitchen_load: {
+    shifts: "Считаем только смены поваром. Поварская нагрузка на допуск не влияет.",
+    legacy: "Участвуют те, кто с 1 сентября отработал поваром больше 168 часов. Считаем только подтверждённое время работы поваром, часы в других ролях не входят.",
     admission: [
-      "Участвуют те, кто с 1 сентября отработал поваром больше 168 часов. Считаем только подтверждённое время работы поваром, часы в других ролях не входят.",
       TRAINEES,
-      BELOW_HOURS,
     ],
     ranking: [
       "Делим минуты нагрузки за весь период на отработанные поваром часы. Чем больше минут на час, тем выше место.",
@@ -22,11 +21,11 @@ const requirements = {
     ],
   },
   quality: {
+    shifts: "Учитываем смены на всех должностях.",
+    legacy: "Участвуют сотрудники любой должности, которые с 1 сентября отработали в кафе больше 168 часов по графику.",
     admission: [
-      "Участвуют сотрудники любой должности, которые с 1 сентября отработали в кафе больше 168 часов по графику.",
       `${TRAINEES} Ошибки, допущенные во время стажировки, учитываем.`,
       "Для допуска нужно подтвердить отсутствие личных ошибок. Из замечаний учитываем только утверждённые для конкурса виды.",
-      BELOW_HOURS,
     ],
     ranking: ["Среди прошедших отбор выше тот, кто отработал больше дней."],
   },
@@ -43,12 +42,12 @@ const requirements = {
     ],
   },
   courier: {
+    shifts: "Считаем только смены курьером. Порог общий для всех трёх вкладок.",
+    legacy: "Участвуют те, кто с 1 сентября отработал курьером больше 168 часов. Порог общий для всех трёх вкладок.",
     admission: [
-      "Участвуют те, кто с 1 сентября отработал курьером больше 168 часов. Порог общий для всех трёх вкладок.",
       "Нужны подтверждённая смена и хотя бы одна выполненная доставка, а также подтверждённое отсутствие личных ошибок и замечаний о долгом ожидании.",
       "Стажёры не участвуют: стажёрские смены и доставки не учитываем.",
       "Опоздание само по себе не подтверждает замечание. «Долгое ожидание» как личную ошибку считаем один раз, отдельно от замечаний.",
-      BELOW_HOURS,
       "Рейтингов три, места в них считаем отдельно. При неполных данных места предварительные.",
     ],
     rankings: [
@@ -83,10 +82,20 @@ function RequirementSection({ title, text }) {
   );
 }
 
-export default function ContestRequirements({ nomination, qualityRemarksIncluded }) {
+export default function ContestRequirements({ nomination, qualityRemarksIncluded, participation }) {
   const name = CONTEST_NOMINATIONS.find((item) => item.id === nomination)?.name;
   if (!name || !requirements[nomination]) return null;
-  const { admission, ranking, rankings } = requirements[nomination];
+  const { admission, ranking, rankings, shifts, legacy } = requirements[nomination];
+  const minHours = positiveId(participation?.min_hours) ? participation.min_hours : 168;
+  const hours = !shifts
+    ? []
+    : participation && !participation.mode
+      ? [legacy, "Кто ещё не набрал 168 часов, остаётся в списке без места."]
+      : [
+          `С 1 сентября в каждом полном месяце конкурса нужно отработать по графику в этом кафе не менее ${minHours} часов. ${shifts}`,
+          "Если за один месяц часов не хватило, сотрудник остаётся в списке без места. Переработка в другие месяцы не компенсирует недобор.",
+          "Если последний месяц попал в расчёт не полностью, место предварительное. Недобор за этот месяц пока не влияет на допуск.",
+        ];
   const remarks =
     nomination === "quality" && typeof qualityRemarksIncluded === "boolean"
       ? [
@@ -101,7 +110,7 @@ export default function ContestRequirements({ nomination, qualityRemarksIncluded
       aria-label={`Условия номинации «${name}»`}
       spacing={CP_SPACE.group}
     >
-      <RequirementSection title={`Кто участвует · «${name}»`} text={[...admission, ...remarks]} />
+      <RequirementSection title={`Кто участвует · «${name}»`} text={[...hours, ...admission, ...remarks]} />
       {(rankings || [{ title: "Как определяем место", text: ranking }]).map((section) => (
         <RequirementSection key={section.title} {...section} />
       ))}

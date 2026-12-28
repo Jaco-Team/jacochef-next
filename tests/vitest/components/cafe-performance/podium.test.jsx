@@ -122,6 +122,64 @@ test("one courier coverage banner separates unknown remarks, unknown errors and 
 
 const hoursReason = "Отработано 120 ч 20 мин, для участия нужно больше 168 ч.";
 
+test("an open month leaves courier places visible across all three ratings", () => {
+  const participation = { mode: "monthly", min_hours: 168, date_start: "2026-09-01", date_end: "2026-09-02" };
+  const placed = { rank: 1, eligibility: "eligible", reason: "" };
+  const row = participant({
+    ...placed, role: "Курьер", by_avg_time: placed, by_time: placed,
+    metrics: {
+      delivered_orders: 58, confirmed_errors: 0, timed_orders: 58, radius_orders: 50,
+      delivery_avg_seconds: 900, radius_avg_seconds: 800, participation_seconds: 7200,
+      participation_months: [{ month: "2026-09", seconds: 7200, status: "open" }],
+    },
+  });
+  const meta = metadata({
+    nomination: "courier", participation, is_preliminary: true,
+    points: [{ ...metadata().points[0], is_preliminary: true }],
+  });
+  showRating("courier", [row], { data: list({ rows: [row], meta }) });
+  expect(screen.getByRole("button", { name: "Данные расчёта" })).toHaveTextContent(/Сентябрь учтён частично/);
+  for (const name of ["По доставкам", "Среднее время", "Среднее время в радиусе"]) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(employeeButton(row)).toHaveAccessibleDescription(/1 место/);
+  }
+});
+
+test.each(["kitchen_load", "quality", "courier"])("%s shows monthly schedule hours independently of the period metrics", (nomination) => {
+  const participation = { mode: "monthly", min_hours: 168, date_start: "2026-09-01", date_end: "2026-12-17" };
+  const row = participant({
+    rank: null,
+    eligibility: "ineligible",
+    reason: "Октябрь 2026 г. — отработано 167 ч 59 мин, для участия нужно не менее 168 ч.",
+    metrics: {
+      ...participant().metrics, delivered_orders: 58, confirmed_errors: 0,
+      participation_seconds: 355 * 3600 + 59 * 60,
+      participation_months: [
+        { month: "2026-09", seconds: 168 * 3600, status: "met" },
+        { month: "2026-10", seconds: 168 * 3600 - 60, status: "shortfall" },
+        { month: "2026-11", seconds: null, status: "unknown" },
+        { month: "2026-12", seconds: 20 * 3600, status: "open" },
+      ],
+    },
+  });
+  const meta = metadata({ nomination, participation });
+  const { showDetail } = showRating(nomination, [row], { data: list({ rows: [row], meta }) });
+  expect(employeeButton(row)).toHaveTextContent("Без места · Октябрь · 167 ч 59 мин из 168 ч");
+  fireEvent.click(screen.getByRole("button", { name: "Таблица" }));
+  const table = within(screen.getByRole("table", { name: `Участники: ${points[0].name}` }));
+  expect(table.getByRole("columnheader", { name: /По графику с 01.09/ })).toBeVisible();
+  expect(table.getByText(row.reason)).toBeVisible();
+  const card = showDetail(row, details({ summary: row, meta }));
+  const months = within(card.getByRole("table", { name: "Часы по графику для допуска" }));
+  expect(months.getByRole("row", { name: "Сентябрь 168 ч Норма выполнена" })).toBeVisible();
+  expect(months.getByRole("row", { name: "Октябрь 167 ч 59 мин Не хватает часов" })).toBeVisible();
+  expect(months.getByRole("row", { name: "Ноябрь — Часы не подтверждены" })).toBeVisible();
+  expect(months.getByRole("row", { name: "Декабрь 20 ч Неполный месяц" })).toBeVisible();
+  expect(card.getByRole("group", { name: "По графику с 01.09" })).toHaveTextContent("355 ч 59 мин");
+  if (nomination === "kitchen_load")
+    expect(card.getByRole("group", { name: "Отработано поваром" })).toHaveTextContent("54 ч 30 мин");
+});
+
 test.each([
   ["kitchen_load", { workload_min_per_hour: 45, worked_seconds: 433200, participation_seconds: 433200 }, "Без места · 120 из 168 ч"],
   ["quality", { worked_days: 11, confirmed_errors: 0, participation_seconds: 433200 }, "Без места · 120 из 168 ч"],
@@ -141,6 +199,24 @@ test.each([
   const card = showDetail({ ...row, metrics: { ...metrics, trainee_days: 3 } }, details({ summary: { ...row, metrics: { ...metrics, trainee_days: 3 } } }));
   expect(card.getByRole("group", { name: "Дней стажёром, не учтены" })).toHaveTextContent("3");
   expect(card.getByText(new RegExp(hoursReason))).toBeVisible();
+});
+
+test("a saved courier draft switches all three rankings from its own metrics", () => {
+  const row = participant({
+    rank: 3, role: "Курьер", by_avg_time: { rank: 2 }, by_time: { rank: 1 },
+    metrics: { delivered_orders: 11, delivery_avg_seconds: 900, timed_orders: 10, radius_avg_seconds: 780, radius_orders: 7 },
+  });
+  const version = { id: 19, version: 1, status: "draft" };
+  const { contest } = showRating("courier", [row], {
+    applied: { ...uiContest().applied, nomination: "courier", point_list: [points[0]], version_id: version.id },
+    data: list({ rows: [row], meta: { nomination: "courier", version } }),
+  });
+  for (const [name, rank] of [["По доставкам", 3], ["Среднее время", 2], ["Среднее время в радиусе", 1]]) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(employeeButton(row)).toHaveAccessibleDescription(new RegExp(`${rank} место`));
+    fireEvent.click(employeeButton(row));
+    expect(contest.openDetails).toHaveBeenLastCalledWith(expect.objectContaining({ rank }));
+  }
 });
 
 test("the courier switch swaps places, admission and reasons without mixing the three ratings", () => {

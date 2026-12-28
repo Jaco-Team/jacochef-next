@@ -298,6 +298,12 @@ test("CON-U16 the hours shortfall is read only from its own sentence and clock v
   });
   expect(contestHoursShortfall("Есть подтверждённые ошибки.")).toBeNull();
   expect(contestHoursShortfall(null)).toBeNull();
+  expect(contestHoursShortfall("Другая причина.", [
+    { month: "2026-09", status: "shortfall", seconds: 0 },
+    { month: "2026-10", status: "shortfall", seconds: 6000 },
+    { month: "2026-11", status: "unknown", seconds: null },
+    { month: "2026-12", status: "open", seconds: 0 },
+  ], 168)?.caption).toBe("Сентябрь · 0 ч из 168 ч · Октябрь · 1 ч 40 мин из 168 ч");
   expect([1130.6, 1199.7, 3725, 0, null, -1].map(formatContestClock)).toEqual(["18:51", "20:00", "62:05", "0:00", "—", "—"]);
 });
 

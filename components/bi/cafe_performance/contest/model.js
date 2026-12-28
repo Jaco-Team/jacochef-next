@@ -115,7 +115,29 @@ export function formatContestClock(value) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export function contestHoursShortfall(reason) {
+const participationMonth = new Intl.DateTimeFormat("ru-RU", { month: "long", timeZone: "UTC" });
+
+export function contestParticipationMonths(months) {
+  if (!Array.isArray(months)) return [];
+  return months.filter((item) => /^\d{4}-(0[1-9]|1[0-2])$/.test(item?.month)).map((item) => {
+    const name = participationMonth.format(new Date(item.month + "-01T00:00:00Z"));
+    return {
+      label: name[0].toUpperCase() + name.slice(1),
+      status: item.status,
+      hours: item.seconds === 0 ? "0 ч" : formatContestDuration(item.seconds).replace(/ ч 0 мин$/, " ч"),
+    };
+  });
+}
+
+export function contestHoursShortfall(reason, months, minHours) {
+  if (Array.isArray(months)) {
+    const missing = contestParticipationMonths(months).filter((item) => item.status === "shortfall");
+    if (!missing.length) return null;
+    const target = positiveId(minHours) ? ` из ${minHours} ч` : "";
+    const caption = missing.map(({ label, hours }) => `${label} · ${hours}${target}`).join(" · ");
+    return { text: reason || `Недостаточно часов. ${caption}`, caption };
+  }
+  // В сохранённых версиях до помесячного допуска часы указаны только в причине.
   const match =
     typeof reason === "string"
       ? reason.match(/Отработано (\d+) ч(?: \d+ мин)?, для участия нужно больше (\d+) ч\./)
@@ -302,9 +324,16 @@ export function buildContestRelativePeriod(periodType, now = new Date()) {
 export function supportsContestVersions(filters, now = new Date()) {
   return (
     filters?.point_list?.length === 1 &&
-    filters.date_start === CONTEST_PERIOD.date_start &&
+    positiveId(filters.point_list[0]?.id) &&
+    !validateContestDateRange(filters, getContestDateBounds(now))
+  );
+}
+
+export function isFinalContestPeriod(filters, now = new Date()) {
+  return (
+    filters?.date_start === CONTEST_PERIOD.date_start &&
     filters.date_end === CONTEST_PERIOD.date_end &&
-    getSamaraDate(now) >= "2027-01-01"
+    getSamaraDate(now) > CONTEST_PERIOD.date_end
   );
 }
 
@@ -327,8 +356,9 @@ export function validateContestFilters(filters = {}, now = new Date()) {
     return "Выберите номинацию.";
   if (filters.employee_id != null && !positiveId(filters.employee_id))
     return "Некорректный сотрудник.";
-  if (filters.version_id != null && (!positiveId(filters.version_id) || !supportsContestVersions(filters, now)))
-    return "Для версии выберите одно кафе и весь период конкурса.";
+  if (filters.version_id != null && !positiveId(filters.version_id)) return "Некорректная версия итогов.";
+  if (filters.version_id != null && !supportsContestVersions(filters, now))
+    return "Для просмотра версии выберите одно кафе.";
   return "";
 }
 

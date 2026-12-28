@@ -101,8 +101,11 @@ export function kitchenCommonWarnings(warnings = []) {
 
 export function kitchenRowReason(row, personalIssues = []) {
   const current = typeof row.reason === "string" ? row.reason : "";
-  const shortfall = row.rank == null ? contestHoursShortfall(current) : null;
+  const shortfall = row.rank == null ? contestHoursShortfall(current, row.metrics?.participation_months) : null;
   if (shortfall) return shortfall.text;
+  if (row.rank == null && Array.isArray(row.metrics?.participation_months) &&
+      row.metrics.participation_months.some((month) => month?.status === "unknown"))
+    return "Часы по графику требуют проверки.";
   const worked = row.metrics?.worked_seconds;
   const hasConfirmedTime =
     (typeof worked === "number" || (typeof worked === "string" && worked.trim() !== "")) &&

@@ -153,6 +153,7 @@ function podiumRow(nomination, index) {
   const manager = nomination === "manager_speed";
   const kitchen = nomination === "kitchen_load";
   const errors = !kitchen && !manager && index === 5 ? 2 : 0;
+  const shortfall = !manager && index === 5;
   const days = [24, 21, 19, 17, 15, 14][index];
   const load = [47.6, 45.5, 44.55, 39.25, 32.1, 23.5][index];
   const responsible = [8, 7, 5, 4, 2, 3][index];
@@ -177,15 +178,28 @@ function podiumRow(nomination, index) {
     },
     quality: { confirmed_errors: errors, worked_days: days },
   };
+  if (!manager) {
+    const months = [
+      { month: "2026-09", seconds: 168 * 3600, status: "met" },
+      { month: "2026-10", seconds: shortfall ? 168 * 3600 - 60 : 171 * 3600, status: shortfall ? "shortfall" : "met" },
+      { month: "2026-11", seconds: 180 * 3600, status: "met" },
+      { month: "2026-12", seconds: 92 * 3600, status: "open" },
+    ];
+    metrics[nomination].participation_months = months;
+    metrics[nomination].participation_seconds = months.reduce((sum, item) => sum + item.seconds, 0);
+  }
   return {
     ...employee,
     employee_id: employee.employee_id + index,
     employee_name: podiumNames[index],
     role: courier ? "Курьер" : manager ? "Менеджер" : "Повар",
-    rank: errors ? null : manager ? [1, 2, 3, 4, 4, 6][index] : index + 1,
-    eligibility: errors ? "ineligible" : courier ? "pending" : "eligible",
+    rank: shortfall ? null : manager ? [1, 2, 3, 4, 4, 6][index] : index + 1,
+    eligibility: shortfall ? "ineligible" : courier ? "pending" : "eligible",
     data_status: courier ? "pending" : "complete",
-    reason: errors ? "Есть подтверждённые ошибки." : "",
+    reason: [
+      errors && "Есть подтверждённые ошибки.",
+      shortfall && "Октябрь 2026 г. — отработано 167 ч 59 мин, для участия нужно не менее 168 ч.",
+    ].filter(Boolean).join(" "),
     metrics: metrics[nomination],
   };
 }
@@ -294,6 +308,9 @@ export const Podium = () => {
   }] : [];
   const meta = {
     ...contest.data.meta, nomination, warnings, requested_period: requested, calculated_period: podiumPeriod,
+    ...(nomination !== "manager_speed" && {
+      participation: { mode: "monthly", min_hours: 168, date_start: "2026-09-01", date_end: requested.date_end },
+    }),
     calculated_at: "2026-12-17T19:04:00+04:00", source_updated_at: "2026-12-17 19:00:00",
     is_preliminary: true, all_participants: true, quality_remarks_included: false,
     points: [{
@@ -341,6 +358,48 @@ export const Complete = () => {
     />
   );
 };
+export const PeriodVersions = () => {
+  const [versions, setVersions] = useState([]);
+  const [versionId, select] = useState(null);
+  const [employee, setEmployee] = useState(null);
+  const [date, setDate] = useState(null);
+  const [paging, setPaging] = useState({ page: 0, perPage: 50 });
+  const selected = versions.find((item) => item.id === versionId);
+  const period = { ...applied, ...podiumPeriod, point_list: [{ id: 1, name: point.point_name }] };
+  const rows = [podiumRow("kitchen_load", 0), podiumRow("kitchen_load", 5)];
+  const meta = {
+    ...fixture().data.meta, nomination: period.nomination, requested_period: period, calculated_period: period,
+    participation: { mode: "monthly", min_hours: 168, date_start: "2026-09-01", date_end: period.date_end },
+    is_preliminary: true, calculated_at: "2026-12-17T19:04:00+04:00",
+    points: [{ ...point, participants_count: 2, ranked_count: 1, available_period: period, is_preliminary: true }],
+    ...(selected && { version: selected }),
+  };
+  const contest = fixture({
+    applied: { ...period, version_id: versionId },
+    versions: {
+      key: "period", items: versions, selected, canApprove: false, canCreate: !selected,
+      select: (id) => select(id === "live" ? null : Number(id)),
+      reload: noop,
+      save: (action, reason) => {
+        if (action !== "create") return;
+        const id = versions.length + 1;
+        setVersions([{
+          id, version: id, previous_version: id - 1, status: "draft", reason, changes: [],
+          cutoff_at: meta.calculated_at, created_at: meta.calculated_at, created_by: 18, rules_version: meta.rules_version,
+        }, ...versions]);
+        select(id);
+      },
+    },
+    data: { rows, meta, pagination: { page: 1, per_page: 2, total: 2 } },
+    openDetails: (row) => { setEmployee(row); setDate(null); setPaging({ page: 0, perPage: 50 }); },
+    closeDetails: () => setEmployee(null),
+    changeDetailDate: setDate,
+    changeDetailPage: (page, perPage) => setPaging({ page, perPage }),
+  });
+  if (employee) contest.detail = podiumDetail(employee, meta, date, paging);
+  return <Canvas contest={contest} />;
+};
+
 export const Incomplete = () => {
   const contest = fixture();
   const warning = {

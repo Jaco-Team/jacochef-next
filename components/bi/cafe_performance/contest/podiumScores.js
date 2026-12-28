@@ -47,10 +47,10 @@ function withoutPlace(nomination, row, issues, warnings, includeRemarks) {
   return "Место не рассчитано";
 }
 
-export function displayScore(nomination, row, { issues = [], warnings, includeRemarks }) {
+export function displayScore(nomination, row, { issues = [], warnings, includeRemarks, minHours }) {
   const metrics = row.metrics || {};
   const ranked = positiveId(row.rank);
-  const shortfall = ranked ? null : contestHoursShortfall(row.reason)?.caption;
+  const shortfall = ranked ? null : contestHoursShortfall(row.reason, metrics.participation_months, minHours)?.caption;
   if (nomination === "kitchen_load") {
     const reason = kitchenRowReason(row, issues);
     const time = formatContestDuration(metrics.worked_seconds).replace(/ ч 0 мин$/, " ч");

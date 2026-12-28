@@ -84,7 +84,12 @@ function assertResponse(response, filters, details = false, fullList = false, al
   if (
     filters.version_id == null
       ? response.meta?.version != null
-      : Number(response.meta?.version?.id) !== Number(filters.version_id)
+      : Number(response.meta?.version?.id) !== Number(filters.version_id) ||
+        response.meta?.requested_period?.date_start !== filters.date_start ||
+        response.meta?.requested_period?.date_end !== filters.date_end ||
+        response.meta?.nomination !== filters.nomination ||
+        response.meta?.points?.length !== 1 ||
+        Number(response.meta.points[0]?.point_id) !== Number(filters.point_list[0].id)
   )
     throw new ContestResponseError("Сервер вернул данные другой версии конкурса.");
   const pagination = response.pagination;

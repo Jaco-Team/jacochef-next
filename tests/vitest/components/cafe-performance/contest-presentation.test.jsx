@@ -157,21 +157,30 @@ test("CON-P02 calculated time identifies the result rather than the older source
 });
 
 test.each([
-  ["kitchen_load", "Король кухни", "отработал поваром больше 168 часов", "Чем больше минут на час", "50% нагрузки каждого стажёра"],
-  ["quality", "Безупречность в работе", "отработали в кафе больше 168 часов по графику", "отработал больше дней", "замечания не учитываем"],
+  ["kitchen_load", "Король кухни", "только смены поваром", "Чем больше минут на час", "50% нагрузки каждого стажёра"],
+  ["quality", "Безупречность в работе", "смены на всех должностях", "отработал больше дней", "замечания не учитываем"],
   ["manager_speed", "Скорость и точность", "Порога по часам нет", "меньше нарушений на день ответственности", "свыше 40 минут и выдаче позже назначенного времени"],
   ["courier", "Мастер логистики", "хотя бы одна выполненная доставка", "выполнил больше доставок", "отсутствие личных ошибок и замечаний о долгом ожидании"],
 ])("CON-R01 %s displays one set of requirements and ranking rules across cafes", (nomination, title, admission, ranking, condition) => {
   renderPresentation({
     draft: { nomination, employee_id: null },
     applied: { ...uiContest().applied, nomination },
-    meta: { nomination, points: metadata().points, quality_remarks_included: false },
+    meta: { nomination, points: metadata().points, quality_remarks_included: false,
+      participation: nomination === "manager_speed" ? undefined : { mode: "monthly", min_hours: 168 } },
   });
   fireEvent.click(screen.getByRole("button", { name: "Условия" }));
   const section = screen.getByRole("region", { name: `Условия номинации «${title}»` });
   expect(screen.getAllByRole("region", { name: /^Условия номинации/ })).toHaveLength(1);
   expect(section).toHaveTextContent("Кто участвует");
   expect(section).toHaveTextContent("Стажёры не участвуют");
+  if (nomination === "manager_speed") {
+    expect(section).not.toHaveTextContent("168 часов");
+  } else {
+    expect(section).toHaveTextContent(/в каждом полном месяце.*по графику.*не менее 168 часов/);
+    expect(section).toHaveTextContent("Переработка в другие месяцы не компенсирует недобор");
+    expect(section).toHaveTextContent("место предварительное");
+    expect(section).not.toHaveTextContent("больше 168 часов");
+  }
   expect(section).toHaveTextContent(admission);
   expect(section).toHaveTextContent(ranking);
   expect(section).toHaveTextContent(condition);
@@ -185,7 +194,15 @@ test("CON-R04 courier conditions describe three ratings with one hours threshold
   });
   fireEvent.click(screen.getByRole("button", { name: "Условия" }));
   const section = screen.getByRole("region", { name: "Условия номинации «Мастер логистики»" });
-  expect(section).toHaveTextContent(/отработал курьером больше 168 часов.*общий для всех трёх вкладок.*Вкладка «По доставкам».*больше доставок.*Вкладка «Среднее время».*берём все доставки.*Вкладка «Среднее время в радиусе».*меньше среднее время в радиусе/);
+  expect(section).toHaveTextContent(/не менее 168 часов.*только смены курьером.*общий для всех трёх вкладок.*Вкладка «По доставкам».*больше доставок.*Вкладка «Среднее время».*берём все доставки.*Вкладка «Среднее время в радиусе».*меньше среднее время в радиусе/);
+});
+
+test("saved calculations with a cumulative threshold retain their own explanation", () => {
+  renderPresentation({ meta: { participation: { min_hours: 168, date_start: "2026-09-01" } } });
+  fireEvent.click(screen.getByRole("button", { name: "Условия" }));
+  const section = screen.getByRole("region", { name: "Условия номинации «Король кухни»" });
+  expect(section).toHaveTextContent("с 1 сентября отработал поваром больше 168 часов");
+  expect(section).not.toHaveTextContent("в каждом полном месяце");
 });
 
 test("CON-R02 quality explains included remarks only for the corresponding calculation", () => {
