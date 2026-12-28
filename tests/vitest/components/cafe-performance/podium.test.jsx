@@ -145,6 +145,78 @@ test("an open month leaves courier places visible across all three ratings", () 
   }
 });
 
+test.each([
+  ["kitchen_load", false],
+  ["quality", false],
+  ["courier", false],
+  ["kitchen_load", true],
+])("%s uses the qualifying total and keeps vacation out of worked hours (mobile %s)", (nomination, mobile) => {
+  if (mobile) {
+    vi.stubGlobal("matchMedia", vi.fn((media) => ({
+      matches: true, media, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    })));
+  }
+  const participation = {
+    mode: "monthly", min_hours: 168, vacation_hours_per_day: 12, date_start: "2026-09-01", date_end: "2026-12-17",
+  };
+  const row = participant({
+    rank: null,
+    eligibility: "ineligible",
+    reason: "Октябрь 2026 г. — отработано 143 ч 59 мин, отпуск 24 ч, зачтено 167 ч 59 мин, для участия нужно не менее 168 ч.",
+    metrics: {
+      ...participant().metrics, delivered_orders: 58, confirmed_errors: 0,
+      participation_seconds: 321 * 3600 - 60,
+      participation_months: [
+        { month: "2026-09", seconds: 96 * 3600, status: "met", vacation_days: 6, vacation_seconds: 72 * 3600,
+          qualifying_seconds: 168 * 3600, vacation_shift_dates: ["2026-09-10", "2026-09-12"] },
+        { month: "2026-10", seconds: 144 * 3600 - 60, status: "shortfall", vacation_days: 2, vacation_seconds: 24 * 3600,
+          qualifying_seconds: 168 * 3600 - 60, vacation_shift_dates: [] },
+        { month: "2026-11", seconds: 61 * 3600, status: "unknown", vacation_days: null, vacation_seconds: null,
+          qualifying_seconds: null, vacation_shift_dates: null },
+        { month: "2026-12", seconds: 20 * 3600, status: "open", vacation_days: 0, vacation_seconds: 0,
+          qualifying_seconds: 20 * 3600, vacation_shift_dates: [] },
+      ],
+    },
+  });
+  const meta = metadata({ nomination, participation });
+  const { showDetail } = showRating(nomination, [row], { data: list({ rows: [row], meta }) });
+  expect(employeeButton(row)).toHaveTextContent("Без места · Октябрь · 167 ч 59 мин из 168 ч");
+  const card = showDetail(row, details({ summary: row, meta }));
+  const table = within(card.getByRole("table", { name: "Часы для допуска" }));
+  expect(table.getByRole("row", { name: /Сентябрь.*96 ч.*6 дн. · 72 ч.*168 ч Норма выполнена/ })).toBeVisible();
+  expect(table.getByRole("row", { name: /Октябрь.*143 ч 59 мин.*2 дн. · 24 ч.*167 ч 59 мин Не хватает часов/ })).toBeVisible();
+  expect(table.getByRole("row", { name: /Ноябрь.*61 ч.*— — Часы не подтверждены/ })).toBeVisible();
+  expect(table.getByRole("row", { name: /Декабрь.*20 ч.*0 дн. · 0 ч.*20 ч Неполный месяц/ })).toBeVisible();
+  expect(card.getByText(/10\.09\.2026, 12\.09\.2026.*отпускные часы не начислены/)).toBeVisible();
+  expect(card.getByRole("group", { name: "По графику с 01.09" })).toHaveTextContent("320 ч 59 мин");
+  if (nomination === "kitchen_load")
+    expect(card.getByRole("group", { name: "Отработано поваром" })).toHaveTextContent("54 ч 30 мин");
+});
+
+test("unavailable vacation data keeps the known schedule hours and leaves the total unknown", () => {
+  const row = participant({
+    rank: null,
+    eligibility: "pending",
+    metrics: {
+      ...participant().metrics,
+      participation_seconds: 110 * 3600,
+      participation_months: [
+        { month: "2026-09", seconds: 110 * 3600, status: "unknown", vacation_days: null, vacation_seconds: null,
+          qualifying_seconds: null, vacation_shift_dates: null },
+      ],
+    },
+  });
+  const meta = metadata({
+    participation: { mode: "monthly", min_hours: 168, vacation_hours_per_day: 12 },
+    source_status: { participation_vacations: false },
+  });
+  const { showDetail } = showRating("kitchen_load", [row], { data: list({ rows: [row], meta }) });
+  const card = showDetail(row, details({ summary: row, meta }));
+  expect(card.getByRole("row", { name: /Сентябрь 110 ч — — Часы не подтверждены/ })).toBeVisible();
+  expect(card.getByText(/График отсутствий недоступен/)).toBeVisible();
+});
+
 test.each(["kitchen_load", "quality", "courier"])("%s shows monthly schedule hours independently of the period metrics", (nomination) => {
   const participation = { mode: "monthly", min_hours: 168, date_start: "2026-09-01", date_end: "2026-12-17" };
   const row = participant({

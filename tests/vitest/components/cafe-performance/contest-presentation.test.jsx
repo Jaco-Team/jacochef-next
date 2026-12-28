@@ -173,6 +173,7 @@ test.each([
   expect(screen.getAllByRole("region", { name: /^Условия номинации/ })).toHaveLength(1);
   expect(section).toHaveTextContent("Кто участвует");
   expect(section).toHaveTextContent("Стажёры не участвуют");
+  expect(section).not.toHaveTextContent(/отпуск/i);
   if (nomination === "manager_speed") {
     expect(section).not.toHaveTextContent("168 часов");
   } else {
@@ -185,6 +186,22 @@ test.each([
   expect(section).toHaveTextContent(ranking);
   expect(section).toHaveTextContent(condition);
   expect(section).toHaveTextContent("При равном результате место общее.");
+});
+
+test.each(["kitchen_load", "quality", "courier"])("%s explains official leave in the monthly admission rules", (nomination) => {
+  renderPresentation({
+    draft: { nomination, employee_id: null },
+    applied: { ...uiContest().applied, nomination },
+    meta: { nomination, points: metadata().points,
+      participation: { mode: "monthly", min_hours: 168, vacation_hours_per_day: 12 } },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Условия" }));
+  const section = screen.getByRole("region", { name: /^Условия номинации/ });
+  expect(section).toHaveTextContent(/за каждый полный месяц.*не менее 168 часов.*по графику.*отпуска/);
+  expect(section).toHaveTextContent("календарный день официального отпуска из графика отсутствий даёт 12 ч");
+  expect(section).toHaveTextContent("14 дней отпуска без смен дают 168 ч.");
+  expect(section).toHaveTextContent("есть смена в любом кафе");
+  expect(section).toHaveTextContent("Больничные, декрет и другие отсутствия в зачёт не входят");
 });
 
 test("CON-R04 courier conditions describe three ratings with one hours threshold for all of them", () => {
@@ -202,7 +219,14 @@ test("saved calculations with a cumulative threshold retain their own explanatio
   fireEvent.click(screen.getByRole("button", { name: "Условия" }));
   const section = screen.getByRole("region", { name: "Условия номинации «Король кухни»" });
   expect(section).toHaveTextContent("с 1 сентября отработал поваром больше 168 часов");
+  expect(section).not.toHaveTextContent(/отпуск/i);
   expect(section).not.toHaveTextContent("в каждом полном месяце");
+});
+
+test("archived calculations without participation metadata do not show today's vacation rules", () => {
+  renderPresentation({ applied: { ...uiContest().applied, version_id: 7 } });
+  fireEvent.click(screen.getByRole("button", { name: "Условия" }));
+  expect(screen.getByRole("region", { name: /^Условия номинации/ })).not.toHaveTextContent(/отпуск/i);
 });
 
 test("CON-R02 quality explains included remarks only for the corresponding calculation", () => {

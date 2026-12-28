@@ -307,6 +307,15 @@ test("CON-U16 the hours shortfall is read only from its own sentence and clock v
   expect([1130.6, 1199.7, 3725, 0, null, -1].map(formatContestClock)).toEqual(["18:51", "20:00", "62:05", "0:00", "—", "—"]);
 });
 
+test("monthly shortfalls use server totals, including unknown totals and previous snapshots", () => {
+  expect(contestHoursShortfall(null, [
+    { month: "2026-09", status: "shortfall", seconds: 0, qualifying_seconds: 12 * 3600 },
+    { month: "2026-10", status: "shortfall", seconds: 3600, qualifying_seconds: null },
+    { month: "2026-11", status: "shortfall", seconds: 3600 },
+    { month: "2026-12", status: "met", seconds: 0, qualifying_seconds: 168 * 3600 },
+  ], 168)?.caption).toBe("Сентябрь · 12 ч из 168 ч · Октябрь · — из 168 ч · Ноябрь · 1 ч из 168 ч");
+});
+
 test("CON-U14 kitchen sort preserves cafe groups, ranks, long durations and precision beyond displayed decimals", () => {
   const rows = [
     {

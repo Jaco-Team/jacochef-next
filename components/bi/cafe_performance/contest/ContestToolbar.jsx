@@ -132,7 +132,12 @@ export default function ContestToolbar({
           onClose={close}
         >
           {rules ? (
-            <ContestRequirements nomination={nomination} qualityRemarksIncluded={qualityRemarksIncluded} participation={participation} />
+            <ContestRequirements
+              nomination={nomination}
+              qualityRemarksIncluded={qualityRemarksIncluded}
+              participation={participation}
+              archived={period?.version_id != null}
+            />
           ) : (
             <Stack spacing={1.5}>
               {point?.point_name ? <Typography fontWeight={600}>{point.point_name}</Typography> : null}

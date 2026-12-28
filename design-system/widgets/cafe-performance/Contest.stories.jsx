@@ -180,12 +180,17 @@ function podiumRow(nomination, index) {
   };
   if (!manager) {
     const months = [
-      { month: "2026-09", seconds: 168 * 3600, status: "met" },
-      { month: "2026-10", seconds: shortfall ? 168 * 3600 - 60 : 171 * 3600, status: shortfall ? "shortfall" : "met" },
-      { month: "2026-11", seconds: 180 * 3600, status: "met" },
-      { month: "2026-12", seconds: 92 * 3600, status: "open" },
+      { month: "2026-09", seconds: 96 * 3600, vacation_days: 6, vacation_shift_dates: ["2026-09-10", "2026-09-12"], status: "met" },
+      { month: "2026-10", seconds: shortfall ? 144 * 3600 - 60 : 147 * 3600, vacation_days: 2, status: shortfall ? "shortfall" : "met" },
+      { month: "2026-11", seconds: 180 * 3600, vacation_days: 0, status: "met" },
+      { month: "2026-12", seconds: 92 * 3600, vacation_days: 0, status: "open" },
     ];
-    metrics[nomination].participation_months = months;
+    metrics[nomination].participation_months = months.map((month) => ({
+      vacation_shift_dates: [],
+      ...month,
+      vacation_seconds: month.vacation_days * 12 * 3600,
+      qualifying_seconds: month.seconds + month.vacation_days * 12 * 3600,
+    }));
     metrics[nomination].participation_seconds = months.reduce((sum, item) => sum + item.seconds, 0);
   }
   return {
@@ -198,7 +203,7 @@ function podiumRow(nomination, index) {
     data_status: courier ? "pending" : "complete",
     reason: [
       errors && "Есть подтверждённые ошибки.",
-      shortfall && "Октябрь 2026 г. — отработано 167 ч 59 мин, для участия нужно не менее 168 ч.",
+      shortfall && "Октябрь 2026 г. — отработано 143 ч 59 мин, отпуск 24 ч, зачтено 167 ч 59 мин, для участия нужно не менее 168 ч.",
     ].filter(Boolean).join(" "),
     metrics: metrics[nomination],
   };
@@ -309,7 +314,7 @@ export const Podium = () => {
   const meta = {
     ...contest.data.meta, nomination, warnings, requested_period: requested, calculated_period: podiumPeriod,
     ...(nomination !== "manager_speed" && {
-      participation: { mode: "monthly", min_hours: 168, date_start: "2026-09-01", date_end: requested.date_end },
+      participation: { mode: "monthly", min_hours: 168, vacation_hours_per_day: 12, date_start: "2026-09-01", date_end: requested.date_end },
     }),
     calculated_at: "2026-12-17T19:04:00+04:00", source_updated_at: "2026-12-17 19:00:00",
     is_preliminary: true, all_participants: true, quality_remarks_included: false,
@@ -369,7 +374,7 @@ export const PeriodVersions = () => {
   const rows = [podiumRow("kitchen_load", 0), podiumRow("kitchen_load", 5)];
   const meta = {
     ...fixture().data.meta, nomination: period.nomination, requested_period: period, calculated_period: period,
-    participation: { mode: "monthly", min_hours: 168, date_start: "2026-09-01", date_end: period.date_end },
+    participation: { mode: "monthly", min_hours: 168, vacation_hours_per_day: 12, date_start: "2026-09-01", date_end: period.date_end },
     is_preliminary: true, calculated_at: "2026-12-17T19:04:00+04:00",
     points: [{ ...point, participants_count: 2, ranked_count: 1, available_period: period, is_preliminary: true }],
     ...(selected && { version: selected }),

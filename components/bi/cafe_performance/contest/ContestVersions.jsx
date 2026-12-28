@@ -5,7 +5,7 @@ import { Box, Stack, Typography } from "@mui/material";
 import { JacoAlert, JacoButton, JacoModal, JacoSelect, JacoSurface, JacoTextInput } from "@/design-system/shared/ui";
 import { CP_SPACE } from "../layout";
 import { contestDateTime, contestPeriodLabel } from "./ContestMeta";
-import { CONTEST_NOMINATIONS, formatContestDuration, formatContestNumber, getContestMetrics, isFinalContestPeriod } from "./model";
+import { CONTEST_NOMINATIONS, contestVacationHoursPerDay, formatContestDuration, formatContestNumber, getContestMetrics, isFinalContestPeriod } from "./model";
 
 const changeNames = {
   rank: "Место",
@@ -57,7 +57,7 @@ function changeValue(value, metric, field) {
   return Object.hasOwn(valueNames, value) ? valueNames[value] : value;
 }
 
-function VersionInfo({ version, nomination, period }) {
+function VersionInfo({ version, nomination, period, participation }) {
   const metrics = getContestMetrics(nomination);
   return (
     <Stack spacing={CP_SPACE.related} sx={{ overflowWrap: "anywhere" }}>
@@ -82,6 +82,9 @@ function VersionInfo({ version, nomination, period }) {
             )}
             {version.changes.map(({ employee_name, employee_id, field, before, after }, index) => {
               const metric = metrics.find((item) => item.key === field);
+              const label = field === "participation_months" && contestVacationHoursPerDay(participation)
+                ? "Часы для допуска по месяцам"
+                : metric?.label ?? changeNames[field] ?? field;
               return (
                 <Box key={index}>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -90,7 +93,7 @@ function VersionInfo({ version, nomination, period }) {
                   <Typography variant="body2">
                     {field === "basis"
                       ? "Изменились основания расчёта, итоговые показатели прежние."
-                      : `${metric?.label ?? changeNames[field] ?? field} · ${changeValue(before, metric, field)} → ${changeValue(after, metric, field)}`}
+                      : `${label} · ${changeValue(before, metric, field)} → ${changeValue(after, metric, field)}`}
                   </Typography>
                 </Box>
               );
@@ -171,7 +174,7 @@ export default function ContestVersions({ contest }) {
         </Stack>
         {versions.loading && <Typography role="status">Обновляем версии…</Typography>}
         {versions.error && <JacoAlert severity="error">{versions.error}</JacoAlert>}
-        {selected && <VersionInfo version={selected} nomination={applied.nomination} period={period} />}
+        {selected && <VersionInfo version={selected} nomination={applied.nomination} period={period} participation={data?.meta?.participation} />}
         {archived && !selected && !versions.loading && !versions.error && (
           <JacoAlert severity="warning">Выбранной версии нет в списке. Обновите список версий.</JacoAlert>
         )}

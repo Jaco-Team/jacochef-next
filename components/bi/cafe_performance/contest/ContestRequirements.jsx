@@ -3,7 +3,7 @@
 import { Stack, Typography } from "@mui/material";
 import { uiTypography } from "@/design-system/shared/tokens";
 import { CP_SPACE } from "../layout";
-import { CONTEST_NOMINATIONS, positiveId } from "./model";
+import { CONTEST_NOMINATIONS, contestVacationHoursPerDay, positiveId } from "./model";
 
 const TRAINEES =
   "Стажёры не участвуют: стажёрские смены не учитываем. Кто закончил стажировку, участвует со сменами после неё.";
@@ -82,17 +82,25 @@ function RequirementSection({ title, text }) {
   );
 }
 
-export default function ContestRequirements({ nomination, qualityRemarksIncluded, participation }) {
+export default function ContestRequirements({ nomination, qualityRemarksIncluded, participation, archived }) {
   const name = CONTEST_NOMINATIONS.find((item) => item.id === nomination)?.name;
   if (!name || !requirements[nomination]) return null;
   const { admission, ranking, rankings, shifts, legacy } = requirements[nomination];
   const minHours = positiveId(participation?.min_hours) ? participation.min_hours : 168;
+  const vacationHours = !participation && !archived ? 12 : contestVacationHoursPerDay(participation);
   const hours = !shifts
     ? []
     : participation && !participation.mode
       ? [legacy, "Кто ещё не набрал 168 часов, остаётся в списке без места."]
       : [
-          `С 1 сентября в каждом полном месяце конкурса нужно отработать по графику в этом кафе не менее ${minHours} часов. ${shifts}`,
+          ...(vacationHours
+            ? [
+                `С 1 сентября за каждый полный месяц нужно набрать не менее ${minHours} часов. Складываем часы по графику в этом кафе и часы отпуска. ${shifts}`,
+                `Один календарный день официального отпуска из графика отсутствий даёт ${vacationHours} ч только для допуска.` +
+                  (vacationHours === 12 && Number(minHours) === 168 ? " 14 дней отпуска без смен дают 168 ч." : ""),
+                "Если есть смена в любом кафе, за этот день отпуск не засчитываем. Больничные, декрет и другие отсутствия в зачёт не входят.",
+              ]
+            : [`С 1 сентября в каждом полном месяце конкурса нужно отработать по графику в этом кафе не менее ${minHours} часов. ${shifts}`]),
           "Если за один месяц часов не хватило, сотрудник остаётся в списке без места. Переработка в другие месяцы не компенсирует недобор.",
           "Если последний месяц попал в расчёт не полностью, место предварительное. Недобор за этот месяц пока не влияет на допуск.",
         ];

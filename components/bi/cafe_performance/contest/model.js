@@ -117,6 +117,15 @@ export function formatContestClock(value) {
 
 const participationMonth = new Intl.DateTimeFormat("ru-RU", { month: "long", timeZone: "UTC" });
 
+const participationDuration = (seconds) =>
+  seconds === 0 ? "0 ч" : formatContestDuration(seconds).replace(/ ч 0 мин$/, " ч");
+
+export function contestVacationHoursPerDay(participation) {
+  return participation?.mode === "monthly" && positiveId(participation.vacation_hours_per_day)
+    ? Number(participation.vacation_hours_per_day)
+    : null;
+}
+
 export function contestParticipationMonths(months) {
   if (!Array.isArray(months)) return [];
   return months.filter((item) => /^\d{4}-(0[1-9]|1[0-2])$/.test(item?.month)).map((item) => {
@@ -124,7 +133,14 @@ export function contestParticipationMonths(months) {
     return {
       label: name[0].toUpperCase() + name.slice(1),
       status: item.status,
-      hours: item.seconds === 0 ? "0 ч" : formatContestDuration(item.seconds).replace(/ ч 0 мин$/, " ч"),
+      hours: participationDuration(item.seconds),
+      qualifyingHours: Object.hasOwn(item, "qualifying_seconds") ? participationDuration(item.qualifying_seconds) : undefined,
+      vacation: Number.isInteger(item.vacation_days) && item.vacation_days >= 0
+        ? `${item.vacation_days} дн. · ${participationDuration(item.vacation_seconds)}`
+        : "—",
+      shiftDates: Array.isArray(item.vacation_shift_dates)
+        ? item.vacation_shift_dates.filter(validDate).map(formatContestDate)
+        : [],
     };
   });
 }
@@ -134,7 +150,8 @@ export function contestHoursShortfall(reason, months, minHours) {
     const missing = contestParticipationMonths(months).filter((item) => item.status === "shortfall");
     if (!missing.length) return null;
     const target = positiveId(minHours) ? ` из ${minHours} ч` : "";
-    const caption = missing.map(({ label, hours }) => `${label} · ${hours}${target}`).join(" · ");
+    const caption = missing.map(({ label, hours, qualifyingHours }) =>
+      `${label} · ${qualifyingHours ?? hours}${target}`).join(" · ");
     return { text: reason || `Недостаточно часов. ${caption}`, caption };
   }
   // В сохранённых версиях до помесячного допуска часы указаны только в причине.

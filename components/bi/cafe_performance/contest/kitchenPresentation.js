@@ -105,7 +105,9 @@ export function kitchenRowReason(row, personalIssues = []) {
   if (shortfall) return shortfall.text;
   if (row.rank == null && Array.isArray(row.metrics?.participation_months) &&
       row.metrics.participation_months.some((month) => month?.status === "unknown"))
-    return "Часы по графику требуют проверки.";
+    return row.metrics.participation_months.some((month) => month && Object.hasOwn(month, "qualifying_seconds"))
+      ? "Часы для допуска требуют проверки."
+      : "Часы по графику требуют проверки.";
   const worked = row.metrics?.worked_seconds;
   const hasConfirmedTime =
     (typeof worked === "number" || (typeof worked === "string" && worked.trim() !== "")) &&

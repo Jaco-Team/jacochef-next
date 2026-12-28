@@ -38,6 +38,7 @@ import {
   contestCalculatedPeriod,
   contestEmployeeName,
   contestParticipationMonths,
+  contestVacationHoursPerDay,
   formatContestDate,
   formatContestDuration,
   formatContestNumber,
@@ -1539,9 +1540,12 @@ const monthStatuses = {
   unknown: "Часы не подтверждены",
 };
 
-function ParticipationMonths({ nomination, participation, metrics }) {
+function ParticipationMonths({ nomination, participation, metrics, isMobile, vacationsUnavailable }) {
   const months = contestParticipationMonths(metrics?.participation_months);
   if (!months.length) return null;
+  const vacationHours = contestVacationHoursPerDay(participation);
+  const title = vacationHours ? "Часы для допуска" : "Часы по графику для допуска";
+  const shiftDates = months.flatMap((month) => month.shiftDates);
   const shifts = {
     kitchen_load: "Смены поваром",
     quality: "Смены на всех должностях",
@@ -1549,30 +1553,43 @@ function ParticipationMonths({ nomination, participation, metrics }) {
   }[nomination];
   return (
     <Stack spacing={CP_SPACE.micro}>
-      <Typography variant="subtitle2">Часы по графику для допуска</Typography>
+      <Typography variant="subtitle2">{title}</Typography>
       <Typography variant="body2" color="text.secondary">
         {shifts}
+        {vacationHours && ` и официальный отпуск по ${vacationHours} ч за день`}
         {participation?.date_start && participation.date_end && ` · ${contestPeriodLabel(participation)}`}
         {positiveId(participation?.min_hours) && ` · Не менее ${participation.min_hours} ч за каждый полный месяц`}
       </Typography>
       <TableContainer>
         <Table
           size="small"
-          aria-label="Часы по графику для допуска"
+          aria-label={title}
           sx={{ "& th, & td": { px: { xs: 0.5, sm: 1.5 }, fontSize: { xs: 12, sm: 14 } } }}
         >
           <TableHead>
             <TableRow>
               <TableCell>Месяц</TableCell>
-              <TableCell align="right">Отработано</TableCell>
+              {(!vacationHours || !isMobile) && <TableCell align="right">Отработано</TableCell>}
+              {vacationHours && !isMobile && <TableCell align="right">Отпуск</TableCell>}
+              {vacationHours && <TableCell align="right">Итого</TableCell>}
               <TableCell>Результат</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {months.map(({ label, hours, status }) => (
+            {months.map(({ label, hours, vacation, qualifyingHours, status }) => (
               <TableRow key={label}>
-                <TableCell>{label}</TableCell>
-                <TableCell align="right">{hours}</TableCell>
+                <TableCell>
+                  {label}
+                  {vacationHours && isMobile && (
+                    <Stack>
+                      <Typography variant="caption" color="text.secondary">Отработано {hours}</Typography>
+                      <Typography variant="caption" color="text.secondary">Отпуск {vacation}</Typography>
+                    </Stack>
+                  )}
+                </TableCell>
+                {(!vacationHours || !isMobile) && <TableCell align="right">{hours}</TableCell>}
+                {vacationHours && !isMobile && <TableCell align="right">{vacation}</TableCell>}
+                {vacationHours && <TableCell align="right">{qualifyingHours ?? "—"}</TableCell>}
                 <TableCell sx={status === "shortfall" ? { color: "error.main", fontWeight: 600 } : undefined}>
                   {Object.hasOwn(monthStatuses, status) ? monthStatuses[status] : monthStatuses.unknown}
                 </TableCell>
@@ -1581,6 +1598,16 @@ function ParticipationMonths({ nomination, participation, metrics }) {
           </TableBody>
         </Table>
       </TableContainer>
+      {vacationHours && vacationsUnavailable && (
+        <Typography variant="caption" color="text.secondary">
+          График отсутствий недоступен. Часы отпуска и итог для допуска пока неизвестны.
+        </Typography>
+      )}
+      {vacationHours && shiftDates.length > 0 && (
+        <Typography variant="caption" color="text.secondary">
+          В дни отпуска {shiftDates.join(", ")} есть рабочие смены. За эти даты отпускные часы не начислены.
+        </Typography>
+      )}
       {months.some(({ status }) => status === "open") && (
         <Typography variant="caption" color="text.secondary">
           За неполный месяц место предварительное. Недобор часов за этот месяц пока не влияет на допуск.
@@ -2186,6 +2213,8 @@ export default function ContestDetailsModal({
             nomination={nomination}
             participation={detailMeta?.participation}
             metrics={summary.metrics}
+            isMobile={isMobile}
+            vacationsUnavailable={detailMeta?.source_status?.participation_vacations === false}
           />
         )}
         {nomination !== "courier" &&
