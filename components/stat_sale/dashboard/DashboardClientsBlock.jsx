@@ -1825,8 +1825,8 @@ function ChurnedClientsDetailPanel({ detailData }) {
           <Box sx={{ px: 2, py: 1.25, borderTop: `1px solid ${uiColors.borderLight}`, mt: "auto" }}>
             <Typography sx={{ fontSize: 12, color: uiColors.text }}>
               {asOfDateLabel
-                ? `На ${asOfDateLabel} · Доля ушедших среди клиентов точки последнего заказа.`
-                : "Доля ушедших среди клиентов точки последнего заказа."}
+                ? `На ${asOfDateLabel} · Доля ушедших среди клиентов кафе первого заказа.`
+                : "Доля ушедших среди клиентов кафе первого заказа."}
             </Typography>
           </Box>
         </Box>

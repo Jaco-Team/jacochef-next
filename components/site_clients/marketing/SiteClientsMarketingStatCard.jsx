@@ -1,6 +1,12 @@
 import { Card, CardContent, Typography, useTheme } from "@mui/material";
 
-export default function SiteClientsMarketingStatCard({ title, value, onClick, bgcolor = "#fff" }) {
+export default function SiteClientsMarketingStatCard({
+  title,
+  value,
+  caption,
+  onClick,
+  bgcolor = "#fff",
+}) {
   const theme = useTheme();
   const textColor = theme.palette.getContrastText(bgcolor);
 
@@ -31,6 +37,14 @@ export default function SiteClientsMarketingStatCard({ title, value, onClick, bg
         >
           {value}
         </Typography>
+        {caption ? (
+          <Typography
+            variant="body2"
+            sx={{ color: "text.secondary" }}
+          >
+            {caption}
+          </Typography>
+        ) : null}
       </CardContent>
     </Card>
   );

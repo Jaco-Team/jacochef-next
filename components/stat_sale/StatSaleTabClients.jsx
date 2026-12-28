@@ -88,11 +88,12 @@ class StatSale_Tab_Clients extends React.Component {
           const active = parseInt(item.active, 10);
           const registred = parseInt(item.registred, 10);
           const orders = parseInt(item.orders, 10);
+          const clientOrders = parseInt(item.client_orders, 10);
           const summ = parseInt(item.summ, 10);
 
           const percentClientsRaw = calcPercent(active, people);
           const percentActiveAccountsRaw = calcPercent(registred, active);
-          const ordersAvgRaw = calcAvg(orders, registred);
+          const ordersAvgRaw = calcAvg(clientOrders, registred);
           const averageCheckRaw = calcAverageCheck(summ, orders);
 
           const matchingClients = rates.find(
@@ -129,6 +130,7 @@ class StatSale_Tab_Clients extends React.Component {
             activeFormatted: formatNumber(active),
             registredFormatted: formatNumber(registred),
             ordersFormatted: formatNumber(orders),
+            clientOrdersFormatted: formatNumber(clientOrders),
             summFormatted: formatNumber(summ),
             percentClients: formatNumber(percentClientsRaw),
             percentActiveAccounts: formatNumber(percentActiveAccountsRaw),
@@ -552,8 +554,8 @@ class StatSale_Tab_Clients extends React.Component {
                                 {item.percentActiveAccounts}
                               </TableCell>
                               <TableCell sx={emptyCellStyle}>{emptyCellContent}</TableCell>
-                              <TableCell>заказов</TableCell>
-                              <TableCell>{item.ordersFormatted}</TableCell>
+                              <TableCell>заказов клиентов</TableCell>
+                              <TableCell>{item.clientOrdersFormatted}</TableCell>
                               <TableCell
                                 rowSpan={2}
                                 sx={{

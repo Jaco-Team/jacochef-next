@@ -273,11 +273,15 @@ class StatSale_Tab_DynamicSale extends React.Component {
 
     this.report = report;
     this.setState({ loading: true, res: {}, resourceErrors: {}, showOrdersPerActive: false });
-    const res = await this.props.getData("get_dynamics_pay", {
-      ...report.params,
-      include_history: false,
-      include_account_metrics: false,
-    }, { background: true });
+    const res = await this.props.getData(
+      "get_dynamics_pay",
+      {
+        ...report.params,
+        include_history: false,
+        include_account_metrics: false,
+      },
+      { background: true },
+    );
     if (this.report !== report) return;
     if (!res?.st) {
       this.setState({ loading: false });
@@ -294,32 +298,34 @@ class StatSale_Tab_DynamicSale extends React.Component {
       sourceRows[source] = { orders: view.orders, rolly: view.rolly, pizza: view.pizza };
       annualPlanTotalsBySource[source] = view.annualPlanTotals;
     }
-    this.setState((prev) => ({
-      res,
-      loading: false,
-      orderArr: total.orders,
-      rollyArr: total.rolly,
-      pizzaArr: total.pizza,
-      accountArr: total.accounts,
-      sourceRows,
-      annualPlanTotals: total.annualPlanTotals,
-      annualPlanTotalsBySource,
-      ...this.buildChartLines(report),
-      ordersPerActiveArr: [],
-      efficiencyArr: [],
-      revenueArr: [],
-      averageCheckArr: [],
-      ordersPerActiveLine: {},
-      efficiencyLine: {},
-      revenueLine: {},
-      averageCheckLine: {},
-      analyticsSources: { ...ANALYTICS_SOURCE_DEFAULTS },
-      expandedTableYears: {},
-      expandedTableMonths: {},
-      analyticsResetKey: prev.analyticsResetKey + 1,
-    }), () => this.loadMetric(this.state.metricTab));
+    this.setState(
+      (prev) => ({
+        res,
+        loading: false,
+        orderArr: total.orders,
+        rollyArr: total.rolly,
+        pizzaArr: total.pizza,
+        accountArr: total.accounts,
+        sourceRows,
+        annualPlanTotals: total.annualPlanTotals,
+        annualPlanTotalsBySource,
+        ...this.buildChartLines(report),
+        ordersPerActiveArr: [],
+        efficiencyArr: [],
+        revenueArr: [],
+        averageCheckArr: [],
+        ordersPerActiveLine: {},
+        efficiencyLine: {},
+        revenueLine: {},
+        averageCheckLine: {},
+        analyticsSources: { ...ANALYTICS_SOURCE_DEFAULTS },
+        expandedTableYears: {},
+        expandedTableMonths: {},
+        analyticsResetKey: prev.analyticsResetKey + 1,
+      }),
+      () => this.loadMetric(this.state.metricTab),
+    );
   };
-
 
   componentWillUnmount() {
     this.report = null;
@@ -328,35 +334,56 @@ class StatSale_Tab_DynamicSale extends React.Component {
   buildChartLines(report) {
     const { pay, responses } = report;
     const history = responses.history ?? pay;
-    const linesFor = (months, fallback) => Object.fromEntries(
-      ["orders", "rolly", "pizza"].map((metric) => [
-        metric, mergeLineMaps(buildMetricLineMap(months, metric), fallback?.[metric]),
+    const linesFor = (months, fallback) =>
+      Object.fromEntries(
+        ["orders", "rolly", "pizza"].map((metric) => [
+          metric,
+          mergeLineMaps(buildMetricLineMap(months, metric), fallback?.[metric]),
+        ]),
+      );
+    const total = linesFor(pay.res, {
+      orders: history.orders_line,
+      rolly: history.rolly_line,
+      pizza: history.pizza_line,
+    });
+    const linesBySource = Object.fromEntries(
+      SALES_SOURCE_KEYS.map((source) => [
+        source,
+        linesFor(pay.res_by_source?.[source], history.lines_by_source?.[source]),
       ]),
     );
-    const total = linesFor(pay.res, {
-      orders: history.orders_line, rolly: history.rolly_line, pizza: history.pizza_line,
-    });
-    const linesBySource = Object.fromEntries(SALES_SOURCE_KEYS.map((source) => [
-      source, linesFor(pay.res_by_source?.[source], history.lines_by_source?.[source]),
-    ]));
-    return { ordersLine: total.orders, rollyLine: total.rolly, pizzaLine: total.pizza, linesBySource };
+    return {
+      ordersLine: total.orders,
+      rollyLine: total.rolly,
+      pizzaLine: total.pizza,
+      linesBySource,
+    };
   }
 
   buildExtraState(report, prev) {
     const { pay, responses, view } = report;
     const accounts = responses.accounts;
-    const mergeMonths = (base = {}, additional = {}) => Object.fromEntries(
-      Object.entries(base).map(([month, values]) => [month, { ...values, ...additional[month] }]),
-    );
-    const payRes = accounts ? {
-      ...pay,
-      res: mergeMonths(pay.res, accounts.res),
-      res_by_source: Object.fromEntries(SALES_SOURCE_KEYS.map((source) => [
-        source, mergeMonths(pay.res_by_source?.[source], accounts.res_by_source?.[source]),
-      ])),
-    } : pay;
+    const mergeMonths = (base = {}, additional = {}) =>
+      Object.fromEntries(
+        Object.entries(base).map(([month, values]) => [month, { ...values, ...additional[month] }]),
+      );
+    const payRes = accounts
+      ? {
+          ...pay,
+          res: mergeMonths(pay.res, accounts.res),
+          res_by_source: Object.fromEntries(
+            SALES_SOURCE_KEYS.map((source) => [
+              source,
+              mergeMonths(pay.res_by_source?.[source], accounts.res_by_source?.[source]),
+            ]),
+          ),
+        }
+      : pay;
     const extras = assembleExtraSaleMetrics({
-      payRes, clientsRes: responses.clients, saleRes: responses.sales, ...view,
+      payRes,
+      clientsRes: responses.clients,
+      saleRes: responses.sales,
+      ...view,
     });
     const next = { sourceRows: {}, linesBySource: {} };
     for (const source of SALES_SOURCE_KEYS) {
@@ -380,9 +407,12 @@ class StatSale_Tab_DynamicSale extends React.Component {
     if (report.pending[key]) return report.pending[key];
     this.setState((prev) => ({ resourceErrors: { ...prev.resourceErrors, [key]: null } }));
     const { date_start, date_end, points } = report.params;
-    const params = key === "clients" || key === "sales"
-      ? { date_start, date_end, point: points }
-      : key === "history" ? { points } : report.params;
+    const params =
+      key === "clients" || key === "sales"
+        ? { date_start, date_end, point: points }
+        : key === "history"
+          ? { points }
+          : report.params;
     report.pending[key] = (async () => {
       try {
         const res = await this.props.getData(RESOURCE_METHODS[key], params, { background: true });
@@ -394,14 +424,21 @@ class StatSale_Tab_DynamicSale extends React.Component {
           if (key !== "history") return this.buildExtraState(report, prev);
           const lines = this.buildChartLines(report);
           for (const source of SALES_SOURCE_KEYS) {
-            lines.linesBySource[source] = { ...prev.linesBySource[source], ...lines.linesBySource[source] };
+            lines.linesBySource[source] = {
+              ...prev.linesBySource[source],
+              ...lines.linesBySource[source],
+            };
           }
           return lines;
         });
       } catch (error) {
-        if (this.report === report) this.setState((prev) => ({
-          resourceErrors: { ...prev.resourceErrors, [key]: error.message || "Не удалось загрузить данные" },
-        }));
+        if (this.report === report)
+          this.setState((prev) => ({
+            resourceErrors: {
+              ...prev.resourceErrors,
+              [key]: error.message || "Не удалось загрузить данные",
+            },
+          }));
       } finally {
         delete report.pending[key];
       }
@@ -429,7 +466,10 @@ class StatSale_Tab_DynamicSale extends React.Component {
     if (!missing.length) return null;
     const error = missing.map((key) => this.state.resourceErrors[key]).find(Boolean);
     return (
-      <Grid size={12} role="status">
+      <Grid
+        size={12}
+        role="status"
+      >
         <Typography color="text.secondary">{error || "Загрузка данных…"}</Typography>
         {error && <Button onClick={() => missing.forEach(this.loadResource)}>Повторить</Button>}
       </Grid>
@@ -579,7 +619,12 @@ class StatSale_Tab_DynamicSale extends React.Component {
       showPlan && pizzaArr.some((row) => row.planFact !== null && row.planFact !== undefined);
     const yearGroups = this.getYearGroups(pizzaArr);
     const factColumnCount =
-      1 + (showCoverage ? 1 : 0) + (showFactYoY ? 1 : 0) + 2 + (showFactLoad ? 1 : 0) + (hasPlanFact ? 1 : 0);
+      1 +
+      (showCoverage ? 1 : 0) +
+      (showFactYoY ? 1 : 0) +
+      2 +
+      (showFactLoad ? 1 : 0) +
+      (hasPlanFact ? 1 : 0);
     const planColumnCount = showPlan ? (planFulfillment ? 1 : 2) : 0;
     const columnCount = 1 + planColumnCount + factColumnCount;
 
@@ -666,9 +711,10 @@ class StatSale_Tab_DynamicSale extends React.Component {
       const rowBackground = isSourceRow ? "#f7f9fc" : index % 2 === 0 ? "#fafafa" : "white";
       const delta = row.factDynQty;
       // Разность двух сотых может оказаться 0.4999999999999998 вместо 0.50.
-      const displayedDelta = roundDynamics && delta != null
-        ? Math.sign(delta) * Math.round(Math.round(Math.abs(delta) * 100) / 100)
-        : delta;
+      const displayedDelta =
+        roundDynamics && delta != null
+          ? Math.sign(delta) * Math.round(Math.round(Math.abs(delta) * 100) / 100)
+          : delta;
 
       return (
         <TableRow
@@ -1146,14 +1192,6 @@ class StatSale_Tab_DynamicSale extends React.Component {
             fontWeight: 700,
           }}
         />
-        {this.state.metricTab === "accounts" ? (
-          <Typography
-            variant="body2"
-            sx={{ color: "text.secondary", flexShrink: 0 }}
-          >
-            Данные по всем кафе
-          </Typography>
-        ) : null}
       </Box>
     );
   }
@@ -1293,30 +1331,35 @@ class StatSale_Tab_DynamicSale extends React.Component {
           headerContent,
         })}
         <Grid size={12}>
-          <Button onClick={this.toggleOrdersPerActive} aria-expanded={this.state.showOrdersPerActive}>
+          <Button
+            onClick={this.toggleOrdersPerActive}
+            aria-expanded={this.state.showOrdersPerActive}
+          >
             {this.state.showOrdersPerActive ? "Скрыть" : "Показать"} заказы на активный аккаунт
           </Button>
         </Grid>
-        {this.state.showOrdersPerActive && (this.renderPending(METRIC_RESOURCES.ordersPerActive) || this.renderSalesMetric({
-          metric: "ordersPerActive",
-          title: "Заказы на активный аккаунт",
-          totalRows: this.state.ordersPerActiveArr,
-          totalLine: this.state.ordersPerActiveLine,
-          yearlyTitle: "Заказы на активный аккаунт по годам",
-          planFactTitle: "Динамика среднего количества заказов",
-          progressTitle: "Выполнение плана по среднему количеству заказов",
-          valueSuffix: "",
-          valueDecimals: 2,
-          showProgress: false,
-          tableOptions: {
-            quantityDecimals: 0,
-            formatFact: formatAccountNumber,
-            showCoverage: true,
-            roundDynamics: true,
-            quantityHeader: "Значение",
-            dynamicsHeader: "Динамика",
-          },
-        }))}
+        {this.state.showOrdersPerActive &&
+          (this.renderPending(METRIC_RESOURCES.ordersPerActive) ||
+            this.renderSalesMetric({
+              metric: "ordersPerActive",
+              title: "Заказы на активный аккаунт",
+              totalRows: this.state.ordersPerActiveArr,
+              totalLine: this.state.ordersPerActiveLine,
+              yearlyTitle: "Заказы на активный аккаунт по годам",
+              planFactTitle: "Динамика среднего количества заказов",
+              progressTitle: "Выполнение плана по среднему количеству заказов",
+              valueSuffix: "",
+              valueDecimals: 2,
+              showProgress: false,
+              tableOptions: {
+                quantityDecimals: 0,
+                formatFact: formatAccountNumber,
+                showCoverage: true,
+                roundDynamics: true,
+                quantityHeader: "Значение",
+                dynamicsHeader: "Динамика",
+              },
+            }))}
       </>
     );
   }

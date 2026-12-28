@@ -1922,15 +1922,18 @@ class SiteStatMarc_ extends React.Component {
             >
               <h2 style={{ textAlign: "center" }}>Ушедшие клиенты</h2>
               <h5 style={{ textAlign: "center" }}>
-                ушли - заказывали за 90 дней до указанного периода и больше не заказывали
+                ушли - 90-й день без заказов пришёлся на указанный период
               </h5>
               <h5 style={{ textAlign: "center" }}>
-                вернулись - не заказывали 90 дней до указанного периода, сделали заказ в указанный
-                период
+                вернулись - сделали заказ в указанный период после перерыва больше 90 дней
               </h5>
               <h5 style={{ textAlign: "center" }}>
-                вернулись и продолжают заказывать - не заказывали 90 дней до указанного периода,
-                сделали заказ в указанный период и были заказы с окончания периода по вчерашний день
+                вернулись и продолжают заказывать - вернулись в указанный период и сделали ещё заказ
+                после его окончания
+              </h5>
+              <h5 style={{ textAlign: "center" }}>
+                считаются клиенты с аккаунтом, как в CRM и «Статистике продаж»; клиент относится к
+                кафе первого заказа
               </h5>
               <TableContainer component={Paper}>
                 <Table>
@@ -1939,10 +1942,7 @@ class SiteStatMarc_ extends React.Component {
                       <TableCell style={{ textAlign: "center" }}>
                         Ушли
                         <Tooltip
-                          title={`
-                        Заказывали с ${dayjs(this.state.date_start).subtract(90, "day").locale("ru").format("DD MMMM YYYY")}
-                         по ${dayjs(this.state.date_start).locale("ru").format("DD MMMM YYYY")} и не сделал ни одного заказа
-                          с ${dayjs(this.state.date_end).locale("ru").format("DD MMMM YYYY")} по ${dayjs(new Date()).locale("ru").format("DD MMMM YYYY")}`}
+                          title={`Последний заказ сделан с ${dayjs(this.state.date_start).subtract(90, "day").locale("ru").format("DD MMMM YYYY")} по ${dayjs(this.state.date_end).subtract(90, "day").locale("ru").format("DD MMMM YYYY")}, следующие 90 дней заказов не было`}
                           arrow
                         >
                           <Chip
@@ -1955,10 +1955,7 @@ class SiteStatMarc_ extends React.Component {
                       <TableCell style={{ textAlign: "center" }}>
                         Вернулись
                         <Tooltip
-                          title={`
-                        Заказывали с ${dayjs(this.state.date_start).locale("ru").format("DD MMMM YYYY")}
-                         по ${dayjs(this.state.date_end).locale("ru").format("DD MMMM YYYY")} и не сделал ни одного заказа
-                          с ${dayjs(this.state.date_start).subtract(90, "day").locale("ru").format("DD MMMM YYYY")} по ${dayjs(this.state.date_start).locale("ru").format("DD MMMM YYYY")}`}
+                          title={`Сделали заказ с ${dayjs(this.state.date_start).locale("ru").format("DD MMMM YYYY")} по ${dayjs(this.state.date_end).locale("ru").format("DD MMMM YYYY")}, а до него не заказывали больше 90 дней`}
                           arrow
                         >
                           <Chip
@@ -1971,11 +1968,7 @@ class SiteStatMarc_ extends React.Component {
                       <TableCell style={{ textAlign: "center" }}>
                         Вернулись и продолжают заказывать
                         <Tooltip
-                          title={`
-                          Заказывали с ${dayjs(this.state.date_start).locale("ru").format("DD MMMM YYYY")}
-                         по ${dayjs(this.state.date_end).locale("ru").format("DD MMMM YYYY")} и не сделал ни одного заказа
-                          с ${dayjs(this.state.date_start).subtract(90, "day").locale("ru").format("DD MMMM YYYY")} по ${dayjs(this.state.date_start).locale("ru").format("DD MMMM YYYY")}
-                          и сделали заказ в промежутке с ${dayjs(this.state.date_end).locale("ru").format("DD MMMM YYYY")} по ${dayjs(new Date()).locale("ru").subtract(1, "year").format("DD MMMM YYYY")}`}
+                          title={`Вернулись с ${dayjs(this.state.date_start).locale("ru").format("DD MMMM YYYY")} по ${dayjs(this.state.date_end).locale("ru").format("DD MMMM YYYY")} и сделали ещё заказ после ${dayjs(this.state.date_end).locale("ru").format("DD MMMM YYYY")}`}
                           arrow
                         >
                           <Chip

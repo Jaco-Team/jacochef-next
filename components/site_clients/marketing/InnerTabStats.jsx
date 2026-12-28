@@ -47,6 +47,15 @@ const InnerTabStats = ({ getData, showAlert }) => {
     setStats(resData);
   };
 
+  // клиентов считаем по таблицам CRM, они обновляются ночью
+  const clientsCaption = (orders) =>
+    [
+      `заказов: ${orders ?? 0}`,
+      stats?.clients_through && `по ${dayjs(stats.clients_through).format("DD.MM.YYYY")}`,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
   const debouncedGetStats = useDebounce(getStats, 500);
   useEffect(() => {
     if (refreshToken) debouncedGetStats();
@@ -69,6 +78,7 @@ const InnerTabStats = ({ getData, showAlert }) => {
             <SiteClientsMarketingStatCard
               title="Заказали новые клиенты"
               value={stats?.new_clients}
+              caption={clientsCaption(stats?.new_clients_orders)}
               onClick={() => {
                 setIsLoading(true);
                 sliceNew();
@@ -87,6 +97,7 @@ const InnerTabStats = ({ getData, showAlert }) => {
             <SiteClientsMarketingStatCard
               title="Заказали постоянные клиенты"
               value={stats?.old_clients}
+              caption={clientsCaption(stats?.old_clients_orders)}
               onClick={() => {
                 setIsLoading(true);
                 sliceNew("old");
