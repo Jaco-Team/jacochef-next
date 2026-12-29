@@ -1,17 +1,94 @@
 "use client";
 
+import { useState } from "react";
+import { Box, Grid, Typography } from "@mui/material";
+import { JacoSegmentedTabs, JacoSelect, uiColors } from "@/design-system/shared/ui";
 import { MyAutocomplite, MySelect, MyTextInput, TextEditor } from "@/ui/Forms";
 import { usePagesStore } from "./usePagesStore";
-import { Grid, Typography } from "@mui/material";
+import { PageTextPreview, PreviewWidthTabs, initialPreviewWidth } from "./PageTextPreview";
+import { getAlternateLayout } from "./pagePreviewDocument";
 import { useSiteSettingStore } from "@/components/site_setting/useSiteSettingStore";
 import handleUserAccess from "@/src/helpers/access/handleUserAccess";
 
+const defaultLayout = { id: "article", name: "Текстовая страница" };
+
 export function PageTextModal({ cities }) {
+  const [mode, setMode] = useState("form");
+  const [width, setWidth] = useState(initialPreviewWidth);
+  const [selectedLayout, setSelectedLayout] = useState(defaultLayout.id);
+  const alternate = usePagesStore((state) => getAlternateLayout(state.item));
+  const layout = alternate?.id === selectedLayout ? selectedLayout : defaultLayout.id;
+  const preview = mode === "preview";
+  const access = useSiteSettingStore((state) => state.access);
+  const canEdit = handleUserAccess(access).userCan("edit", "seo");
+
+  return (
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        height: preview ? "100%" : "auto",
+        minHeight: preview ? 260 : undefined,
+        ".MuiDialog-paper:has(&)": {
+          height: "100%",
+          "& > .MuiDialogTitle-root": { pr: 8, overflowWrap: "anywhere" },
+        },
+      }}
+    >
+      <Box
+        sx={{
+          position: "sticky",
+          top: -10,
+          zIndex: 2,
+          bgcolor: uiColors.surface,
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          gap: 1.5,
+          pt: 1,
+          pb: 2,
+        }}
+      >
+        <JacoSegmentedTabs
+          size="compact"
+          aria-label="Режим страницы"
+          items={[
+            { id: "form", label: canEdit ? "Редактирование" : "Просмотр" },
+            { id: "preview", label: "Предпросмотр" },
+          ]}
+          value={mode}
+          onChange={(event, value) => {
+            event.currentTarget.closest(".MuiDialogContent-root")?.scrollTo(0, 0);
+            setMode(value);
+          }}
+          sx={{ width: { xs: "100%", sm: 320 } }}
+          tabSx={{ px: 0.5, py: 1 }}
+        />
+        {preview && alternate && (
+          <JacoSelect
+            label="Макет"
+            options={[defaultLayout, alternate]}
+            allowNone={false}
+            value={layout}
+            onChange={(event) => setSelectedLayout(event.target.value)}
+            sx={{ width: { xs: "100%", sm: 264 } }}
+          />
+        )}
+        {preview && <PreviewWidthTabs width={width} onChange={setWidth} />}
+      </Box>
+      <Box hidden={preview} sx={{ pt: 1.5 }}>
+        <PageTextForm cities={cities} access={access} />
+      </Box>
+      {preview && <PageTextPreview width={width} layout={layout} />}
+    </Box>
+  );
+}
+
+function PageTextForm({ cities, access }) {
   const { categories, changeItemProp, changeItemText, changeAutoComplete } =
     usePagesStore.getState();
   const currentItem = usePagesStore((s) => s.item);
 
-  const access = useSiteSettingStore((state) => state.access);
   const canEdit = (key) => handleUserAccess(access).userCan("edit", key);
   const canAccess = (key) => handleUserAccess(access).userCan("access", key);
 
@@ -127,7 +204,8 @@ export function PageTextModal({ cities }) {
         <Typography gutterBottom>Текст на сайте</Typography>
         <TextEditor
           disabled={
-            !canEdit("seo") || (!canAccess("edit_spec_text") && currentItem?.rule_edit_text)
+            !canEdit("seo") ||
+            (!canAccess("edit_spec_text") && Number(currentItem?.rule_edit_text) === 1)
           }
           value={currentItem?.content || ""}
           func={(e) => changeItemText("content", e)}
