@@ -11,7 +11,7 @@ import TableSortLabel from "@mui/material/TableSortLabel";
 import Typography from "@mui/material/Typography";
 import dayjs from "dayjs";
 
-import { uiColors } from "@/design-system/shared/ui";
+import { JacoAlert, uiColors } from "@/design-system/shared/ui";
 
 import DashboardBlock from "./DashboardBlock";
 import { changeColor, formatChange, formatInt, formatPercent } from "./dashboardFormat";
@@ -119,6 +119,8 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
   }, [traffic, sort]);
 
   const funnelRows = (data?.funnel ?? []).map((row) => withVisitAvailability(row, row.available));
+  const warning = typeof data?.analytics_warning === "string" ? data.analytics_warning.trim() : "";
+  const hasRows = sortedTrafficRows.length > 0 || funnelRows.length > 0;
   const periodStart = data?.date_start;
   const visitsFrom = visitStart(funnelRows[0], periodStart);
   const partialVisits = visitsFrom !== periodStart;
@@ -156,6 +158,15 @@ export default function DashboardTrafficFunnelBlock({ data, loading = false, err
 
   return (
     <Box>
+      {!loading && !error && hasRows && warning ? (
+        <JacoAlert
+          severity="warning"
+          role="status"
+          sx={{ mb: 1.5, overflowWrap: "anywhere" }}
+        >
+          {warning}
+        </JacoAlert>
+      ) : null}
       <Grid
         container
         spacing={2.5}
