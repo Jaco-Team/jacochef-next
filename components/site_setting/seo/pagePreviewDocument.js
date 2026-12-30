@@ -1,14 +1,35 @@
 import { pagePreviewStyles } from "./pagePreviewStyles";
 
+const robotoRanges = {
+  cyrillic: "U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116",
+  "latin-ext":
+    "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF",
+  latin:
+    "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
+};
+const previewFonts = Object.entries(robotoRanges)
+  .flatMap(([subset, range]) =>
+    [400, 500, 700].map(
+      (weight) => `@font-face {
+        font-family: "Roboto";
+        font-weight: ${weight};
+        font-display: swap;
+        src: url("/site_setting/fonts/roboto-${subset}-${weight}-normal.woff2") format("woff2");
+        unicode-range: ${range};
+      }`,
+    ),
+  )
+  .join("\n");
+
 export const pagePreviewDocument = `<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src https: data: blob:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src https: data: blob:">
   <title>Предпросмотр страницы</title>
-  <style>${pagePreviewStyles}</style>
+  <style>${previewFonts}${pagePreviewStyles}</style>
 </head>
 <body></body>
 </html>`;
@@ -70,6 +91,7 @@ function previewContent(doc, html) {
       continue;
     }
     const src = node.localName === "img" && node.getAttribute("src");
+    const isLink = node.localName === "a" && node.hasAttribute("href");
     const style = node.style;
     for (const name of node.getAttributeNames()) {
       if (name !== "style" && !textAttributes.has(name)) node.removeAttribute(name);
@@ -81,6 +103,7 @@ function previewContent(doc, html) {
     }
     const source = src && imageSource(src);
     if (source) node.src = source;
+    if (isLink) node.setAttribute("data-preview-link", "");
   }
   return template.content;
 }
@@ -107,6 +130,7 @@ function enableExpand(doc, content, button) {
   }
 
   view.addEventListener("resize", measure, { signal });
+  doc.fonts.addEventListener("loadingdone", measure, { signal });
   content.addEventListener("load", measure, { signal, capture: true });
   button.addEventListener("click", () => setExpanded(!expanded), { signal });
   measure();
