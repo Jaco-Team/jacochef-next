@@ -2,6 +2,23 @@
 
 import { create } from "zustand";
 
+export const createEmptyPointDetails = () => ({
+  point_info: null,
+  point_info_copy: null,
+  upr_list: [],
+  zone: [],
+  other_zones: [],
+  point_info_hist: [],
+  point_rate_hist: [],
+  point_pay_hist: [],
+  point_sett_hist: [],
+  point_zone_hist: [],
+  point_sett_driver_hist: [],
+  kkt_info_hist: [],
+  kkt_info_active: [],
+  kkt_info_none_active: [],
+});
+
 const useCafeEditStore = create((set) => ({
   module: "cafe_edit",
   module_name: "",
@@ -12,19 +29,9 @@ const useCafeEditStore = create((set) => ({
   points: [],
   point: "",
   cities: [],
+  ...createEmptyPointDetails(),
 
   activeTab: 0,
-
-  zone: [],
-  other_zones: [],
-
-  point_info_hist: [],
-  point_rate_hist: [],
-  point_pay_hist: [],
-  point_sett_hist: [],
-  point_zone_hist: [],
-  point_sett_driver_hist: [],
-  kkt_info_hist: [],
 
   index_info: -1,
   index_rate: -1,
@@ -35,13 +42,8 @@ const useCafeEditStore = create((set) => ({
   index_kkt: -1,
   tabs_data: [],
 
-  upr_list: [],
-
   confirmDialog: false,
   nextTab: null,
-
-  kkt_info_active: [],
-  kkt_info_none_active: [],
 
   setStateKey: (key, value) => {
     set({

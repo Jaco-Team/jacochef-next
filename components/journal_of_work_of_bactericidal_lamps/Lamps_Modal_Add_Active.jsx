@@ -118,7 +118,19 @@ export default function Lamps_Modal_Add_Active({
         `Подтверждаете ${isEdit ? "сохранение изменений" : "добавление"} "${lampName}"?`,
       )(event);
     },
-    [activationId, add, hasValidIds, isEdit, lampId, lampName, open, runAction, showAlert, state, withConfirm],
+    [
+      activationId,
+      add,
+      hasValidIds,
+      isEdit,
+      lampId,
+      lampName,
+      open,
+      runAction,
+      showAlert,
+      state,
+      withConfirm,
+    ],
   );
 
   const handleChangeLamp = useCallback(
@@ -130,7 +142,7 @@ export default function Lamps_Modal_Add_Active({
     setState((prev) => {
       const next = { ...prev, [key]: newValue ?? null };
 
-      if (key === "time_start" && !prev.time_end && newValue) {
+      if (prev.typeActive === "new" && key === "time_start" && !prev.time_end && newValue) {
         next.time_end = dayjs(newValue).add(1, "hour");
       }
 
@@ -216,16 +228,15 @@ export default function Lamps_Modal_Add_Active({
           </Grid>
         </DialogContent>
 
-        <DialogActions sx={{ justifyContent: canReplace ? "space-between" : "flex-end", px: 3, pb: 2 }}>
+        <DialogActions
+          sx={{ justifyContent: canReplace ? "space-between" : "flex-end", px: 3, pb: 2 }}
+        >
           {canReplace && (
             <Button
               variant="contained"
               color="warning"
               disabled={!open || isActionPending}
-              onClick={withConfirm(
-                handleChangeLamp,
-                `Точно хотите ЗАМЕНИТЬ лампу "${lampName}"?`,
-              )}
+              onClick={withConfirm(handleChangeLamp, `Точно хотите ЗАМЕНИТЬ лампу "${lampName}"?`)}
             >
               Замена лампы
             </Button>

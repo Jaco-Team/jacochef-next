@@ -12,6 +12,7 @@ import {
   JacoTextInput,
   JacoTimePicker,
   JacoTimeRangePicker,
+  JacoTimeWheel,
 } from "@/design-system/shared/ui";
 
 const meta = {
@@ -351,6 +352,41 @@ export function PopupTimePicker() {
         value="18:00"
         disabled
       />
+    </StorySurface>
+  );
+}
+
+function TimeWheelExample({ initialTime }) {
+  const [value, setValue] = useState(() => dayjs(`2026-12-01T${initialTime}`));
+
+  return (
+    <Stack
+      spacing={1}
+      sx={{ width: 224 }}
+    >
+      <Typography align="center">{value.format("HH:mm")}</Typography>
+      <JacoTimeWheel
+        value={value}
+        onChange={setValue}
+      />
+    </Stack>
+  );
+}
+
+export function TimeWheel() {
+  return (
+    <StorySurface>
+      <Stack
+        direction="row"
+        sx={{ gap: 2, flexWrap: "wrap" }}
+      >
+        {["10:15", "10:17", "00:00", "23:55"].map((time) => (
+          <TimeWheelExample
+            key={time}
+            initialTime={time}
+          />
+        ))}
+      </Stack>
     </StorySurface>
   );
 }

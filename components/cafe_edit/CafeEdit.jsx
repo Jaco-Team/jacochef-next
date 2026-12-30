@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   Backdrop,
@@ -35,7 +35,7 @@ import a11yProps from "@/ui/TabPanel/a11yProps";
 import CafeEdit_ZonesMap from "@/components/cafe_edit/CafeEdit_ZonesMap";
 import deepEqual from "@/src/helpers/utils/deepEqual";
 import TestAccess from "@/ui/TestAccess";
-import useCafeEditStore from "@/components/cafe_edit/useCafeEditStore";
+import useCafeEditStore, { createEmptyPointDetails } from "@/components/cafe_edit/useCafeEditStore";
 import useCafeEditModalsStore from "@/components/cafe_edit/useCafeEditModalsStore";
 import useFullScreen from "@/src/hooks/useFullScreen";
 import CafeEditTabInfo from "@/components/cafe_edit/tabs/CafeEditTabInfo";
@@ -97,8 +97,34 @@ export default function CafeEdit() {
   const setState = useCafeEditStore.setState;
 
   const fullScreen = useFullScreen();
+  const loadingRequestId = useRef(0);
+  const pointRequestId = useRef(0);
+  const [noAvailablePoints, setNoAvailablePoints] = useState(false);
 
   const { isAlert, showAlert, closeAlert, alertStatus, alertMessage } = useMyAlert();
+
+  const hasPointDetails = point?.id != null && String(point_info?.id) === String(point.id);
+
+  const selectPoint = (nextPoint, baseData = {}) => {
+    const currentPoint = useCafeEditStore.getState().point;
+    const changed = !nextPoint || String(currentPoint?.id) !== String(nextPoint.id);
+    if (changed) {
+      pointRequestId.current += 1;
+      setModalsState({ reason_list: [] });
+    }
+    setState({
+      ...baseData,
+      point: nextPoint,
+      ...(changed ? createEmptyPointDetails() : {}),
+    });
+  };
+
+  const schedulePointLoad = (delay) => {
+    const scheduledFor = pointRequestId.current;
+    setTimeout(async () => {
+      if (scheduledFor === pointRequestId.current) await getDataPoint();
+    }, delay);
+  };
 
   const getBaseData = async () => {
     const data = await getData("get_all");
@@ -107,25 +133,26 @@ export default function CafeEdit() {
       return;
     }
 
-    setState({
+    const firstPoint = data.points[0] ?? null;
+    selectPoint(firstPoint, {
       acces: data.acces,
       points: data.points,
-      point: data.points[0],
       module_name: data.module_info.name,
     });
 
     document.title = data.module_info.name;
+    setNoAvailablePoints(data.st !== false && data.points.length === 0);
+    if (!firstPoint) return;
 
     setTimeout(() => {
       getTabIndex();
     }, 100);
 
-    setTimeout(async () => {
-      await getDataPoint();
-    }, 200);
+    schedulePointLoad(200);
   };
 
   const getData = async (method, data = {}) => {
+    const requestId = ++loadingRequestId.current;
     setStateKey("is_load", true);
 
     const res = api_laravel(module, method, data)
@@ -135,7 +162,7 @@ export default function CafeEdit() {
       })
       .finally(() => {
         setTimeout(() => {
-          setStateKey("is_load", false);
+          if (loadingRequestId.current === requestId) setStateKey("is_load", false);
         }, 500);
       });
 
@@ -143,11 +170,9 @@ export default function CafeEdit() {
   };
 
   const changePoint = async (_, value) => {
-    value && setStateKey("point", value);
+    if (value) selectPoint(value);
 
-    setTimeout(async () => {
-      await getDataPoint();
-    }, 100);
+    schedulePointLoad(100);
   };
 
   const changeTab = async (_, value) => {
@@ -272,13 +297,24 @@ export default function CafeEdit() {
 
   const getDataPoint = async () => {
     const { point } = useCafeEditStore.getState();
+    if (point?.id == null) return;
+
+    const requestId = ++pointRequestId.current;
     const data = {
       point_id: point.id,
       city_id: point.city_id,
     };
 
     const res = await getData("get_one", data);
-    if (!res) {
+    if (requestId !== pointRequestId.current) return;
+    if (
+      res?.point_info?.id == null ||
+      res.st === false ||
+      String(res.point_info.id) !== String(point.id) ||
+      !Array.isArray(res.upr_list) ||
+      !Array.isArray(res.kkt_info_active) ||
+      !Array.isArray(res.point_zone_hist)
+    ) {
       showAlert("Не удалось получить данные");
       return;
     }
@@ -828,6 +864,10 @@ export default function CafeEdit() {
 
   useEffect(() => {
     getBaseData();
+    return () => {
+      loadingRequestId.current += 1;
+      pointRequestId.current += 1;
+    };
   }, []);
 
   useEffect(() => {
@@ -961,30 +1001,37 @@ export default function CafeEdit() {
           </Grid>
         )}
 
-        <Grid // tabs
-          size={12}
-        >
-          <Paper>
-            <Tabs
-              value={activeTab}
-              onChange={changeTab}
-              variant="scrollable"
-              scrollButtons={false}
+        <Grid size={12}>
+          {noAvailablePoints ? (
+            <Typography
+              role="status"
+              color="text.secondary"
             >
-              {tabs_data?.map((item, index) => {
-                return (
-                  <Tab
-                    label={item.name}
-                    {...a11yProps(index)}
-                    key={index}
-                    sx={{ minWidth: "fit-content", flex: 1 }}
-                  />
-                );
-              })}
-            </Tabs>
-          </Paper>
+              Нет доступных кафе
+            </Typography>
+          ) : (
+            <Paper>
+              <Tabs
+                value={activeTab}
+                onChange={changeTab}
+                variant="scrollable"
+                scrollButtons={false}
+              >
+                {tabs_data?.map((item, index) => {
+                  return (
+                    <Tab
+                      label={item.name}
+                      {...a11yProps(index)}
+                      key={index}
+                      sx={{ minWidth: "fit-content", flex: 1 }}
+                    />
+                  );
+                })}
+              </Tabs>
+            </Paper>
+          )}
         </Grid>
-        {activeTab === index_info && (
+        {hasPointDetails && activeTab === index_info && (
           <Grid size={12}>
             <TabPanel
               value={activeTab}
@@ -1000,7 +1047,7 @@ export default function CafeEdit() {
             </TabPanel>
           </Grid>
         )}
-        {activeTab === index_rate && (
+        {hasPointDetails && activeTab === index_rate && (
           <Grid size={12}>
             <TabPanel
               value={activeTab}
@@ -1015,7 +1062,7 @@ export default function CafeEdit() {
             </TabPanel>
           </Grid>
         )}
-        {activeTab === index_pay && (
+        {hasPointDetails && activeTab === index_pay && (
           <Grid size={12}>
             <TabPanel
               value={activeTab}
@@ -1030,7 +1077,7 @@ export default function CafeEdit() {
             </TabPanel>
           </Grid>
         )}
-        {activeTab === index_sett && (
+        {hasPointDetails && activeTab === index_sett && (
           <Grid
             size={12}
             style={{ paddingTop: 0 }}
@@ -1049,7 +1096,7 @@ export default function CafeEdit() {
             </TabPanel>
           </Grid>
         )}
-        {activeTab === index_zone && (
+        {hasPointDetails && activeTab === index_zone && (
           <Grid size={12}>
             <TabPanel
               value={activeTab}
@@ -1086,7 +1133,7 @@ export default function CafeEdit() {
             </TabPanel>
           </Grid>
         )}
-        {activeTab === index_driver && (
+        {hasPointDetails && activeTab === index_driver && (
           <Grid size={12}>
             <TabPanel
               value={activeTab}
@@ -1102,7 +1149,7 @@ export default function CafeEdit() {
             </TabPanel>
           </Grid>
         )}
-        {activeTab === index_kkt && (
+        {hasPointDetails && activeTab === index_kkt && (
           <Grid size={12}>
             <TabPanel
               value={activeTab}

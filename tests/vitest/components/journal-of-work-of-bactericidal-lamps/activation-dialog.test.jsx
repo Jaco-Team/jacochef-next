@@ -2,6 +2,7 @@ import dayjs from "dayjs";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { act, fireEvent, renderWithProviders, screen, waitFor, within } from "../../render";
+import { dateField, expectDate, selectDay } from "./activation-date";
 import LampsModalAddActive from "@/components/journal_of_work_of_bactericidal_lamps/Lamps_Modal_Add_Active";
 import DateWithEditableTimePicker from "@/components/journal_of_work_of_bactericidal_lamps/DateWithEditableTimePicker";
 
@@ -79,7 +80,9 @@ test.each(["", 0, "0", null, undefined, "158a"])(
     const save = screen.getByRole("button", { name: "Сохранить" });
     expect(save).toBeDisabled();
     fireEvent.click(save);
-    expect(screen.queryByRole("dialog", { name: "Требуется подтверждение" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Требуется подтверждение" }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Замена лампы" })).not.toBeInTheDocument();
     expect(props.add).not.toHaveBeenCalled();
   },
@@ -89,8 +92,8 @@ test("LAM-D01 same-day activation waits for confirmation and sends the selected 
   const { props } = openActivation();
   const user = userEvent.setup();
   expect(screen.getByRole("textbox", { name: "Лампа", exact: true })).toHaveValue("ОУФ6-08");
-  expect(screen.getByLabelText("Дата начала работы", { exact: true })).toHaveValue("2026-11-30");
-  expect(screen.getByLabelText("Дата окончания работы", { exact: true })).toHaveValue("2026-11-30");
+  expectDate("Дата начала работы", "2026-11-30");
+  expectDate("Дата окончания работы", "2026-11-30");
   await user.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
   expect(props.add).not.toHaveBeenCalled();
   const confirmation = screen.getByRole("dialog", { name: "Требуется подтверждение" });
@@ -222,7 +225,7 @@ test("LAM-D05 cancellation of save confirmation keeps the activation unchanged",
   await user.click(within(confirmation).getByRole("button", { name: "Отмена", exact: true }));
   expect(props.add).not.toHaveBeenCalled();
   expect(props.onClose).not.toHaveBeenCalled();
-  expect(screen.getByLabelText("Дата окончания работы", { exact: true })).toHaveValue("2026-11-30");
+  expectDate("Дата окончания работы", "2026-11-30");
   expect(screen.getByRole("button", { name: "Сохранить", exact: true })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Замена лампы", exact: true })).toBeEnabled();
 });
@@ -307,17 +310,12 @@ test.each([
       }),
     );
     const user = userEvent.setup();
-    const start = screen.getByLabelText("Дата начала работы", { exact: true });
-    const end = screen.getByLabelText("Дата окончания работы", { exact: true });
-    expect(start).toHaveAttribute("type", "date");
-    expect(end).toHaveAttribute("type", "date");
-    expect(start).not.toHaveAttribute("readonly");
-    expect(end).not.toHaveAttribute("readonly");
-    fireEvent.change(start, { target: { value: "2026-09-09" } });
-    expect(end).toHaveValue("2026-09-11");
-    fireEvent.change(end, { target: { value: endDate } });
-    expect(start).toHaveValue("2026-09-09");
-    expect(end).toHaveValue(endDate);
+    selectDay("Дата начала работы", 9);
+    expectDate("Дата окончания работы", "2026-09-11");
+    await waitFor(() => expect(screen.queryByRole("grid")).not.toBeInTheDocument());
+    selectDay("Дата окончания работы", dayjs(endDate).date());
+    expectDate("Дата начала работы", "2026-09-09");
+    expectDate("Дата окончания работы", endDate);
     await confirmAction(user, "Сохранить");
     expect(props.add).toHaveBeenCalledExactlyOnceWith({
       id: 158,
@@ -332,24 +330,106 @@ test.each([
 test("LAM-D25 edited calendar dates still require a positive interval before confirmation", async () => {
   const { props } = openActivation();
   const user = userEvent.setup();
-  fireEvent.change(screen.getByLabelText("Дата окончания работы", { exact: true }), {
-    target: { value: "2026-11-29" },
-  });
+  selectDay("Дата окончания работы", 29);
   await user.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
   expect(props.showAlert).toHaveBeenCalledExactlyOnceWith(
     "Конечное время должно быть позже начального!",
   );
   expect(screen.queryByRole("dialog", { name: "Требуется подтверждение" })).not.toBeInTheDocument();
   expect(props.add).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("Дата начала работы", { exact: true }), {
-    target: { value: "2026-11-29" },
-  });
+  selectDay("Дата начала работы", 29);
   await confirmAction(user, "Сохранить");
   expect(props.add).toHaveBeenCalledExactlyOnceWith({
     id: 158,
     lamp_id: 1,
     time_start: "2026-11-29 10:00",
     time_end: "2026-11-29 22:00",
+  });
+});
+
+test("LAM-D27 an invalid typed day blocks saving and correcting it preserves the activation time", async () => {
+  const { props } = openActivation(activation({ time_start: "2026-11-30 10:15" }));
+  const user = userEvent.setup();
+  const day = () => dateField("Дата начала работы").getByRole("spinbutton", { name: "День" });
+  await user.click(day());
+  await user.keyboard("31{Tab}");
+  await user.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
+  expect(props.showAlert).toHaveBeenCalledExactlyOnceWith(
+    "Укажите корректные дату и время начала работы",
+  );
+  expect(screen.queryByRole("dialog", { name: "Требуется подтверждение" })).not.toBeInTheDocument();
+  expect(props.add).not.toHaveBeenCalled();
+  expectDate("Дата окончания работы", "2026-11-30");
+
+  await user.click(day());
+  await user.keyboard("29{Tab}");
+  await confirmAction(user, "Сохранить");
+  expect(props.add).toHaveBeenCalledExactlyOnceWith({
+    id: 158,
+    lamp_id: 1,
+    time_start: "2026-11-29 10:15",
+    time_end: "2026-11-30 22:00",
+  });
+});
+
+test.each([
+  ["Отмена", "10"],
+  ["Выбрать", "12"],
+])(
+  "LAM-D28 %s after scrolling the start hour in edit mode leaves a cleared end empty",
+  async (action, hour) => {
+    const { props } = openActivation();
+    const user = userEvent.setup();
+    await user.click(
+      dateField("Дата окончания работы").getByRole("button", { name: "Очистить значение" }),
+    );
+    expectDate("Дата окончания работы", "");
+    await user.click(screen.getAllByRole("button", { name: /^Выберите время/ })[0]);
+    const hours = screen.getByRole("listbox", { name: "Выбрать часы" });
+    fireEvent.scroll(hours, { target: { scrollTop: 12 * 40 } });
+    expect(within(hours).getByRole("option", { selected: true })).toHaveTextContent(/^12$/);
+    await user.click(screen.getByRole("button", { name: action }));
+    await waitFor(() => expect(screen.queryAllByRole("listbox")).toHaveLength(0));
+
+    expectDate("Дата начала работы", "2026-11-30");
+    const start = within(screen.getByRole("group", { name: "Время начала" }));
+    expect(start.getAllByRole("spinbutton").map((part) => part.textContent)).toEqual([hour, "00"]);
+    expectDate("Дата окончания работы", "");
+    const end = within(screen.getByRole("group", { name: "Время окончания" }));
+    for (const section of ["Часы", "Минуты"]) {
+      expect(end.getByRole("spinbutton", { name: section })).not.toHaveAttribute("aria-valuenow");
+    }
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    expect(props.showAlert).toHaveBeenCalledExactlyOnceWith("Выберите оба времени!");
+    expect(
+      screen.queryByRole("dialog", { name: "Требуется подтверждение" }),
+    ).not.toBeInTheDocument();
+    expect(props.add).not.toHaveBeenCalled();
+  },
+);
+
+test("LAM-D29 Escape on the minute wheel cancels the draft without closing or saving the editor", async () => {
+  const { props } = openActivation();
+  const user = userEvent.setup();
+  const editor = screen.getByRole("dialog");
+  await user.click(screen.getAllByRole("button", { name: /^Выберите время/ })[0]);
+  const minutes = screen.getByRole("listbox", { name: "Выбрать минуты" });
+  minutes.focus();
+  fireEvent.scroll(minutes, { target: { scrollTop: 3 * 40 } });
+  expect(within(minutes).getByRole("option", { selected: true })).toHaveTextContent(/^15$/);
+  expect(minutes).toHaveFocus();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryAllByRole("listbox")).toHaveLength(0));
+  expect(screen.getByRole("dialog")).toBe(editor);
+  expect(props.onClose).not.toHaveBeenCalled();
+  expect(props.add).not.toHaveBeenCalled();
+
+  await confirmAction(user, "Сохранить");
+  expect(props.add).toHaveBeenCalledExactlyOnceWith({
+    id: 158,
+    lamp_id: 1,
+    time_start: "2026-11-30 10:00",
+    time_end: "2026-11-30 22:00",
   });
 });
 
@@ -494,7 +574,7 @@ test("LAM-D10 switching to another activation refreshes the displayed dates and 
     />,
   );
   expect(screen.getByRole("textbox", { name: "Лампа", exact: true })).toHaveValue("Лампа кухни");
-  expect(screen.getByLabelText("Дата начала работы", { exact: true })).toHaveValue("2026-11-29");
+  expectDate("Дата начала работы", "2026-11-29");
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Сохранить", exact: true }));
   const confirmation = screen.getByRole("dialog", { name: "Требуется подтверждение" });
@@ -517,12 +597,12 @@ test("LAM-D11 choosing another hour preserves the activation calendar date", asy
     />,
   );
   const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: /Choose time/ }));
-  const hours = await screen.findByRole("listbox", { name: "Select hours" });
-  await user.click(within(hours).getByRole("option", { name: "10 hours", exact: true }));
+  await user.click(screen.getByRole("button", { name: /^Выберите время/ }));
+  const hours = await screen.findByRole("listbox", { name: "Выбрать часы" });
+  await user.click(within(hours).getByRole("option", { name: "10 часов", exact: true }));
   await waitFor(() => expect(onChange).toHaveBeenCalled());
   expect(onChange.mock.calls.at(-1)[0].format("YYYY-MM-DD HH:mm")).toBe("2026-09-10 10:00");
-  expect(screen.getByLabelText("Дата", { exact: true })).toHaveValue("2026-09-10");
+  expectDate("Дата", "2026-09-10");
 });
 
 test.each(["Escape", "close button"])(
@@ -736,5 +816,5 @@ test("LAM-D18 a closed activation dialog stays absent until a current item is su
   );
   expect(screen.getByRole("dialog", { name: "Редактирование активации" })).toBeVisible();
   expect(screen.getByRole("textbox", { name: "Лампа", exact: true })).toHaveValue("ОУФ6-08");
-  expect(screen.getByLabelText("Дата окончания работы", { exact: true })).toHaveValue("2026-11-30");
+  expectDate("Дата окончания работы", "2026-11-30");
 });

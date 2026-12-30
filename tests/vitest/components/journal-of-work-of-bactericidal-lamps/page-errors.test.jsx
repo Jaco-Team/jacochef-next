@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import JournalPage from "@/pages/journal_of_work_of_bactericidal_lamps";
 import { act, cleanup, fireEvent, renderWithProviders, screen, within } from "../../render";
+import { expectDate } from "./activation-date";
 import { server } from "../../network";
 import { baseUrl, bootstrap, journal, moduleTitle, points } from "./page-fixtures";
 
@@ -103,7 +104,6 @@ afterEach(async () => {
   if (failures.length)
     throw new AggregateError(failures, failures.map((error) => error.message).join("; "));
 });
-
 
 // new-lamp form asks to confirm an extra lamp while the cafe already has active ones
 function confirmExtraLamp() {
@@ -219,16 +219,16 @@ async function confirmReplacement(previousRequests) {
 
 function expectEditedActivationValues() {
   expect(screen.getByRole("textbox", { name: "Лампа", exact: true })).toHaveValue("ОУФ6-08");
-  expect(screen.getByLabelText("Дата начала работы", { exact: true })).toHaveValue("2026-11-11");
-  expect(screen.getByLabelText("Дата окончания работы", { exact: true })).toHaveValue("2026-11-11");
+  expectDate("Дата начала работы", "2026-11-11");
+  expectDate("Дата окончания работы", "2026-11-11");
   expect(
     screen
-      .getAllByRole("spinbutton", { name: /Hours/ })
+      .getAllByRole("spinbutton", { name: "Часы" })
       .map((field) => field.getAttribute("aria-valuenow")),
   ).toEqual(["22", "23"]);
   expect(
     screen
-      .getAllByRole("spinbutton", { name: /Minutes/ })
+      .getAllByRole("spinbutton", { name: "Минуты" })
       .map((field) => field.getAttribute("aria-valuenow")),
   ).toEqual(["30", "30"]);
 }
@@ -560,7 +560,9 @@ test.each([
     expect(requests.filter(({ method }) => method === "get_lamps")).toHaveLength(2);
     expect(requests.filter(({ method }) => method === "get_all")).toHaveLength(1);
     expect(
-      screen.queryByRole("dialog", { name: mode === "new" ? "Новая лампа" : "Редактирование лампы" }),
+      screen.queryByRole("dialog", {
+        name: mode === "new" ? "Новая лампа" : "Редактирование лампы",
+      }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("progressbar", { hidden: true })).not.toBeVisible();
   },

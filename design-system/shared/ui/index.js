@@ -31,6 +31,7 @@ export { default as JacoSearchField } from "./JacoSearchField";
 export { default as JacoTextInput } from "./JacoTextInput";
 export { default as JacoTimePicker } from "./JacoTimePicker";
 export { default as JacoTimeRangePicker } from "./JacoTimeRangePicker";
+export { default as JacoTimeWheel } from "./JacoTimeWheel";
 export {
   uiColors,
   uiControl,
