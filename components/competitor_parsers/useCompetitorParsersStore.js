@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 export const competitorStatusColorMap = {
   completed: "success",
+  queued: "info",
+  running: "info",
   completed_with_errors: "warning",
   failed: "error",
 };
@@ -15,8 +17,10 @@ export const useCompetitorParsersStore = create((set) => ({
   filters: {
     enabled_only: true,
     search: "",
+    city_id: "",
   },
   sources: [],
+  cities: [],
   itemsModal: {
     open: false,
     loading: false,

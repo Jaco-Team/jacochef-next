@@ -2,19 +2,21 @@ import { Switch } from "@mui/material";
 
 import { uiColors, uiRadii } from "../tokens";
 
-export default function JacoSwitch({ sx, ...props }) {
+export default function JacoSwitch({ size = "medium", sx, ...props }) {
+  const isSmall = size === "small";
   return (
     <Switch
       {...props}
+      size={size}
       sx={{
-        width: 58,
-        height: 34,
+        width: isSmall ? 40 : 58,
+        height: isSmall ? 24 : 34,
         p: 0,
         "& .MuiSwitch-switchBase": {
-          p: "3px",
+          p: isSmall ? "4px" : "3px",
           color: uiColors.surface,
           "&.Mui-checked": {
-            transform: "translateX(24px)",
+            transform: isSmall ? "translateX(16px)" : "translateX(24px)",
             color: uiColors.surface,
             "& + .MuiSwitch-track": {
               bgcolor: uiColors.primary,
@@ -28,8 +30,8 @@ export default function JacoSwitch({ sx, ...props }) {
           },
         },
         "& .MuiSwitch-thumb": {
-          width: 28,
-          height: 28,
+          width: isSmall ? 16 : 28,
+          height: isSmall ? 16 : 28,
           boxShadow: "0 1px 3px rgba(0, 0, 0, 0.18)",
         },
         "& .MuiSwitch-track": {

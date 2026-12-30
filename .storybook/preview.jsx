@@ -34,14 +34,6 @@ const preview = {
       },
     },
     layout: "fullscreen",
-    options: {
-      storySort: {
-        order: [
-          "Chef Design System",
-          ["Foundations", "Shared UI", ["Controls", "Forms", "Surfaces And Feedback", "Modals"]],
-        ],
-      },
-    },
   },
 };
 
