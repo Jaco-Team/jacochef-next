@@ -4,10 +4,12 @@ export const pagePreviewStyles = `
     margin: 0;
     padding: clamp(16px, 2vw, 36px) 0;
     background: #fff;
-    font-family: "Roboto", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --inter-font: "Roboto", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-family: var(--inter-font);
   }
 
   .empty { margin: 2rem auto; color: #777; font-size: 15px; text-align: center; }
+  :where(a[data-preview-link]) { color: LinkText; text-decoration: underline; }
 
   /* home/deliveryTitle.scss и home/preFooterText.scss */
   .homeDeliveryTitle {
@@ -62,27 +64,43 @@ export const pagePreviewStyles = `
 
   /* pageText, jobs.scss и legal.scss */
   .article:not(.city) {
-    --heading-size: 2.707581vw;
-    --text-size: 1.083032vw;
-    --strong-size: 1.444043vw;
     margin-left: 4.512635vw;
     width: 56.31769vw;
-    color: rgba(0, 0, 0, 0.8);
+    color: #000;
   }
   .article > h1 { margin: 0; padding-bottom: 15px; line-height: 1.334; }
-  .article:not(.city) h1, .article:not(.city, .jobs, .legal) h2 {
-    font-size: var(--heading-size);
-    font-weight: 600;
-  }
-  .article:not(.city) :is(p, li, span) { font-size: var(--text-size); font-weight: 400; }
-  .article:not(.city, .jobs, .legal) strong { font-size: var(--strong-size); font-weight: 500; }
-  .article:not(.city, .jobs, .legal) a { color: #cc0033; text-decoration: none; }
-  :is(.jobs, .legal) h1 { text-align: center; }
+  .article:not(.city) :is(p, li, span) { font-style: normal; font-weight: 400; }
   @media (min-width: 668px) {
+    .article:not(.city) h1, .article:not(.city, .jobs, .legal) h2 {
+      width: 100%;
+      text-align: start;
+      font-style: normal;
+      font-weight: 600;
+    }
+    .article:not(.city, .jobs, .legal) strong { font-style: normal; font-weight: 500; }
+    .article:not(.city, .jobs, .legal) a { color: #cc0033; text-decoration: none; }
     .article:not(.city, .jobs, .legal) :is(p, li, span) { line-height: 1.5; }
     .article:not(.city, .jobs, .legal) h2 { padding-top: 0.361011vw; }
     .article:not(.city, .jobs, .legal) img { border-radius: 0.722022vw; }
-    :is(.jobs, .legal) h2 { font-size: 1.3rem; }
+    .article:is(.jobs, .legal) h1 { text-align: center; }
+    .article:is(.jobs, .legal) h2 {
+      font-size: 1.3rem !important;
+      font-family: var(--inter-font) !important;
+      color: rgba(0, 0, 0, 0.8);
+    }
+  }
+  @media (min-width: 991px) {
+    .article:not(.city) :is(h1, p, li, span), .article:not(.city, .jobs, .legal) :is(h2, strong) {
+      font-family: var(--inter-font) !important;
+      color: rgba(0, 0, 0, 0.8);
+    }
+    .article:not(.city) h1, .article:not(.city, .jobs, .legal) h2 { font-size: 2.707581vw !important; }
+    .article:not(.city) :is(p, li, span) { font-size: 1.083032vw !important; }
+    .article:not(.city, .jobs, .legal) strong { font-size: 1.444043vw !important; }
+  }
+  /* Ширина после вычета отступов и колонки «Документы». */
+  @media (min-width: 991px) and (max-width: 1100px) {
+    .article:not(.city) { width: 54.578274vw; }
   }
   :is(.info, .storage) { overflow-wrap: anywhere; }
   :is(.info, .storage) img { display: block; max-width: 100% !important; height: auto !important; }
@@ -120,16 +138,21 @@ export const pagePreviewStyles = `
       transform: translateY(-50%);
     }
     .article:not(.city) {
-      --heading-size: 3.409091vw;
-      --text-size: 1.363636vw;
-      --strong-size: 1.818182vw;
       margin-left: 3.636364vw;
-      width: 63.636364vw;
-      color: #000;
+      width: 55.454545vw;
     }
-    :is(.jobs, .legal) h2 { font-size: max(12px, var(--text-size)); }
+    .article:not(.city) :is(h1, p, li, span), .article:not(.city, .jobs, .legal) :is(h2, strong) {
+      font-family: var(--inter-font);
+    }
+    .article:not(.city) h1, .article:not(.city, .jobs, .legal) h2 { font-size: 3.409091vw; }
+    .article:not(.city) :is(p, li, span) { font-size: 1.363636vw; }
+    .article:not(.city, .jobs, .legal) strong { font-size: 1.818182vw; }
+    .article:is(.jobs, .legal) h2 { font-size: 1.363636vw !important; }
     .city { width: min(620px, 100% - 166px); }
     .city > h1 { font-size: 48px; }
+  }
+  @media (min-width: 668px) and (max-width: 800px) {
+    .article:is(.jobs, .legal) h2 { font-size: 12px !important; }
   }
 
   @media (max-width: 667px) {
@@ -148,18 +171,25 @@ export const pagePreviewStyles = `
     }
     .homePreFooterText li { margin-bottom: var(--spacing); }
     .article:not(.city) {
-      --heading-size: max(13px, 6.410256vw);
-      --text-size: max(13px, 3.418803vw);
-      --strong-size: var(--text-size);
       margin: 0 8.547009vw;
       width: auto;
     }
-    .article:not(.city, .jobs, .legal) h1 { font-weight: 700; line-height: normal; }
-    .article:not(.city, .jobs, .legal) h2 { font-size: 1.5em; font-weight: bold; }
-    .article:not(.city, .jobs, .legal) p:first-child { margin: 5.128205vw 0 3.418803vw; text-align: left !important; }
-    .article:not(.city, .jobs, .legal) :is(p, li, span) strong { font-size: max(13px, 4.273504vw); }
+    .article:not(.city) :is(h1, p, li, span, strong) {
+      font-family: var(--inter-font) !important;
+      font-size: max(13px, 3.418803vw) !important;
+      font-style: normal;
+      color: rgba(0, 0, 0, 0.8);
+    }
+    .article:not(.city) h1 {
+      font-size: max(13px, 6.410256vw) !important;
+      font-weight: 700;
+      text-align: left;
+      line-height: normal;
+    }
+    .article:not(.city) p:first-child { margin: 5.128205vw 0 3.418803vw; text-align: left !important; }
+    .article:not(.city) strong { font-weight: 500; }
+    .article:not(.city) :is(p, li, span) strong { font-size: max(13px, 4.273504vw) !important; }
     .article:not(.city) a { display: table; line-height: 2rem; font-weight: bold; color: #cc0033; text-decoration: none; }
-    .article:is(.jobs, .legal) { --text-size: max(13px, 2.991453vw); }
     .city { width: calc(100% - 74px); }
     .city > h1 { font-size: 36px; padding-bottom: 16px; }
     .city .content { font-size: 16px; }
